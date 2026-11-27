@@ -22,6 +22,10 @@
 
 #include <stdarg.h>
 #include <stdatomic.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1984,6 +1988,7 @@ static bool pick_physical_and_device(rhi_device *dev)
         vkEnumerateDeviceExtensionProperties(dev->phys, NULL, &dev_ext_n, dev_avail);
     const bool have_present_id = ext_offered(dev_avail, dev_ext_n, "VK_KHR_present_id");
     const bool have_present_wait = ext_offered(dev_avail, dev_ext_n, "VK_KHR_present_wait");
+    const bool have_portability = ext_offered(dev_avail, dev_ext_n, "VK_KHR_portability_subset");
 
     /* OFF unless asked for, because enabling it is NOT free: chaining a
      * present id onto every present measured 34.5 / 31.0 / 33.4 late ticks per
@@ -2017,10 +2022,13 @@ static bool pick_physical_and_device(rhi_device *dev)
                               have_present_id && have_present_wait;
     /* Swapchain first, the present-timing pair after it, then the pipeline
      * extensions; a headless device takes only the last. */
-    const char *dev_ext[7] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME,
+    const char *dev_ext[8] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME,
                                "VK_KHR_present_id", "VK_KHR_present_wait" };
     uint32_t ext_n = dev->headless ? 0u : (dev->has_present_timing ? 3u : 1u);
     ext_n += pipeline_exts_select(dev, dev_avail, dev_ext_n, dev_ext + ext_n);
+    /* A Metal-backed device (MoltenVK on iOS) is a non-conformant subset of
+     * Vulkan; the spec requires the app to enable VK_KHR_portability_subset. */
+    if (have_portability && !dev->headless) dev_ext[ext_n++] = "VK_KHR_portability_subset";
     free(dev_avail);
     VkPhysicalDevicePresentWaitFeaturesKHR feat_wait = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PRESENT_WAIT_FEATURES_KHR,
@@ -4477,6 +4485,25 @@ static void create_error_set(const char *why)
  * @param gpu The physical device to prefer (rhi_create); NULL or "" for the
  *            automatic pick.
  */
+bool rhi_prepare_vulkan_library(void)
+{
+#if defined(__APPLE__) && TARGET_OS_IOS
+    /* App Store apps cannot rely on a system loader; MoltenVK ships as a
+     * dynamic framework inside the bundle. SDL refcounts the load, so the
+     * implicit load SDL_CreateWindow does for SDL_WINDOW_VULKAN reuses it. */
+    static const char *const paths[] = {
+        "@rpath/MoltenVK.framework/MoltenVK",
+        "@executable_path/Frameworks/MoltenVK.framework/MoltenVK",
+    };
+    for (size_t i = 0; i < sizeof paths / sizeof paths[0]; i++)
+        if (SDL_Vulkan_LoadLibrary(paths[i])) return true;
+    RHI_LOG("could not load the MoltenVK framework: %s\n", SDL_GetError());
+    return false;
+#else
+    return true;
+#endif
+}
+
 static rhi_device *rhi_create_impl(struct SDL_Window *window, const char *app_name,
                                    bool headless, uint32_t hl_w, uint32_t hl_h,
                                    int vsync, const char *gpu)
@@ -4494,6 +4521,16 @@ static rhi_device *rhi_create_impl(struct SDL_Window *window, const char *app_na
 
     /* Dynamically load the Vulkan loader (libvulkan.so.1 / vulkan-1.dll);
      * no loader import library is linked on any platform. */
+#if defined(__APPLE__) && TARGET_OS_IOS
+    /* iOS: take vkGetInstanceProcAddr from the MoltenVK library SDL already
+     * loaded (rhi_prepare_vulkan_library). Linking MoltenVK statically would
+     * clash with the vkGetInstanceProcAddr variable volk itself defines. */
+    PFN_vkGetInstanceProcAddr sdl_gipa =
+        (PFN_vkGetInstanceProcAddr)SDL_Vulkan_GetVkGetInstanceProcAddr();
+    if (sdl_gipa) {
+        volkInitializeCustom(sdl_gipa);
+    } else
+#endif
     if (volkInitialize() != VK_SUCCESS) {
         RHI_LOG("volkInitialize failed - no Vulkan loader found\n");
         create_error_set("No Vulkan loader was found (libvulkan / vulkan-1.dll).");
