@@ -209,6 +209,10 @@ add_custom_command(
             ${CMAKE_SOURCE_DIR}/mods/examples.txt
     COMMENT "Building the documentation site (gen_mod_docs.py + mkdocs)")
 add_custom_target(docs ALL DEPENDS ${_docs_stamp})
+# The docs stamp lists openpete_game_structs.h as an input, so the target that
+# generates it must be a dependency: Xcode's new build system rejects one
+# custom-command output attached to two unrelated targets.
+add_dependencies(docs spyro1_game_structs)
 
 # --- Build-time mod compile
 # `cmake --build` leaves every mod compiled, not just the engine:
