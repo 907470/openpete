@@ -328,7 +328,9 @@ row that lights nothing there is labelled a known gap with the reason.
 ### Refine callbacks
 
 A selector prunes cheaply; a refine callback decides per instance. It
-runs during extraction in tick context and returns the instance's uniform
+runs during [extraction](glossary.md#extraction) on the sim thread, not in
+tick context (a host-control call from it may change only presentation and
+pace rows, [Host controls](host-controls.md)), and returns the instance's uniform
 block, or `-1` for "not mine": a moby passes to the next matching
 material (see the ordering above), and so does a terrain face (the next
 refine keyed to its texture or band, then the highest-priority
