@@ -3004,12 +3004,16 @@ int openpete_run(const openpete_options_t* opts) {
     /* main reaches this through a function pointer, so `sim` is acquired
      * here rather than in main. The time init group, the game layout and
      * the registered disc builds are complete (the options parse re-read the clock's knobs; the game build
-     * was installed) and sealed before any thread that reads them starts. */
+     * was installed) and sealed before any thread that reads them starts.
+     * The live OPENPETE_* rows take their values from the environment here,
+     * after its last write (the full options parse) and before any thread
+     * that reads them; their edits never write the environment. */
     op_role_boot_acquire();
     op_time_init();
     op_seal(time);
     op_seal(game_layout);
     op_seal(disc_builds);
+    (void)knob_registry_seed_env();
     const int rc = run_on_sim(opts);
     op_role_boot_release();
     return rc;

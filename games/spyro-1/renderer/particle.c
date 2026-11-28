@@ -25,6 +25,7 @@
 // (--renderer vk; scene feed); inert fall-through otherwise.
 
 #include "feature_registry.h"
+#include "openpete_env_rows.h"
 #include "reextract.h"  /* sub-tick re-extract entry */
 #include "renderer/native_gte.h"    /* shared GTE float-mirror math */
 #include "psx_runtime_internal.h"   /* full CPUState (gte_ctrl, read_word, a0..) */
@@ -1147,7 +1148,7 @@ static void particle_compare(CPUState* cpu) {
     }
     int ns2=0,ns3=0,ns5=0,ns6=0; for (int q=0;q<s_fq_n;q++){if(s_fq[q].sel==2)ns2++;else if(s_fq[q].sel==3)ns3++;else if(s_fq[q].sel==5)ns5++;else if(s_fq[q].sel>=6)ns6++;}
     int npl1=0,npl4=0; for (int t=0;t<s_pline_n;t++){if(s_pline[t].sel==4)npl4++;else npl1++;}
-    if (getenv("OPENPETE_PARTICLE_DEBUG")) fprintf(stderr, "   [sel] nat sel2=%d sel3=%d sel5=%d sel6=%d line1=%d line4=%d\n", ns2, ns3, ns5, ns6, npl1, npl4);
+    if (op_envrow_get("OPENPETE_PARTICLE_DEBUG")) fprintf(stderr, "   [sel] nat sel2=%d sel3=%d sel5=%d sel6=%d line1=%d line4=%d\n", ns2, ns3, ns5, ns6, npl1, npl4);
     int nat_sel0 = 0; for (int q = 0; q < s_fq_n; q++) if (s_fq[q].sel == 0) nat_sel0++;
     /* sel-0 GEOMETRY (closes the count-only blind spot that hid the 1px-sliver
      * bug): the .s emits each sel-0 as a LINE_F (code 0x40), kept raw - vertex0
@@ -1204,7 +1205,7 @@ static void particle_compare(CPUState* cpu) {
             openpete_frame, natft4, ft4, n, nv?sum/nv:0, worst, over4, n, nnn?nnsum/nnn:0,
             nat_sel0, prim_line, t0n?t0sum/t0n:0, t0worst, t0fpmis,
             s_pline_n, prim_gline, l1n?l1sum/l1n:0, l1worst, npl4, ns5);
-    if (getenv("OPENPETE_PARTICLE_DEBUG")) {
+    if (op_envrow_get("OPENPETE_PARTICLE_DEBUG")) {
         for (int p = 0, c = 0; p < s_prim_n && c < 3 && c < s_fq_n; p++) {
             if (!(s_prim[p].code==0x2C||s_prim[p].code==0x2E)) continue;
             fprintf(stderr, "   sel%d prim:(%.0f,%.0f)(%.0f,%.0f)(%.0f,%.0f)(%.0f,%.0f)  nat:(%.0f,%.0f)(%.0f,%.0f)(%.0f,%.0f)(%.0f,%.0f)\n",

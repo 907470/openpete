@@ -27,6 +27,7 @@
 // (--renderer vk; scene feed); inert fall-through otherwise.
 
 #include "feature_registry.h"
+#include "openpete_env_rows.h"
 #include "renderer/shadow.h"
 #include "renderer/native_gte.h"    /* shared GTE float-mirror math */
 #include "psx_runtime_internal.h"   /* full CPUState (gte_data, read_word, ..) */
@@ -476,15 +477,15 @@ void shadow_push_decal_params(CPUState* cpu, const ngte_view* v, const int C[3][
     p->ofx = (float)ofx; p->ofy = (float)ofy; p->h = (float)H;
     p->ground_up = game_layout.shadow.ground_plane
                  ? (float)(int32_t)cpu->read_word(game_layout.shadow.ground_plane) : 0.0f;
-    const char* wh = getenv("OPENPETE_SHADOW_WALL_HEIGHT");
+    const char* wh = op_envrow_get("OPENPETE_SHADOW_WALL_HEIGHT");
     p->wall_height = (wh && *wh) ? (float)atof(wh) : 400.0f;
     /* |up normal| threshold below which a surface is a wall face (walkable
      * slopes stay >~0.64; wall faces ~0). OPENPETE_SHADOW_STEEP_NY=0 = height-only. */
-    const char* sn = getenv("OPENPETE_SHADOW_STEEP_NY");
+    const char* sn = op_envrow_get("OPENPETE_SHADOW_STEEP_NY");
     p->steep_nup = (sn && *sn) ? (float)atof(sn) : 0.5f;
     /* Raised-occluder-in-front (curb/platform) clause; PLAT_EPS=1e5 disables. */
-    const char* pe = getenv("OPENPETE_SHADOW_PLAT_EPS");
-    const char* ps = getenv("OPENPETE_SHADOW_PLAT_SLACK");
+    const char* pe = op_envrow_get("OPENPETE_SHADOW_PLAT_EPS");
+    const char* ps = op_envrow_get("OPENPETE_SHADOW_PLAT_SLACK");
     p->plat_eps = (pe && *pe) ? (float)atof(pe) : 150.0f;
     p->plat_slack = (ps && *ps) ? (float)atof(ps) : 48.0f;
     p->valid = 1;
@@ -1272,7 +1273,7 @@ float shadow_bias_moby(void) {
  * depth rule alone: the negative control of the term's count.
  * @return 1 when on, else 0. */
 static int shadow_footprint_on(void) {
-    const char* e = getenv("OPENPETE_SHADOW_FOOTPRINT");
+    const char* e = op_envrow_get("OPENPETE_SHADOW_FOOTPRINT");
     return !(e && *e == '0');
 }
 

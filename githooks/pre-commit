@@ -7,7 +7,8 @@
 # accessor fence (tile_census_accessor.py), the per-worker cache-line fence
 # (worker_line_guard.py), the realloc fence (realloc_guard.py: every
 # realloc result is NULL-tested before it replaces its block), the
-# host-control fence (host_control_coverage.py: every host control goes
+# environment-write fence (env_write_guard.py: the environment is written
+# only by the named boot functions), the host-control fence (host_control_coverage.py: every host control goes
 # through its knob registry row), the provenance
 # fence (provenance_census.py: no staged line names another emulator's
 # internals), the upstream-text fence
@@ -16,7 +17,7 @@
 # fence (their shared machinery is scripts/fences/ratchet_lib.py); the
 # warning ratchet's process also runs the clang-tidy ratchet
 # (tidy_ratchet.py) over its -M pass. Every report prints, and the commit
-# aborts when any refuses, so one retry answers all twelve.
+# aborts when any refuses, so one retry answers all thirteen.
 fences="$(git rev-parse --show-toplevel)/scripts/fences"
 python3 "$fences/golden-png-guard.py" hook
 golden=$?
@@ -26,6 +27,8 @@ python3 "$fences/worker_line_guard.py" hook
 workerline=$?
 python3 "$fences/realloc_guard.py" hook
 realloc=$?
+python3 "$fences/env_write_guard.py" hook
+envwrite=$?
 python3 "$fences/host_control_coverage.py" hook
 hostcontrol=$?
 python3 "$fences/provenance_census.py" hook
@@ -41,6 +44,7 @@ roles=$?
 python3 "$fences/warning_ratchet.py" hook
 warnings=$?
 [ "$golden" -eq 0 ] && [ "$accessor" -eq 0 ] && [ "$workerline" -eq 0 ] && [ "$realloc" -eq 0 ] \
+    && [ "$envwrite" -eq 0 ] \
     && [ "$hostcontrol" -eq 0 ] && [ "$provenance" -eq 0 ] \
     && [ "$upstream" -eq 0 ] \
     && [ "$complexity" -eq 0 ] && [ "$docs" -eq 0 ] && [ "$roles" -eq 0 ] \

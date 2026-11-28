@@ -85,11 +85,12 @@ int openpete_config_apply(int argc, char** argv, int typed_argc,
 int openpete_config_apply_neutral(int argc, char** argv, int typed_argc,
                                   int* out_argc, char*** out_argv);
 
-/** @brief The value of env var `name`: the process environment, else the game-neutral stage's [env] winner.
+/** @brief The value of env var `name`: its live row's value or the process environment, else the game-neutral stage's [env] winner.
  *
  * After openpete_config_apply the environment holds every winner, so this
- * is getenv; before it, the game-neutral stage's winners are visible here
- * without having been written.
+ * is op_envrow_get: a live knob registry row's current value
+ * (openpete_env_rows.h), else getenv; before it, the game-neutral stage's
+ * winners are visible here without having been written.
  * @param name The variable.
  * @return The value, or NULL when neither holds it. */
 const char* openpete_config_env(const char* name);

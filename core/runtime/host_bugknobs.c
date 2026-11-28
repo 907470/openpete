@@ -11,7 +11,6 @@
 #include "openpete_fiber.h"
 #include "openpete_knobs.h"
 #include "openpete_log.h"
-#include "rhi.h"
 
 #include <SDL3/SDL.h>
 
@@ -77,18 +76,13 @@ static void bk_flatten(char* s)
 
 /** @brief Read a row's value: the text in the CLI's vocabulary where the row has one (knob_config_value_str), else its display text, and the number its setter takes.
  *
- * An OPENPETE_* row's getter reads the environment, so it runs inside the
- * read side of the environment guard.
  * @param k The row (not an action).
  * @param buf Receives the text.
  * @param cap Capacity of @p buf.
  * @return The number (the stored value for a row with no getter), or NAN for a string row. */
 static double bk_read(const knob_desc_t* k, char* buf, size_t cap)
 {
-    const int env = openpete_bugknobs_is_env(k);
-    if (env) rhi_env_read_guard(1);
     if (knob_config_value_str(k, buf, cap) != 0) knob_value_str(k, buf, cap);
-    if (env) rhi_env_read_guard(0);
     bk_flatten(buf);
     if (k->type == KNOB_STRING) return NAN;
     return k->get_num ? k->get_num(k) : k->stored_num;

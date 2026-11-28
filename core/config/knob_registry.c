@@ -17,6 +17,7 @@
 #include "openpete_workpool.h"
 #include "openpete_terrain_cache.h"
 #include "openpete_disc_cache.h"
+#include "openpete_env_rows.h"
 #include "openpete.h"
 #include "openpete_config.h"
 #include "config_schema.h"
@@ -948,58 +949,32 @@ static int logfmt_set(knob_desc_t *k, double v) {
 
 /* ---- Debug env rows ----
  *
- * Generic rows over raw OPENPETE_* env strings: display is the live env
- * value ("(unset)" when absent). Editability follows the consumer pattern,
- * proven by grep per var:
- *  - FRESH consumers call getenv per use, so setenv IS their live channel
- *    (editable, KNOB_LIVE);
+ * Generic rows over OPENPETE_* variables: display is the row's value
+ * ("(unset)" when absent). Editability follows the consumer pattern, proven
+ * by grep per var:
+ *  - FRESH consumers read the variable through op_envrow_get per use (or per
+ *    registry env epoch), so the row's slot (openpete_env_rows.h) is their
+ *    live channel (editable, KNOB_LIVE). The process environment is never
+ *    written after boot: an edit publishes a new value in the slot;
  *  - CACHED consumers latch the value into a function-local static on first
- *    use - setenv would silently do nothing, so those rows stay display-only
+ *    use - an edit would silently do nothing, so those rows stay display-only
  *    (KNOB_RESTART_ONLY) until the latch is converted to an accessor.
  *    Promoting one is a per-knob audited change, not an overlay tweak. */
 
-/* Bumped on every live env edit. A consumer that re-resolves a knob "once
- * per VBL" pays a getenv per VBL on every thread that reads it; keyed on
- * this epoch it pays one per EDIT. On Windows that matters twice over: the
- * CRT's getenv is ~46x glibc's, and concurrent getenv/putenv from two
- * threads has been observed to wedge the process. */
+/* Bumped on every live env row edit. A consumer that re-resolves a knob
+ * "once per VBL" keyed on this epoch re-parses once per EDIT instead. */
 static atomic_uint s_env_epoch = 1;
 unsigned knob_registry_env_epoch(void) {
     return atomic_load_explicit(&s_env_epoch, memory_order_acquire);
 }
 
-/* The guard every live env write runs inside (knob_registry_set_env_guard). */
-static void (*s_env_guard)(int begin);
-
-void knob_registry_set_env_guard(void (*guard)(int begin)) { s_env_guard = guard; }
-
-/** @brief Write or unset an env var inside the env guard, then bump the registry env epoch.
+/** @brief Write the row's value into `buf`.
  *
- * The epoch moves after the write with release order, so a consumer on
- * another thread that loads the new epoch (acquire) and then calls getenv
- * reads the new value; bumped before the write, a consumer could cache the
- * old value under the new epoch and keep it until the next edit.
- * @param name Variable name.
- * @param val New value; NULL or "" unsets the variable.
- * @return 0 on success, else the platform call's failure value. */
-static int portable_setenv(const char *name, const char *val) {
-    if (s_env_guard) s_env_guard(1);
-#ifdef _WIN32
-    const int rc = _putenv_s(name, val ? val : "");
-#else
-    const int rc = (!val || !*val) ? unsetenv(name) : setenv(name, val, 1);
-#endif
-    if (s_env_guard) s_env_guard(0);
-    atomic_fetch_add_explicit(&s_env_epoch, 1u, memory_order_release);
-    return rc;
-}
-
-/** @brief Write the row's env var value into `buf`.
- *
- * An unset variable shows as "(unset - <default>)" when the row has a non-empty
- * default string, else "(unset)". */
+ * The value is the row's slot (op_envrow_get), else the process
+ * environment. An unset variable shows as "(unset - <default>)" when the
+ * row has a non-empty default string, else "(unset)". */
 static void env_get_str(const knob_desc_t *k, char *buf, size_t cap) {
-    const char *v = k->env ? getenv(k->env) : NULL;
+    const char *v = k->env ? op_envrow_get(k->env) : NULL;
     if (v)
         snprintf(buf, cap, "%s", v);
     else if (k->def_str && *k->def_str)
@@ -1008,16 +983,21 @@ static void env_get_str(const knob_desc_t *k, char *buf, size_t cap) {
         snprintf(buf, cap, "(unset)");
 }
 
-/** @brief Set the row's env var to `v`, through portable_setenv.
+/** @brief Publish `v` as the row's value in its slot, then bump the registry env epoch.
  *
- * Returns -1 for a row with no env var. A value starting with "(unset" (the
- * display placeholder), an empty value and NULL unset the variable. Otherwise
- * returns the portable_setenv result. */
+ * Returns -1 for a row with no env var or no slot (knob_registry_seed_env
+ * did not run). A value starting with "(unset" (the display placeholder),
+ * an empty value and NULL unset the variable. The epoch moves after the
+ * publish with release order, so a consumer that loads the new epoch
+ * (acquire) and then reads the slot reads the new value. Otherwise returns
+ * the op_envrow_set result. */
 static int env_set_str(knob_desc_t *k, const char *v) {
     if (!k->env) return -1;
     /* Editing back to the "(unset...)" placeholder (or clearing) unsets. */
-    if (v && !strncmp(v, "(unset", 6)) v = "";
-    return portable_setenv(k->env, v);
+    if (!v || !*v || !strncmp(v, "(unset", 6)) v = NULL;
+    const int rc = op_envrow_set(k->env, v);
+    if (rc == 0) atomic_fetch_add_explicit(&s_env_epoch, 1u, memory_order_release);
+    return rc;
 }
 
 /* Compact row builders for the Debug sections. LIVE = FRESH consumer.
@@ -3765,6 +3745,15 @@ static knob_src_t knob_src_from_config(const knob_desc_t *k) {
     size_t n = strlen(layer);
     if (n >= 4 && !strcmp(layer + n - 4, ".env")) return KNOB_SRC_ENV;
     return KNOB_SRC_CLI;
+}
+
+int knob_registry_seed_env(void) {
+    size_t n = 0;
+    const knob_desc_t *ks = knob_registry(&n);
+    int seeded = 0;
+    for (size_t i = 0; i < n; i++)
+        if (ks[i].env && ks[i].set_str == env_set_str && op_envrow_seed(ks[i].env) == 0) seeded++;
+    return seeded;
 }
 
 /* Set by the first knob_registry_init (knob_registry_inited). */

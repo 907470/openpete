@@ -27,6 +27,7 @@
 // a disabled link.
 
 #include "openpete_mods.h"
+#include "openpete_env_rows.h"
 #include "openpete_mod_api.h"
 #include "openpete_log.h"
 #include <SDL3/SDL.h> /* SDL_GetCurrentThreadID - the guard thread claim */
@@ -706,8 +707,8 @@ void openpete_mods_time_add(const char* owner, op_time_t ns, int is_present) {
 }
 
 void openpete_mods_time_report(unsigned ticks_elapsed) {
-    /* Re-read at every report (every 512 ticks): setenv is the live channel. */
-    const char* mt_env = getenv("OPENPETE_MOD_TIMERS");
+    /* Re-read at every report (every 512 ticks): the registry row is the live channel. */
+    const char* mt_env = op_envrow_get("OPENPETE_MOD_TIMERS");
     int s_dump = (mt_env && *mt_env && *mt_env != '0') ? 1 : 0;
     if (!ticks_elapsed) ticks_elapsed = 1;
     for (size_t i = 0; i < mod_fvec_count(&s_times); i++) {

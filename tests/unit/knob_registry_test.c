@@ -489,6 +489,7 @@ static int rewind_hold_range(const openpete_options_t *opts) {
     return rc;
 }
 
+#ifndef KNOB_REGISTRY_TEST_NO_MAIN   /* knob_env_race_test.c includes this file for its stubs */
 int main(void) {
     int rc = 0;
 
@@ -740,3 +741,4 @@ int main(void) {
     printf(rc ? "knob_registry_test: FAILED\n" : "knob_registry_test: ok\n");
     return rc;
 }
+#endif

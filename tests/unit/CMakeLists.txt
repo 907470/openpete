@@ -455,6 +455,7 @@ add_executable(knob_registry_test
     ${CMAKE_SOURCE_DIR}/core/input/stick_response.c
     ${CMAKE_SOURCE_DIR}/core/config/paths.c
     ${CMAKE_SOURCE_DIR}/core/host/atomic_file.c
+    ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
     ${CMAKE_SOURCE_DIR}/third_party/tomlc99/toml.c)
 target_include_directories(knob_registry_test PRIVATE
     ${CMAKE_SOURCE_DIR}/core/include
@@ -464,6 +465,35 @@ if(NOT WIN32)
     target_link_libraries(knob_registry_test PRIVATE m)   # render_res.c: floor, ceil
 endif()
 add_test(NAME knob_registry_test COMMAND knob_registry_test)
+
+# knob_env_race_test - live OPENPETE_* rows edited on one thread while another
+# walks the process environment with getenv and reads each row's accessor:
+# an edit publishes in the row's slot (core/host/env_rows.c) and never writes
+# the environment, whose new-name setenv frees the array a concurrent getenv
+# walks. knob_registry_test.c is included whole for its stubs. POSIX only
+# (pthreads, setenv in the test's own boot).
+if(NOT WIN32)
+    find_package(Threads REQUIRED)
+    add_executable(knob_env_race_test
+        knob_env_race_test.c
+        ${CMAKE_SOURCE_DIR}/core/config/knob_registry.c
+        ${CMAKE_SOURCE_DIR}/core/renderer/render_res.c
+        ${CMAKE_SOURCE_DIR}/core/config/config.c
+        ${CMAKE_SOURCE_DIR}/core/config/config_schema.c
+        ${CMAKE_SOURCE_DIR}/core/input/keymap.c
+        ${CMAKE_SOURCE_DIR}/core/input/stick_response.c
+        ${CMAKE_SOURCE_DIR}/core/config/paths.c
+        ${CMAKE_SOURCE_DIR}/core/host/atomic_file.c
+        ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
+        ${CMAKE_SOURCE_DIR}/third_party/tomlc99/toml.c)
+    target_include_directories(knob_env_race_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/core/include
+        ${CMAKE_SOURCE_DIR}/core/include/psxrt)
+    set_target_properties(knob_env_race_test PROPERTIES C_STANDARD 11)
+    target_link_libraries(knob_env_race_test PRIVATE m Threads::Threads)
+    add_test(NAME knob_env_race_test COMMAND knob_env_race_test)
+    set_tests_properties(knob_env_race_test PROPERTIES TIMEOUT 120)
+endif()
 
 # pose_text_test - the free-camera pose grammar --freecam-pose is checked
 # against: accepted and refused forms, then every pose in the committed
@@ -603,6 +633,7 @@ if(NOT WIN32)
         memcard_test.c
         ${CMAKE_SOURCE_DIR}/core/host/memcard.c
         ${CMAKE_SOURCE_DIR}/core/host/atomic_file.c
+        ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
         ${CMAKE_SOURCE_DIR}/core/config/paths.c
         ${CMAKE_SOURCE_DIR}/core/diag/error_ids.c
         ${CMAKE_SOURCE_DIR}/core/diag/log.c)
@@ -623,6 +654,7 @@ if(NOT WIN32)
     add_executable(atomic_write_test
         atomic_write_test.c
         ${CMAKE_SOURCE_DIR}/core/host/atomic_file.c
+        ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
         ${CMAKE_SOURCE_DIR}/core/diag/log.c)
     target_include_directories(atomic_write_test PRIVATE
         ${CMAKE_SOURCE_DIR}/core/include
@@ -640,6 +672,7 @@ if(NOT WIN32)
         tile_census_test.c
         ${CMAKE_SOURCE_DIR}/core/diag/tile_census.c
         ${CMAKE_SOURCE_DIR}/core/host/atomic_file.c
+        ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
         ${CMAKE_SOURCE_DIR}/core/diag/log.c)
     target_include_directories(tile_census_test PRIVATE
         ${CMAKE_SOURCE_DIR}/core/include
@@ -662,6 +695,7 @@ add_executable(config_resolve_test
     ${CMAKE_SOURCE_DIR}/core/diag/log.c
     ${CMAKE_SOURCE_DIR}/core/config/paths.c
     ${CMAKE_SOURCE_DIR}/core/host/atomic_file.c
+    ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
     ${CMAKE_SOURCE_DIR}/third_party/tomlc99/toml.c)
 target_include_directories(config_resolve_test PRIVATE
     ${CMAKE_SOURCE_DIR}/core/include)
@@ -705,6 +739,7 @@ if(TARGET SDL3::SDL3-static)
         ${CMAKE_SOURCE_DIR}/core/diag/log.c
         ${CMAKE_SOURCE_DIR}/core/config/paths.c
         ${CMAKE_SOURCE_DIR}/core/host/atomic_file.c
+        ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
         ${CMAKE_SOURCE_DIR}/third_party/tomlc99/toml.c)
     target_include_directories(options_validate_test PRIVATE
         ${CMAKE_SOURCE_DIR}/core/include)
@@ -816,6 +851,7 @@ set_tests_properties(mod_arena_test PROPERTIES LABELS "mods")
 add_executable(mod_chain_test
     mod_chain_test.c
     ${CMAKE_SOURCE_DIR}/core/mods/mod_vec.c
+    ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
     ${CMAKE_SOURCE_DIR}/core/diag/log.c)
 target_include_directories(mod_chain_test PRIVATE
     ${CMAKE_SOURCE_DIR}/core/include
@@ -840,6 +876,7 @@ set_tests_properties(mod_chain_test PROPERTIES LABELS "mods")
 add_executable(mod_bus_test
     mod_bus_test.c
     ${CMAKE_SOURCE_DIR}/core/mods/mod_vec.c
+    ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
     ${CMAKE_SOURCE_DIR}/core/diag/log.c)
 target_include_directories(mod_bus_test PRIVATE
     ${CMAKE_SOURCE_DIR}/core/include
@@ -862,6 +899,7 @@ set_tests_properties(mod_bus_test PROPERTIES LABELS "mods")
 add_executable(mod_hostctl_test
     mod_hostctl_test.c
     ${CMAKE_SOURCE_DIR}/core/mods/mod_vec.c
+    ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
     ${CMAKE_SOURCE_DIR}/core/diag/log.c)
 target_include_directories(mod_hostctl_test PRIVATE
     ${CMAKE_SOURCE_DIR}/core/include
@@ -1001,6 +1039,7 @@ if(NOT WIN32)
         mod_save_sidecar_test.c
         ${CMAKE_SOURCE_DIR}/core/host/sha256.c
         ${CMAKE_SOURCE_DIR}/core/host/atomic_file.c
+        ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
         ${CMAKE_SOURCE_DIR}/core/config/paths.c
         ${CMAKE_SOURCE_DIR}/core/diag/log.c)
     target_include_directories(mod_save_sidecar_test PRIVATE
@@ -1079,6 +1118,7 @@ if(OPENPETE_BUILD_GLSLANG AND TARGET openpete-spyro1)
             ${CMAKE_SOURCE_DIR}/core/mods/mod_glsl.c
             ${CMAKE_SOURCE_DIR}/core/host/sha256.c
             ${CMAKE_SOURCE_DIR}/core/host/atomic_file.c
+            ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
             ${CMAKE_SOURCE_DIR}/core/diag/log.c)
         target_include_directories(mod_shader_stamp_test PRIVATE
             ${CMAKE_SOURCE_DIR}/core/include
@@ -1547,6 +1587,7 @@ set(RHI_STRESS_SOURCES
     ${CMAKE_SOURCE_DIR}/core/mods/mod_vec.c
     ${CMAKE_SOURCE_DIR}/core/host/sha256.c
     ${CMAKE_SOURCE_DIR}/core/host/atomic_file.c
+    ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
     ${CMAKE_SOURCE_DIR}/core/diag/log.c)
 set(RHI_STRESS_INCLUDES
     ${CMAKE_SOURCE_DIR}/core/include
@@ -1662,6 +1703,7 @@ if(TARGET SDL3::SDL3-static)
         ${CMAKE_SOURCE_DIR}/core/diag/log.c
         ${CMAKE_SOURCE_DIR}/core/config/paths.c
         ${CMAKE_SOURCE_DIR}/core/host/atomic_file.c
+        ${CMAKE_SOURCE_DIR}/core/host/env_rows.c
         ${CMAKE_SOURCE_DIR}/third_party/tomlc99/toml.c)
     target_include_directories(launcher_relaunch_env_test PRIVATE
         ${CMAKE_SOURCE_DIR}/core/launcher

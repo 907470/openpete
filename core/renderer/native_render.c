@@ -15,6 +15,7 @@
  */
 
 #include "openpete_fiber.h"  /* openpete_feed_key_now: instrument line labels */
+#include "openpete_env_rows.h"
 #include "openpete_psx.h"    /* openpete_loop_anchor_ticks: the game tick a scene's render belongs to */
 #include "openpete_native_render.h"
 #include "openpete_present_thread.h"
@@ -6002,9 +6003,6 @@ void openpete_native_precreate_window(const openpete_options_t *opts,
      * no window at all. */
     if (opts->headless) return;
 
-    /* SDL_WINDOW_VULKAN loads the Vulkan loader, which scans implicit layers. */
-    rhi_loader_env_prepare(openpete_config_env);
-
     int w, h;
     nr_resolve_window_size(opts, win_w, win_h, &w, &h);
 
@@ -8063,10 +8061,6 @@ int openpete_native_launcher_open(const openpete_options_t *opts, int win_w, int
                                   int open, const char *title)
 {
     if (s_launch.dev) return 0;
-    /* Before SDL_WINDOW_VULKAN loads the Vulkan loader. Called before the
-     * game is identified, the [env] value of the game-neutral tiers is still
-     * in the pending table, which openpete_config_env reads. */
-    rhi_loader_env_prepare(openpete_config_env);
     int w, h;
     nr_resolve_window_size(opts, win_w, win_h, &w, &h);
     /* The window belongs to the calling thread, the one that pumps its
@@ -8832,11 +8826,6 @@ int openpete_native_render_init(const openpete_options_t *opts, int win_w, int w
     /* On an unrecoverable device-loss (acquire/present), flag a clean shutdown
      * rather than spin failed frames forever. */
     rhi_set_device_lost_handler(nr_on_device_lost);
-    /* The live env rows' writes wait for the compile workers' runs, inside
-     * which the driver reads the environment, and for any file commit's
-     * environment read on another thread. */
-    knob_registry_set_env_guard(rhi_env_write_guard);
-    op_atomic_file_set_env_guard(rhi_env_read_guard);
     /* Live-window supersampling (--ssaa N, default 1=no-op): the ss_rtt + resolve
      * pass are set up lazily (ensure_ss_rtt) once the window size is known. */
     s_nr.ssaa = (opts->ssaa > 0) ? opts->ssaa : 1;
@@ -10416,7 +10405,7 @@ static float shadow_decal_mode(float dflt) {
     static int have = 0;
     static float v = 0.0f;
     if (knob_env_epoch_stale(&seen)) {
-        const char* mv = getenv("OPENPETE_SHADOW_DECAL_MODE");
+        const char* mv = op_envrow_get("OPENPETE_SHADOW_DECAL_MODE");
         have = (mv && *mv) ? 1 : 0;
         v = have ? (float)atof(mv) : 0.0f;
     }
@@ -10442,7 +10431,7 @@ static int occl_cull_enabled(void)
     static int on = 1;
     static unsigned seen = 0;
     if (knob_env_epoch_stale(&seen)) {
-        const char* e = getenv("OPENPETE_MOBY_OCCLUSION");
+        const char* e = op_envrow_get("OPENPETE_MOBY_OCCLUSION");
         on = !(e && *e == '0');
     }
     return on;
@@ -17941,7 +17930,7 @@ static int backdrop_defer_on(void)
     static unsigned s_resolved_ep = 0;
     const unsigned ep = knob_registry_env_epoch();
     if (s_defer < 0 || s_resolved_ep != ep) {
-        const char* e = getenv("OPENPETE_BACKDROP_DEFER");
+        const char* e = op_envrow_get("OPENPETE_BACKDROP_DEFER");
         s_defer = !(e && *e && *e == '0');
         s_resolved_ep = ep;
     }
@@ -20124,7 +20113,7 @@ static int truescope_wanted(void) {
     static int want = 1;
     static unsigned seen = 0;
     if (knob_env_epoch_stale(&seen)) {
-        const char* e = getenv("OPENPETE_MOBY_TRUESCOPE");
+        const char* e = op_envrow_get("OPENPETE_MOBY_TRUESCOPE");
         want = (e && *e) ? (*e != '0') : 1;
     }
     return want;
@@ -22165,14 +22154,14 @@ static uint64_t s_pt_last_report = 0;
  * edit from the dev overlay), never per call, since every phase-scope site on
  * the extracting and presenting threads calls this. */
 static int pt_report_on(void) {
-    /* Re-resolved on a live edit (the dev overlay's setenv bumps the
+    /* Re-resolved on a live edit (a registry row edit bumps the
      * registry epoch), never per VBL: this runs at every phase-scope site
      * on both the extracting and the presenting thread. */
     static int on = -1;
     static unsigned resolved_ep = 0;
     const unsigned ep = knob_registry_env_epoch();
     if (on < 0 || resolved_ep != ep) {
-        const char* e = getenv("OPENPETE_PHASE_TIMERS");
+        const char* e = op_envrow_get("OPENPETE_PHASE_TIMERS");
         on = (e && *e && *e != '0');
         resolved_ep = ep;
     }
@@ -23629,8 +23618,8 @@ static void gpu_zone_pace(const rhi_gpu_zone_result *res, int n)
  * @param n Their count. */
 static void gpu_zone_line(const rhi_gpu_zone_result *res, int n)
 {
-    /* Re-read per report (~1/s - cheap): setenv is the live channel. */
-    const char* gpuz_env = getenv("OPENPETE_GPU_TIMERS_VERBOSE");
+    /* Re-read per report (~1/s - cheap): the registry row is the live channel. */
+    const char* gpuz_env = op_envrow_get("OPENPETE_GPU_TIMERS_VERBOSE");
     int s_gpuz_verbose = (gpuz_env && *gpuz_env && *gpuz_env != '0');
     for (int i = 0; i < n; i++) {
         if (!s_gpuz_verbose && res[i].depth > 0) continue;

@@ -2,6 +2,7 @@
  * openpete_atomic_file.h. */
 
 #include "openpete_atomic_file.h"
+#include "openpete_env_rows.h"
 #include "openpete_log.h"
 
 #include <errno.h>
@@ -39,7 +40,7 @@ static int write_fail_injected(const char* path, long* keep) {
     void (*guard)(int) = atomic_load(&s_env_guard);
     char pat[256];
     if (guard) guard(1);
-    const char* spec = getenv("OPENPETE_WRITE_FAIL");
+    const char* spec = op_envrow_get("OPENPETE_WRITE_FAIL");
     snprintf(pat, sizeof pat, "%s", spec ? spec : "");
     if (guard) guard(0);
     *keep = 0;

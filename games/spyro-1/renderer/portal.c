@@ -51,6 +51,7 @@
 // dump, not the field names.
 
 #include "openpete_knobs.h"   /* knob_env_epoch_stale */
+#include "openpete_env_rows.h"
 #include "feature_registry.h"
 #include "psx_runtime_internal.h"
 #include "openpete_subtick_view.h"
@@ -1217,7 +1218,7 @@ static int sky_otpush_enabled(void) {
     static int on = 1;
     static unsigned seen = 0;
     if (knob_env_epoch_stale(&seen)) {
-        const char* e = getenv("OPENPETE_PORTAL_SKY_OTPUSH");
+        const char* e = op_envrow_get("OPENPETE_PORTAL_SKY_OTPUSH");
         on = !(e && *e && atoi(e) == 0);
     }
     return on;

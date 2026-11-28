@@ -42,6 +42,7 @@
 // also log every sample.
 
 #include "openpete_knobs.h"   /* knob_env_epoch_stale */
+#include "openpete_env_rows.h"
 #include "feature_registry.h"
 
 #include "openpete_fiber.h"  /* openpete_frame (VBL counter) */
@@ -86,7 +87,7 @@ static int guard_mode(void) {
     static int mode = GUARD_OFF;
     static unsigned seen = 0;
     if (!knob_env_epoch_stale(&seen)) return mode;
-    const char* e = getenv("OPENPETE_POLYBUF_GUARD");
+    const char* e = op_envrow_get("OPENPETE_POLYBUF_GUARD");
     const char c = e ? e[0] : '\0';
     mode = (c == 'v' || c == 'V') ? GUARD_VERBOSE
          : (c == '\0' || c == '0' || c == 'n' || c == 'N') ? GUARD_OFF : GUARD_ON;

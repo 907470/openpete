@@ -312,6 +312,9 @@ add_library(openpete_core STATIC
 
     # Temp-file-and-rename replacement shared by every persisted file.
     host/atomic_file.c
+    # The values of the environment variables the running process edits
+    # (openpete_env_rows.h).
+    host/env_rows.c
     # Host-backed PSX memory card (save/load).
     host/memcard.c
     # The game window's icon, decoded from the save-file header on the
@@ -851,6 +854,17 @@ if(NOT CMAKE_HOST_WIN32)
         COMMAND ${CMAKE_COMMAND} -E echo "Checking realloc results..."
         COMMAND python3 ${CMAKE_SOURCE_DIR}/scripts/fences/realloc_guard.py tree ${CMAKE_SOURCE_DIR}
         COMMENT "realloc fence: every realloc result is NULL-tested before it replaces its block"
+        VERBATIM)
+
+    # The process environment is written only at boot: glibc's setenv of a new
+    # name frees the environ array a getenv on another thread may be walking.
+    # scripts/fences/env_write_guard.py refuses a setenv/putenv/unsetenv (or
+    # SDL_setenv_unsafe, portable_setenv) outside its named boot functions; a
+    # value edited at run time is an op_envrow_set slot (openpete_env_rows.h).
+    add_custom_target(openpete_env_write_guard ALL
+        COMMAND ${CMAKE_COMMAND} -E echo "Checking environment writes..."
+        COMMAND python3 ${CMAKE_SOURCE_DIR}/scripts/fences/env_write_guard.py tree ${CMAKE_SOURCE_DIR}
+        COMMENT "env-write fence: the environment is written only by the boot functions"
         VERBATIM)
 
     # The oracle and the older forensic emulator are named as tools, never by

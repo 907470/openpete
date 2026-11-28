@@ -1044,7 +1044,6 @@ static int run_windowed(long frame_limit)
         return 1;
     }
 
-    rhi_loader_env_prepare(NULL);   /* before SDL_WINDOW_VULKAN loads the loader */
     SDL_Window *win = SDL_CreateWindow("openpete rhi smoketest", 1280, 720,
                                        SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
     if (!win) {
@@ -1197,6 +1196,7 @@ static int run_windowed(long frame_limit)
 int main(int argc, char **argv)
 {
     long frame_limit = -1; /* -1 = run until quit */
+    rhi_loader_env_prepare(NULL);   /* before SDL starts a thread or loads the loader */
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--headless") == 0) return run_headless(false);
         if (strcmp(argv[i], "--compute-control") == 0) return run_headless(true);

@@ -291,28 +291,30 @@ void knob_registry_init(const struct openpete_options *opts);
  * @return 1 after the first knob_registry_init, else 0. */
 int knob_registry_inited(void);
 
-/** @brief Counter bumped on every env var write by a live registry row.
+/** @brief Counter bumped on every edit of a live OPENPETE_* registry row.
  *
  * A consumer that caches an env knob re-reads it when the epoch changes,
- * paying one getenv per edit instead of one per poll.
+ * paying one read per edit instead of one per poll.
  * @return The current epoch; it starts at 1. */
 unsigned knob_registry_env_epoch(void);
 
-/** @brief Install the guard a live env row's write runs inside: guard(1) before the write, guard(0) after it.
+/** @brief Create the value slot (openpete_env_rows.h) of every live OPENPETE_* row, seeded from the process environment.
  *
- * Threads that read the environment while a row may be edited (the
- * renderer's compile workers, inside which the Vulkan driver calls getenv)
- * hold the guard's other side, so the write never moves the environment
- * under them.
- * @param guard The guard, or NULL for none. */
-void knob_registry_set_env_guard(void (*guard)(int begin));
+ * Called once at boot, after the last write to the process environment
+ * (the config file's [env] table, the flags that set a variable, a
+ * bug-report replay's env.txt) and before the threads that read the rows
+ * run. A live row's edit then publishes a new value in its slot and its
+ * consumers read the slot through op_envrow_get; the process environment
+ * is not written. A live row whose slot does not exist refuses edits.
+ * @return The number of rows seeded. */
+int knob_registry_seed_env(void);
 
 /** @brief Whether a cache keyed on the registry env epoch must re-read its knob.
  *
  * The pattern for a live knob read on a hot path: keep the parsed value and
- * the epoch it was read at in statics, and call getenv only when this
- * returns 1. A cache seeded with 0 reads on its first call (the epoch starts
- * at 1).
+ * the epoch it was read at in statics, and read the variable
+ * (op_envrow_get) only when this returns 1. A cache seeded with 0 reads on
+ * its first call (the epoch starts at 1).
  * @param seen The epoch the cache last read at; updated when stale.
  * @return 1 when the knob must be re-read. */
 static inline int knob_env_epoch_stale(unsigned* seen) {

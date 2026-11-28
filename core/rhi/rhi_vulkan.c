@@ -1302,8 +1302,9 @@ static bool want_validation_layer(void)
 /** @brief Create the Vulkan 1.2 instance with the surface extensions SDL requires, plus validation when requested.
  *
  * Windowed runs enable the extensions SDL_Vulkan_GetInstanceExtensions
- * reports; headless runs enable none. rhi_loader_env_prepare runs first,
- * before the loader scans implicit layers. When want_validation_layer() returns
+ * reports; headless runs enable none. The program's main ran
+ * rhi_loader_env_prepare at boot, before the loader scans implicit layers.
+ * When want_validation_layer() returns
  * true, the instance also enables VK_LAYER_KHRONOS_validation and
  * VK_EXT_debug_utils, and a messenger routing warnings and errors to
  * debug_cb is created on dev->debug.
@@ -1316,11 +1317,6 @@ static bool want_validation_layer(void)
  *         fails. */
 static bool create_instance(rhi_device *dev, const char *app_name)
 {
-    /* The loader reads a layer's disable variable when it scans implicit
-     * layers, which want_validation_layer's layer query and vkCreateInstance
-     * both do. A windowed caller already ran it before creating the window. */
-    rhi_loader_env_prepare(NULL);
-
     /* Windowed: SDL supplies the platform surface extensions. Headless: none -
      * a surfaceless instance needs no surface extension at all. */
     Uint32 sdl_n = 0;

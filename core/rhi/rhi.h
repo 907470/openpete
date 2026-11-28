@@ -100,10 +100,12 @@ void rhi_set_knob_source(const char *(*fn)(const char *name));
  * layer's only function, choosing between the GPUs, is done by the device
  * pick. The loader reads the variable at every implicit-layer scan, the first
  * of which SDL performs while creating an SDL_WINDOW_VULKAN window
- * (SDL_Vulkan_LoadLibrary queries the instance extensions), so every such
- * window creation and the instance creation call this first. A variable the
- * process environment already carries is kept, so the call is idempotent;
- * otherwise the value @p user_value returns is written, else "1".
+ * (SDL_Vulkan_LoadLibrary queries the instance extensions). A program's main
+ * calls this once at boot, before any thread starts and before anything
+ * loads the loader: a write of a new variable may move the environment
+ * under a getenv on another thread. A variable the process environment
+ * already carries is kept, so the call is idempotent; otherwise the value
+ * @p user_value returns is written, else "1".
  * @param user_value Returns the value the user configured for a variable, or
  *                   NULL when none; NULL reads only the process environment. */
 void rhi_loader_env_prepare(const char *(*user_value)(const char *name));
@@ -1593,9 +1595,10 @@ void          rhi_set_slot_contest(int on);
  * thread compiles (rhi_compile_job_run holds the guard's read side for the
  * create), and the pipeline-cache save worker's file commit reads the
  * environment (rhi_env_read_guard); setenv on another thread may move the
- * environment under them. A thread that writes the environment while
- * compiles may run brackets the write with guard(1) and guard(0). A
- * waiting write holds off new compile runs. Global; any thread.
+ * environment under them. The program writes the environment only at boot,
+ * before any compile; a process that writes it while compiles may run (a
+ * stress test) brackets the write with guard(1) and guard(0). A waiting
+ * write holds off new compile runs. Global; any thread.
  * @param begin 1 before the write, 0 after it. */
 void          rhi_env_write_guard(int begin);
 

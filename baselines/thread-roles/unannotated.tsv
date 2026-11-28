@@ -44,7 +44,6 @@ core/config/knob_registry.c	-	g_row_count	static	-
 core/config/knob_registry.c	-	g_rows	static	-	
 core/config/knob_registry.c	-	s_default_win_h	static	-	
 core/config/knob_registry.c	-	s_default_win_w	static	-	
-core/config/knob_registry.c	-	s_env_guard	static	-	
 core/config/knob_registry.c	-	s_fog_auto_label	static	-	
 core/config/knob_registry.c	-	s_registry_inited	static	-	owed: declared with no form and no row before the new-global refusal
 core/config/options.c	-	s_parse_neutral	static	atomic	1 storing function(s), none reads it

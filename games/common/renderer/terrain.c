@@ -43,6 +43,7 @@
 // Gated by OPENPETE_TERRAIN_VERIFY (dump/A/B) or a native renderer mode (feed).
 
 #include "openpete_fiber.h"  /* openpete_feed_key_now: instrument line labels */
+#include "openpete_env_rows.h"
 #include "openpete_thread_roles.h"
 #include "feature_registry.h"
 #include "psx_runtime_internal.h"   /* full CPUState (read_word, gte_ctrl, ...) */
@@ -666,10 +667,11 @@ static int s_sectordump = -1;
 static int s_sd_active = 0;
 static int s_cull = -1, s_flat = -1;              /* debug toggles (env) */
 
-/* Env resolve for the policy toggles: the dev overlay's setenv is their live
- * channel, but the walks read them per face/sector - too hot for getenv. Each
- * site keeps a parse cache and re-resolves when the registry env epoch
- * changes (one getenv per edit). */
+/* Env resolve for the policy toggles: the knob registry row's slot
+ * (op_envrow_get) is their live channel, but the walks read them per
+ * face/sector - too hot for a name lookup and parse. Each site keeps a parse
+ * cache and re-resolves when the registry env epoch changes (one read per
+ * edit). */
 typedef struct { int v; unsigned ep; } tn_envvbl_t;
 /** @brief Returns a policy toggle's value, re-reading the variable only when the registry env epoch changed.
  *
@@ -680,7 +682,7 @@ typedef struct { int v; unsigned ep; } tn_envvbl_t;
  * @return The value. */
 static int tn_env_vbl(tn_envvbl_t* c, const char* name, int def, int boolean) {
     if (knob_env_epoch_stale(&c->ep)) {
-        const char* e = getenv(name);
+        const char* e = op_envrow_get(name);
         c->v = (e && *e) ? (boolean ? (*e != '0') : atoi(e)) : def;
     }
     return c->v;
@@ -12127,16 +12129,16 @@ static int tgpu_env_block(void) {
     for (unsigned k = 0; k < sizeof(keys) / sizeof(keys[0]) && !v; k++) {
         char name[64];
         snprintf(name, sizeof name, "OPENPETE_TERRAIN_%s", keys[k]);
-        const char* e = getenv(name);
+        const char* e = op_envrow_get(name);
         if (e && *e) v = 1;
     }
     if (!v) { const char* e = getenv("OPENPETE_TERRAIN_FOGDPCS");   /* =0: legacy lerp fog */
               if (e && *e && *e == '0') v = 1; }
-    if (!v) { const char* e = getenv("OPENPETE_TERRAIN_CULL");      /* non-default cull mask */
+    if (!v) { const char* e = op_envrow_get("OPENPETE_TERRAIN_CULL");      /* non-default cull mask */
               if (e && *e && atoi(e) != 3) v = 1; }
     if (!v) { const char* e = getenv("OPENPETE_PORTAL_GUARD");      /* guard re-feed needs CPU tris */
               if (e && *e && *e != '0') v = 1; }
-    if (!v) { const char* e = getenv("OPENPETE_MOBY_TRUESCOPE");    /* terrain.frag mirrors scope ON */
+    if (!v) { const char* e = op_envrow_get("OPENPETE_MOBY_TRUESCOPE");    /* terrain.frag mirrors scope ON */
               if (e && *e && *e == '0') v = 1; }
     if (!v) { const char* e = getenv("OPENPETE_TRUE_W");            /* W-mask bisect instrument */
               if (e && *e) v = 1; }
@@ -21516,7 +21518,7 @@ static void terrain_build(CPUState* cpu, int32_t occGroup) OP_REQUIRES(sim) {
         s_dbg_env = (getenv("OPENPETE_TERRAIN_TIMERS")   || getenv("OPENPETE_TERRAIN_SECTORDUMP") ||
                      getenv("OPENPETE_TERRAIN_FARDBG")   || getenv("OPENPETE_TERRAIN_FACEMAP") ||
                      getenv("OPENPETE_TERRAIN_CALDBG")   || getenv("OPENPETE_TERRAIN_NEARQ") ||
-                     getenv("OPENPETE_TERRAIN_FOGDBG")   || getenv("OPENPETE_TERRAIN_CULLDBG") ||
+                     op_envrow_get("OPENPETE_TERRAIN_FOGDBG")   || getenv("OPENPETE_TERRAIN_CULLDBG") ||
                      getenv("OPENPETE_TERRAIN_BINDBG")   || getenv("OPENPETE_TERRAIN_BINCHECK") ||
                      getenv("OPENPETE_TERRAIN_NEARDBG")  || getenv("OPENPETE_TERRAIN_LPKEEPDBG") ||
                      getenv("OPENPETE_TERRAIN_VERIFY")) ? 1 : 0;
@@ -23788,10 +23790,10 @@ static void terrain_compare(void) {
      * native vs captured so a tile-select / UV-mapping / CLUT-row divergence is
      * visible directly (geometry A/B can't see it). Optional box filter via
      * OPENPETE_TERRAIN_UVBOX="x0,y0,x1,y1" to focus on one feature (e.g. platform). */
-    { const char* e = getenv("OPENPETE_TERRAIN_UVDBG");
+    { const char* e = op_envrow_get("OPENPETE_TERRAIN_UVDBG");
       if (e && *e && *e != '0') {
         float bx0=-1e9f,by0=-1e9f,bx1=1e9f,by1=1e9f;
-        const char* be = getenv("OPENPETE_TERRAIN_UVBOX");
+        const char* be = op_envrow_get("OPENPETE_TERRAIN_UVBOX");
         if (be && *be) sscanf(be, "%f,%f,%f,%f", &bx0, &by0, &bx1, &by1);
         int shown = 0, want = 40;
         long uvmatch=0, uvexact_tp=0, uvexact_cl=0, tight=0, tdis=0, uvdis=0, uvcmp=0;
@@ -23821,7 +23823,7 @@ static void terrain_compare(void) {
             /* Only print TIGHT matches (d<2.5px, trustworthy spatial pairing) that
              * actually DISAGREE - those are real per-tile decode divergences, not
              * NN noise from grabbing an adjacent checkerboard tile. */
-            int printall = getenv("OPENPETE_TERRAIN_UVALL") != NULL;
+            int printall = op_envrow_get("OPENPETE_TERRAIN_UVALL") != NULL;
             if (((printall && bd < 6.0f) || (bd < 2.5f && (!tp_ok || !cl_ok || (!uv_ok && uv_cmp >= 2)))) && shown < want) { shown++;
                 fprintf(stderr,
                   "[uvdbg] c=(%.0f,%.0f) d=%.1f %s%s%s | NAT tp=(%d,%d) bpp=%d cl=(%d,%d) uv=[(%.0f,%.0f)(%.0f,%.0f)(%.0f,%.0f)]\n"
@@ -23864,7 +23866,7 @@ static void terrain_compare(void) {
     /* Point probe (OPENPETE_TERRAIN_POINT="x,y;x,y;..."): for each screen point,
      * find the FRONTMOST native tri and the FRONTMOST .s prim covering it
      * (point-in-poly + nearest vz), print both tiles - exact, no NN looseness. */
-    { const char* pe = getenv("OPENPETE_TERRAIN_POINT");
+    { const char* pe = op_envrow_get("OPENPETE_TERRAIN_POINT");
       if (pe && *pe) {
         const char* p = pe;
         while (*p) {

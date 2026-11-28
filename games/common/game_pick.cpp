@@ -9,6 +9,9 @@
 #include "openpete_log.h"
 #include "openpete_paths.h"
 #include "openpete_config.h"
+extern "C" {
+#include "rhi.h"   /* rhi_loader_env_prepare; no C++ guard of its own */
+}
 #include "recomp_attach.h"
 #include "launcher_cache.h"
 #include "launcher_assets.h"
@@ -283,6 +286,9 @@ const openpete_game_build_t* openpete_game_pick(int argc, char** argv, int* exit
     if (neutral.help) return nullptr;
     if (entry_mode(neutral)) return mode_game;
 
+    /* The Vulkan loader's environment, written before the log file's thread
+     * and the launcher's window and device start. */
+    rhi_loader_env_prepare(openpete_config_env);
     openpete_fatal_set_interactive(!neutral.headless);
     openpete_log_init(neutral.log_format, neutral.log_level_spec
                                               ? neutral.log_level_spec

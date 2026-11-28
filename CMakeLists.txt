@@ -1055,6 +1055,12 @@ if(OPENPETE_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/CMake
     add_test(NAME worker_line_guard_selftest
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/scripts/fences/tests/test_worker_line_guard.py)
     set_tests_properties(worker_line_guard_selftest PROPERTIES LABELS "fence")
+    # The environment-write fence's own tests: planted writes outside a boot
+    # function refuse, boot writes and non-calls pass, a stale boot entry
+    # refuses, a root with no write is VACUOUS.
+    add_test(NAME env_write_guard_selftest
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/scripts/fences/tests/test_env_write_guard.py)
+    set_tests_properties(env_write_guard_selftest PROPERTIES LABELS "fence")
     # The realloc fence's own tests: planted bad forms refuse, the accepted
     # forms pass, a root with no call is VACUOUS.
     add_test(NAME realloc_guard_selftest

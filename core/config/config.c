@@ -15,6 +15,7 @@
  */
 
 #include "openpete_config.h"
+#include "openpete_env_rows.h"
 #include "config_schema.h"
 #include "openpete_keymap.h"
 #include "openpete_paths.h"
@@ -1847,7 +1848,7 @@ int openpete_config_materializations(void) { return s_materializations; }
 
 const char *openpete_config_env(const char *name) {
     if (!name) return NULL;
-    const char *v = getenv(name);
+    const char *v = op_envrow_get(name);
     if (v) return v;
     for (int i = 0; i < s_pending_env_n; i++)
         if (!strcmp(s_pending_env[i].key, name)) return s_pending_env[i].value;

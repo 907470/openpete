@@ -40,6 +40,7 @@
 // warmed cache.
 
 #include "openpete_mods.h"
+#include "openpete_env_rows.h"
 #include "openpete_modsave.h"
 #include "mod_vec.h"
 #include "mod_bus.h"          /* bus table, snapshot, key table */
@@ -4669,7 +4670,7 @@ static int cmp_src(const void* a, const void* b) {
  * @param cc Output buffer.
  * @param cap Size of @p cc. */
 static void mods_resolve_cc(char* cc, size_t cap) {
-    const char* env = getenv("OPENPETE_MOD_CC");
+    const char* env = op_envrow_get("OPENPETE_MOD_CC");
     if (env && env[0]) {
         snprintf(cc, cap, "%s", env);
         return;
