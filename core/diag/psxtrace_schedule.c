@@ -89,7 +89,8 @@ void openpete_sched_fail(const char* fmt, ...) {
 
 /** @brief Read the sidecar `<trace><ext>` whole into a NUL-terminated heap buffer and check its magic prefix.
  *
- * A missing or unreadable file returns NULL silently; a file whose text
+ * A missing or unreadable file, or one whose size cannot be read, returns
+ * NULL silently; a file whose text
  * does not start with magic logs an error and returns NULL.
  * @param trace Path of the golden trace.
  * @param ext Sidecar suffix, such as ".vsync".
@@ -100,9 +101,8 @@ static char* read_sidecar(const char* trace, const char* ext, const char* magic)
     snprintf(path, sizeof(path), "%s%s", trace, ext);
     FILE* fp = fopen(path, "rb");
     if (!fp) return NULL;
-    fseek(fp, 0, SEEK_END);
-    long n = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
+    const long n = fseek(fp, 0, SEEK_END) == 0 ? ftell(fp) : -1L;
+    if (n < 0 || fseek(fp, 0, SEEK_SET) != 0) { fclose(fp); return NULL; }
     char* buf = (char*)malloc((size_t)n + 1u);
     if (!buf || fread(buf, 1, (size_t)n, fp) != (size_t)n) { free(buf); fclose(fp); return NULL; }
     fclose(fp);

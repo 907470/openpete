@@ -1079,6 +1079,12 @@ if(OPENPETE_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/CMake
     add_test(NAME warning_ratchet_selftest
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/scripts/fences/tests/test_warning_ratchet.py)
     set_tests_properties(warning_ratchet_selftest PROPERTIES LABELS "fence")
+    # Tidy ratchet: the clang-tidy text parser, rows, NOLINT escape, the
+    # configuration's checks on a scratch TU, and check over a scratch
+    # repository refusing a reintroduced finding.
+    add_test(NAME tidy_ratchet_selftest
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/scripts/fences/tests/test_tidy_ratchet.py)
+    set_tests_properties(tidy_ratchet_selftest PROPERTIES LABELS "fence")
     # The baselines' merge driver: the three-way merge by row key, and a
     # cherry-pick across a landing in a scratch repository.
     add_test(NAME ratchet_tsv_merge_selftest
@@ -3447,6 +3453,25 @@ function(openpete_add_warning_ratchet)
     endif()
 endfunction()
 openpete_add_warning_ratchet()
+
+# Tidy ratchet (scripts/fences/tidy_ratchet.py). The pre-commit hook runs it
+# inside the warning ratchet's process over the entries a commit alters; the
+# whole-corpus `check` is the explicit target tidy_ratchet and the ctest
+# label `tidy`, not part of ALL: a cold run is minutes of clang-tidy.
+add_custom_target(tidy_ratchet
+    COMMAND ${CMAKE_COMMAND} -E env OPENPETE_TIDY_DB=${CMAKE_BINARY_DIR}/compile_commands.json
+            python3 ${CMAKE_SOURCE_DIR}/scripts/fences/tidy_ratchet.py check
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+    COMMENT "tidy fence: no clang-tidy row rose against HEAD's baseline"
+    VERBATIM)
+add_dependencies(tidy_ratchet openpete_generated_headers)
+if(OPENPETE_BUILD_TESTS)
+    add_test(NAME tidy_ratchet_check
+             COMMAND python3 ${CMAKE_SOURCE_DIR}/scripts/fences/tidy_ratchet.py check --ctest
+             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    set_tests_properties(tidy_ratchet_check PROPERTIES LABELS "tidy;slow" SKIP_RETURN_CODE 64
+                         ENVIRONMENT "OPENPETE_TIDY_DB=${CMAKE_BINARY_DIR}/compile_commands.json")
+endif()
 
 # Every Ninja build holds its build directory against gates for its whole
 # run; deferred to the end of this file so every target exists.

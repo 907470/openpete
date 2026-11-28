@@ -413,8 +413,13 @@ static const size_t k_str_fields[] = {
  *
  * The handoff fields (every parse writes them) and native_unavailable
  * (the launcher's hand-off writes it) are skipped; strings compare by value, NULL equal only to NULL; every other
- * byte compares exactly. Both blocks come from openpete_options_init,
- * whose memset zeroes the padding.
+ * member compares by its bytes, so a float or double compares by
+ * representation. The padding of both copies is cleared first where the
+ * compiler provides __builtin_clear_padding (GCC 11 and later); elsewhere
+ * the compare relies on both blocks coming from openpete_options_init,
+ * whose memset zeroes the padding, and on member stores leaving it zero.
+ * @param a One block.
+ * @param b The other.
  * @return 1 when equal. */
 static int options_equal(const openpete_options_t* a, const openpete_options_t* b) {
     openpete_options_t x, y;
@@ -430,6 +435,13 @@ static int options_equal(const openpete_options_t* a, const openpete_options_t* 
         if (!same) return 0;
         *px = *py = NULL;
     }
+#if defined(__has_builtin)
+#if __has_builtin(__builtin_clear_padding)
+    __builtin_clear_padding(&x);
+    __builtin_clear_padding(&y);
+#endif
+#endif
+    // NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): padding cleared above, or zeroed by openpete_options_init; floats compare by representation by design
     return memcmp(&x, &y, sizeof x) == 0;
 }
 

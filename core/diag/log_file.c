@@ -304,17 +304,26 @@ static void pump_join(void) {
 /** @brief Shift the kept logs one generation older and move the current log to <path>.1.
  *
  * The oldest generation is removed first; a missing generation is skipped.
- * @param path The current log's path. */
-static void rotate_logs(const char* path) {
+ * A rename that fails for another reason is reported on stderr, and the
+ * rotation goes on with the younger generations.
+ * @param path The current log's path.
+ * @return 0 when the current log moved to <path>.1 or did not exist, -1
+ *         when it is still at path. */
+static int rotate_logs(const char* path) {
     char from[LOG_PATH_MAX + 8], to[LOG_PATH_MAX + 8];
-    if (snprintf(to, sizeof to, "%s.%d", path, LOG_GENERATIONS) >= (int)sizeof to) return;
+    if (snprintf(to, sizeof to, "%s.%d", path, LOG_GENERATIONS) >= (int)sizeof to) return -1;
     remove(to);
+    int rc = 0;
     for (int g = LOG_GENERATIONS - 1; g >= 0; g--) {
         if (g == 0) snprintf(from, sizeof from, "%s", path);
         else snprintf(from, sizeof from, "%s.%d", path, g);
-        rename(from, to);
+        if (rename(from, to) != 0 && errno != ENOENT) {
+            fprintf(stderr, "openpete: log rotation: cannot rename %s to %s: %s\n", from, to, strerror(errno));
+            if (g == 0) rc = -1;
+        }
         memcpy(to, from, sizeof to);
     }
+    return rc;
 }
 
 /** @brief Choose the log file path: spec when given, else <state>/logs/openpete.log.
@@ -433,9 +442,9 @@ int openpete_log_file_open(const char* spec) {
 
     /* Rotate and open only once the tee is certain to go up: a failure
      * above must leave the previous run's log intact, not replaced by an
-     * empty file. */
-    rotate_logs(s_path);
-    s_log_fd = open(s_path, O_CREAT | O_WRONLY | O_TRUNC | O_BINARY,
+     * empty file. A current log that could not move is appended to. */
+    const int keep = rotate_logs(s_path) != 0;
+    s_log_fd = open(s_path, O_CREAT | O_WRONLY | (keep ? O_APPEND : O_TRUNC) | O_BINARY,
                     OP_OPEN_MODE);
     if (s_log_fd < 0) { op_close(fds[1]); goto fail_dup; }
 

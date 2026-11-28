@@ -1,0 +1,56 @@
+# Bug-class checks ratcheted by scripts/fences/tidy_ratchet.py
+# (baselines/tidy/linux-release.tsv). A change here changes the config hash
+# heading the baseline: recapture with `tidy_ratchet.py baseline`.
+#
+# Left out, each with its census verdict on this tree:
+#   easily-swappable-parameters  style; every multi-int signature.
+#   reserved-identifier          _GNU_SOURCE and `__` names; no defect.
+#   narrowing-conversions        int->float in renderer arithmetic.
+#   implicit-widening-of-multiplication-result
+#                                constant-size offsets (RAM_SIZE, 3*i).
+#   suspicious-string-compare    `if (strcmp(a, b))` is the house idiom.
+#   branch-clone                 intended identical arms (flag parsers, switches).
+#   integer-division             intended halving and constant ratios.
+#   signed-char-misuse           (int8_t) sign extension of guest bytes.
+#   macro-parentheses            string-pasting and designated-initializer
+#                                macros (knob rows), which take no parentheses.
+#   not-null-terminated-result   memcpy of binary magic bytes.
+#   suspicious-include           unit tests include the .c under test.
+#   MallocSizeof                 opaque handle types (fake Vulkan objects).
+#   FloatLoopCounter             style.
+#   cert-err34-c                 atoi/sscanf on env knobs; a bad value reads 0.
+#   insecureAPI.DeprecatedOrUnsafeBufferHandling
+#                                Annex K: every memcpy and snprintf.
+#   deadcode.DeadStores          style.
+# cert-err33-c checks only the calls whose ignored result loses data or
+# an error: the default list flags every fprintf and snprintf; fwrite and
+# fputs are left to the sticky stream error (ferror, op_atomic_file
+# commit), remove to best-effort cleanup.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-reserved-identifier,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-suspicious-string-compare,
+  -bugprone-branch-clone,
+  -bugprone-integer-division,
+  -bugprone-signed-char-misuse,
+  -bugprone-macro-parentheses,
+  -bugprone-not-null-terminated-result,
+  -bugprone-suspicious-include,
+  cert-err33-c,
+  clang-analyzer-core.*,
+  clang-analyzer-unix.*,
+  clang-analyzer-security.*,
+  -clang-analyzer-security.insecureAPI.DeprecatedOrUnsafeBufferHandling,
+  -clang-analyzer-deadcode.DeadStores,
+  -clang-analyzer-unix.MallocSizeof,
+  -clang-analyzer-security.FloatLoopCounter,
+  -clang-diagnostic-*
+CheckOptions:
+  - key: cert-err33-c.CheckedFunctions
+    value: '::aligned_alloc;::calloc;::malloc;::realloc;::fopen;::freopen;::tmpfile;::fread;::fgets;::fseek;::fsetpos;::ftell;::fgetpos;::rename;::mkstemp'
+WarningsAsErrors: ''
+FormatStyle: none

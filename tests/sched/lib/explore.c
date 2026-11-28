@@ -62,6 +62,15 @@ static void ps_push(pstack *st, prefix p)
     st->v[st->n++] = p;
 }
 
+/** @brief Free every prefix a stack holds and the stack's array, leaving it empty.
+ * @param st The stack. */
+static void ps_free(pstack *st)
+{
+    for (long i = 0; i < st->n; i++) free(st->v[i].ch);
+    free(st->v);
+    *st = (pstack){0};
+}
+
 /** @brief Build the prefix base[0..pos) (defaults beyond base's length) followed by alt.
  * @param base The parent prefix.
  * @param pos Position of the alternative.
@@ -80,8 +89,8 @@ static prefix prefix_extend(const prefix *base, int pos, int alt, int dp, int dd
 
 /** @brief Parse a choice string ("-" or comma-separated indices) into a prefix.
  * @param s The string.
- * @param out The prefix.
- * @return 0 on success, -1 on a malformed string. */
+ * @param out The prefix; on failure it is zeroed and holds no allocation.
+ * @return 0 on success, -1 on a malformed string or an allocation failure. */
 static int prefix_parse(const char *s, prefix *out)
 {
     memset(out, 0, sizeof *out);
@@ -91,13 +100,16 @@ static int prefix_parse(const char *s, prefix *out)
     while (*s) {
         char *end;
         const long v = strtol(s, &end, 10);
-        if (end == s || v < 0 || v >= SCHED_MAX_ALTS || out->len >= SCHED_MAX_CHOICES) return -1;
+        if (end == s || v < 0 || v >= SCHED_MAX_ALTS || out->len >= SCHED_MAX_CHOICES) break;
         out->ch[out->len++] = (uint16_t)v;
         s = end;
         if (*s == ',') s++;
-        else if (*s) return -1;
+        else if (*s) break;
     }
-    return 0;
+    if (!*s) return 0;
+    free(out->ch);
+    memset(out, 0, sizeof *out);
+    return -1;
 }
 
 /** @brief Fork a child that runs one schedule; the parent keeps the read end of its report pipe.
@@ -220,8 +232,12 @@ static void collect_trace(const sched_config *cfg, pid_t pid, int keep)
     if (!cfg->trace_path) return;
     char part[1024];
     snprintf(part, sizeof part, "%s.%ld.part", cfg->trace_path, (long)pid);
-    if (keep) rename(part, cfg->trace_path);
-    else unlink(part);
+    if (keep) {
+        if (rename(part, cfg->trace_path) != 0)
+            fprintf(stderr, "sched: cannot rename %s to %s: %s\n", part, cfg->trace_path, strerror(errno));
+    } else {
+        unlink(part);
+    }
 }
 
 /** @brief Account a finished child's end record in the result.
@@ -495,11 +511,11 @@ static void undefer(const bounds *bd, pstack *now, pstack *later)
 static int explore_dfs(const sched_config *cfg, sched_result *r)
 {
     pstack now = {0}, later = {0};
-    ps_push(&now, (prefix){ NULL, 0, 0, 0 });
     const int mp = cfg->max_preemptions, md = cfg->max_deviations;
     const int nw = cfg->jobs > 1 ? (cfg->jobs < 64 ? cfg->jobs : 64) : 1;
     worker w[64];
     if (workers_start(cfg, w, nw) != 0) return -1;
+    ps_push(&now, (prefix){ NULL, 0, 0, 0 });
     r->reached_p = r->reached_d = -1;
     int e = 0;
     for (int sum = 0; sum <= mp + md && e == 0; sum++) {
@@ -514,10 +530,10 @@ static int explore_dfs(const sched_config *cfg, sched_result *r)
         }
     }
     workers_stop(w, nw);
-    if (e < 0) return -1;
     if (e == 0) r->complete = later.n == 0;
-    free(now.v); free(later.v);
-    return 0;
+    ps_free(&now);
+    ps_free(&later);
+    return e < 0 ? -1 : 0;
 }
 
 /** @brief Run one child to completion and decode its end record (PCT and replay).

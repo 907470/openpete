@@ -51,6 +51,7 @@
 #include "openpete_interp.h"        /* op_now() - sub-tick clock for rotation interp */
 #include "renderer/moby_rank.h"              /* same-moby paint rank (native key) */
 #include "renderer/moby_patch_list.h"        /* the keyframe patch-list walk */
+#include "renderer/moby_isect_edge.h"        /* the shared edge of a face pair */
 #include "renderer/moby_rank_cal.h"          /* its calibration instrument */
 #include "openpete_interp_objs.h"   /* per-object prev/curr snapshots (rotation interp) */
 #include "renderer/render_paths.h"  /* --render-paths isolation */
@@ -8190,7 +8191,7 @@ static void moby_fade_census_rec(CPUState* cpu, const rec_meta* R, uint32_t farb
     const int lp = !hp || R->zsf4 <= 0 || farbase != 0u;
     const int md = (moby_game.renderer_off && R->moby >= 0x80000000u)
         ? (int)(cpu->read_byte(R->moby + moby_game.renderer_off) & moby_game.renderer_mask) : -1;
-    const int fx = R->zsf4 == md << 8;
+    const int fx = R->zsf4 == md * 256;   /* md << 8, defined for md = -1 */
     __atomic_add_fetch(&s_mfc_n, 1, __ATOMIC_RELAXED);
     if (hp) __atomic_add_fetch(&s_mfc_hp, 1, __ATOMIC_RELAXED);
     if (lp) __atomic_add_fetch(fx ? &s_mfc_lpfx : &s_mfc_lp, 1, __ATOMIC_RELAXED);
@@ -10489,13 +10490,13 @@ static double isect_fold_deg(const ntri_vert* e0, const ntri_vert* e1, const ntr
  * @param b The second triangle.
  * @param m The coincidence map of `a` onto `b` from isect_shared, two entries
  *          set.
- * @return The angle from isect_fold_deg, or -1 when a vertex lies at or
- *         behind the camera or the free vertices lie on opposite sides (or
- *         on the line). */
+ * @return The angle from isect_fold_deg, or -1 when the two mapped vertices
+ *         of `a` coincide with one vertex of `b` (no shared edge), a vertex
+ *         lies at or behind the camera or the free vertices lie on opposite
+ *         sides (or on the line). */
 static double isect_stack_deg(const ntri_t* a, const ntri_t* b, const int m[3]) {
-    const int fa = m[0] < 0 ? 0 : m[1] < 0 ? 1 : 2;
-    const int i0 = (fa + 1) % 3, i1 = (fa + 2) % 3;
-    const int fb = 3 - m[i0] - m[i1];
+    int fa, i0, i1, fb;
+    if (!moby_isect_shared_edge(m, &fa, &i0, &i1, &fb)) return -1.0;
     if (!(a->v[0].tvz > 0.0f && a->v[1].tvz > 0.0f && a->v[2].tvz > 0.0f && b->v[fb].tvz > 0.0f))
         return -1.0;
     const double sa = isect_side2(&a->v[i0], &a->v[i1], &a->v[fa]);

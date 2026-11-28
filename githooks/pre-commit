@@ -13,9 +13,10 @@
 # internals), the upstream-text fence
 # (upstream_text_census.py: the DuckStation series holds no upstream line),
 # then the complexity, documentation and warning ratchets and the thread-role
-# fence (their shared machinery is scripts/fences/ratchet_lib.py). Every
-# report prints, and the commit aborts when any refuses, so one retry answers
-# all eleven.
+# fence (their shared machinery is scripts/fences/ratchet_lib.py); the
+# warning ratchet's process also runs the clang-tidy ratchet
+# (tidy_ratchet.py) over its -M pass. Every report prints, and the commit
+# aborts when any refuses, so one retry answers all twelve.
 fences="$(git rev-parse --show-toplevel)/scripts/fences"
 python3 "$fences/golden-png-guard.py" hook
 golden=$?

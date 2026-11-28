@@ -57,6 +57,10 @@ Modes:
                     refused, staged file or not; a rise only unaltered entries
                     produce is INHERITED (reported). Only staged files' rows
                     shrink; the hook alone writes and stages the baseline.
+                    The command-line `hook` then runs tidy_ratchet.py's hook
+                    in this process, over this hook's -M pass; each fence
+                    prints and logs its own verdict, and the exit is nonzero
+                    when either refuses.
   check [--database <name>] [--no-mods] [--ctest]
                     every build of build/linux-release and
                     build/windows-mingw (the target depends on every compiling
@@ -559,9 +563,12 @@ def cache_key(e, version, script_hash, hasher):
     return h.hexdigest()
 
 
-def measure_all(entries, cache_dir, version, script_hash, hasher, jobs):
+def measure_all(entries, cache_dir, version, script_hash, hasher, jobs, measure_fn=None):
     """-> ({entry id: result}, compiled count, cache hits). Entries with a
-    dependency error are not measured."""
+    dependency error are not measured. measure_fn(entry) -> a JSON-able
+    result (default measure: the two GCC passes); the tidy ratchet passes
+    its clang-tidy run and shares the cache layout."""
+    measure_fn = measure_fn or measure
     os.makedirs(cache_dir, exist_ok=True)
     results, todo = {}, []
     for e in entries:
@@ -579,7 +586,7 @@ def measure_all(entries, cache_dir, version, script_hash, hasher, jobs):
 
     def one(item):
         e, path = item
-        r = measure(e)
+        r = measure_fn(e)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
         with os.fdopen(fd, "w") as fh:
@@ -787,6 +794,12 @@ class Corpus:
     pass
 
 
+# The corpora this process loaded, by database name: the tidy ratchet, run
+# in this process after the hook, reads their -M results (tidy_ratchet
+# share_deps) instead of running a second pass.
+CORPORA = {}
+
+
 def load_corpus(root, dbname, db_path, mods=True, jobs=16):
     """Entries, the -M pass, the cached measurement and the rows of one
     database. -> Corpus."""
@@ -816,6 +829,7 @@ def load_corpus(root, dbname, db_path, mods=True, jobs=16):
     c.dep_errors = [e for e in entries if e.dep_error]
     c.hasher = Hasher(root)
     c.cache_dir = os.path.join(os.path.dirname(os.path.abspath(db_path)), CACHE_DIR)
+    CORPORA[dbname] = c
     return c
 
 
@@ -1473,6 +1487,32 @@ def mode_armed(root):
     return 0
 
 
+def hook_with_tidy(root):
+    """The pre-commit leg of both compile ratchets: this fence's hook, then
+    tidy_ratchet's in this process over the -M pass this hook ran. Each
+    prints and logs its own verdict. -> nonzero when either refuses."""
+    # Run as a script this module is __main__: tidy_ratchet's `import
+    # warning_ratchet` must bind this module, whose CORPORA the hook filled.
+    sys.modules.setdefault("warning_ratchet", sys.modules[__name__])
+    import tidy_ratchet
+    try:
+        code = mode_hook(root)
+    except Refusal as e:
+        say("%s: REFUSED: %s" % (FENCE.name, e))
+        code = 1
+    if code not in lib.NOT_REFUSED:
+        lib.log_refusal(FENCE, "hook", root, code)
+    del lib._FIRST_REFUSED[:]
+    try:
+        tcode = tidy_ratchet.mode_hook(root)
+    except Refusal as e:
+        say("%s: REFUSED: %s" % (tidy_ratchet.FENCE.name, e))
+        tcode = 1
+    if tcode not in lib.NOT_REFUSED:
+        lib.log_refusal(tidy_ratchet.FENCE, "hook", root, tcode)
+    return code if code != 0 else (1 if tcode not in lib.NOT_REFUSED else 0)
+
+
 def dispatch(root, mode, argv):
     if mode == "hook":
         return mode_hook(root)
@@ -1488,4 +1528,6 @@ def dispatch(root, mode, argv):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["hook"]:
+        sys.exit(hook_with_tidy(lib.repo_root(FENCE, "hook")))
     sys.exit(lib.run(FENCE, dispatch, __doc__))

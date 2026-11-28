@@ -683,6 +683,16 @@ void openpete_host_mouse_handle_event(const union SDL_Event* evu)
     }
 }
 
+/** @brief Whether two mouse states hold equal members; the struct's padding is not read.
+ * @param a One state.
+ * @param b The other.
+ * @return 1 when every member compares equal. */
+static int mouse_state_equal(const openpete_mouse_state_t* a, const openpete_mouse_state_t* b)
+{
+    return a->px == b->px && a->py == b->py && a->win_w == b->win_w && a->win_h == b->win_h
+        && a->buttons == b->buttons && a->in_window == b->in_window;
+}
+
 void openpete_host_mouse_pump_iteration(void)
 {
     if (!s_inited) return;
@@ -696,7 +706,7 @@ void openpete_host_mouse_pump_iteration(void)
         static int64_t  last_motion[2], last_wheel;
         uint64_t pr[OPENPETE_MOUSE_BUTTONS];
         int64_t mo[2], wh;
-        int changed = memcmp(&last, &s_state, sizeof last) != 0;
+        int changed = !mouse_state_equal(&last, &s_state);
         for (int i = 0; i < OPENPETE_MOUSE_BUTTONS; i++) {
             pr[i] = atomic_load_explicit(&s_press[i], memory_order_relaxed);
             if (pr[i] != last_press[i]) changed = 1;

@@ -64,6 +64,8 @@ typedef struct { uint32_t rec; uint8_t off, value; } cd_row_read_t;
 static cd_row_read_t* s_rr = NULL; static uint32_t s_rr_n = 0, s_rr_next = 0;
 static uint32_t s_reads_replayed = 0, s_reads_model = 0, s_reads_unmade = 0;
 static int s_replay = 0;
+/* The library's cursor into s_rc and the row its last answer came from. */
+static uint32_t s_lib_next = 0, s_lib_last_row = 0xFFFFFFFFu;
 
 void openpete_cdrom_mmio_set_raw_pc_min(uint32_t pc) { s_raw_pc_min = pc; }
 
@@ -131,7 +133,17 @@ static int cd_row_read_add(const char* line, cd_row_caps_t* caps) {
     return 1;
 }
 
-/** @brief Release the reference's command, interrupt and read rows and fail the sidecar load on an allocation failure.
+/** @brief Release the reference's command, interrupt and read rows and rewind every cursor into them, which turns the replay off. */
+static void cd_rows_release(void) {
+    free(s_rc); free(s_ri); free(s_rr);
+    s_rc = NULL; s_ri = NULL; s_rr = NULL;
+    s_rc_n = s_ri_n = s_rr_n = 0;
+    s_rc_next = s_rr_next = s_lib_next = 0;
+    s_lib_last_row = 0xFFFFFFFFu;
+    s_replay = 0;
+}
+
+/** @brief Release the reference's rows and fail the sidecar load on an allocation failure.
  * @param fp The open sidecar, closed here.
  * @param path Its path, for the message.
  * @return 0, the load's failure value. */
@@ -139,9 +151,7 @@ static int cd_rows_fail(FILE* fp, const char* path) {
     OPL_ERROR_F("cdrom", "controller replay: out of memory at %u commands, %u interrupts, %u reads of %s; replay off",
                 s_rc_n, s_ri_n, s_rr_n, path);
     fclose(fp);
-    free(s_rc); free(s_ri); free(s_rr);
-    s_rc = NULL; s_ri = NULL; s_rr = NULL;
-    s_rc_n = s_ri_n = s_rr_n = 0;
+    cd_rows_release();
     return 0;
 }
 
@@ -152,6 +162,7 @@ int openpete_cdrom_mmio_open(const char* trace_path) {
     if (!fp) return 0;
     char line[512];
     if (!fgets(line, sizeof(line), fp) || strncmp(line, "psxtrace-cdirq", 14) != 0) { fclose(fp); return 0; }
+    cd_rows_release();
     cd_row_caps_t caps = { 0, 0, 0 };
     s_rc = openpete_rows_reserve(NULL, &caps.cmd, 1u, sizeof(*s_rc), 256u);
     s_ri = openpete_rows_reserve(NULL, &caps.irq, 1u, sizeof(*s_ri), 1024u);
@@ -430,11 +441,10 @@ void openpete_cdrom_mmio_state_load(const openpete_cdrom_mmio_state_t* in) {
  * the current record, for a thunk that answers a query the drive answered
  * (a position query's eight bytes). Rows of earlier records are commands
  * openpete never issued. */
-static uint32_t s_lib_next = 0, s_lib_replayed = 0, s_lib_unmade = 0, s_lib_last_done = 0, s_lib_last_done_rec = 0;
+static uint32_t s_lib_replayed = 0, s_lib_unmade = 0, s_lib_last_done = 0, s_lib_last_done_rec = 0;
 static uint8_t  s_lib_last_done_status = 0;
 uint32_t openpete_cdrom_mmio_libcd_last_done_vbl(void) { return s_lib_last_done; }
 uint32_t openpete_cdrom_mmio_libcd_last_done_rec(void) { return s_lib_last_done_rec; }
-static uint32_t s_lib_last_row = 0xFFFFFFFFu;
 int openpete_cdrom_mmio_libcd_last_irq(uint32_t idx, uint32_t* rec, uint32_t* vbl, uint8_t* irq, uint8_t* status) {
     if (s_lib_last_row == 0xFFFFFFFFu || idx >= s_rc[s_lib_last_row].irq_count) return 0;
     const cd_row_irq_t* q = &s_ri[s_rc[s_lib_last_row].first_irq + idx];

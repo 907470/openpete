@@ -758,6 +758,15 @@ static int rp_arg(rp_argv_t* a, const char* s)
     return 0;
 }
 
+/** @brief Free every argument copy and the vector, leaving it empty.
+ * @param a The vector. */
+static void rp_argv_free(rp_argv_t* a)
+{
+    for (int i = 0; i < a->n; i++) SDL_free(a->v[i]);
+    free(a->v);
+    *a = (rp_argv_t){0};
+}
+
 /* Flags of the tester's argv the replay drops, with the values they take
  * (-1: an optional 0|1|on|off): the game and disc (the developer's --disc
  * decides, the admission checks it), the cards, mods root and config
@@ -1418,8 +1427,10 @@ int openpete_bugreport_replay_prepare(int* argc, char*** argv)
     if (rp_scratch_reset(R.scratch) != 0 || rp_unpack() != 0 || rp_read_manifest() != 0)
         return OPENPETE_BUGREPORT_REPLAY_REFUSED;
     rp_argv_t a = {0};
-    if (rp_build_argv(&a, *argc, *argv) != 0) return OPENPETE_BUGREPORT_REPLAY_REFUSED;
-    if (rp_env_apply() != 0) return OPENPETE_BUGREPORT_REPLAY_REFUSED;
+    if (rp_build_argv(&a, *argc, *argv) != 0 || rp_env_apply() != 0) {
+        rp_argv_free(&a);
+        return OPENPETE_BUGREPORT_REPLAY_REFUSED;
+    }
     if (R.launch_flags[0]) {
         fprintf(stderr, "bug-report-replay: launch flags %s: %s: %s\n", R.launch_keep ? "kept" : "dropped",
                 R.launch_why, R.launch_flags);

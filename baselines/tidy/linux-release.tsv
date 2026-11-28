@@ -1,0 +1,103 @@
+# tidy ratchet baseline: clang-tidy findings of the linux-release database (scripts/fences/tidy_ratchet.py)
+# tool: clang-tidy 14.0.0
+# config: .clang-tidy 4f639ef1d031
+# key-columns: 3
+# written-by: baseline
+# head: f638c302f52fcc25f42ce95487ef6aac5be3aa4a
+file	check	detail	count	accepted
+core/config/config.c	cert-err33-c	the value returned by this function should be used	1	
+core/config/options.c	clang-analyzer-security.insecureAPI.strcpy	Call to function 'strcpy' is insecure as it does not provide bounding of the memory buffer. Replace unbounded copy functions with analogous functions that support length arguments such as 'strlcpy'. CWE-N	1	
+core/diag/crash.c	clang-analyzer-core.NullDereference	Dereference of null pointer (loaded from variable 'p')	1	
+core/diag/psxtrace_verify.c	cert-err33-c	the value returned by this function should be used	1	
+core/diag/psxtrace_verify.c	clang-analyzer-security.insecureAPI.strcpy	Call to function 'strcat' is insecure as it does not provide bounding of the memory buffer. Replace unbounded copy functions with analogous functions that support length arguments such as 'strlcat'. CWE-N	2	
+core/host/music_override.c	clang-analyzer-security.insecureAPI.strcpy	Call to function 'strcpy' is insecure as it does not provide bounding of the memory buffer. Replace unbounded copy functions with analogous functions that support length arguments such as 'strlcpy'. CWE-N	1	
+core/host/texture_pack.c	bugprone-misplaced-widening-cast	either cast from 'unsigned long' to 'unsigned long long' is ineffective, or there is loss of precision before the conversion	1	
+core/include/openpete_fnv1a64.h	clang-analyzer-core.uninitialized.Assign	Assigned value is garbage or undefined	1	
+core/include/openpete_time.h	bugprone-incorrect-roundings	casting (double + N.N) to integer leads to incorrect rounding; consider using lround (#include <cmath>) instead	1	
+core/input/host_input.c	clang-analyzer-core.UndefinedBinaryOperatorResult	The left operand of '!=' is a garbage value	1	
+core/launcher/library.cpp	clang-analyzer-core.CallAndMessage	Called C++ object pointer is null	1	
+core/mods/mod_config.c	clang-analyzer-security.insecureAPI.strcpy	Call to function 'strcat' is insecure as it does not provide bounding of the memory buffer. Replace unbounded copy functions with analogous functions that support length arguments such as 'strlcat'. CWE-N	1	
+core/mods/mod_glsl.c	cert-err33-c	the value returned by this function should be used	2	
+core/mods/mod_mat_link.c	clang-analyzer-core.NonNullParamChecker	Null pointer passed to Nst parameter expecting 'nonnull'	1	
+core/mods/mod_mat_link.c	clang-analyzer-security.insecureAPI.strcpy	Call to function 'strcat' is insecure as it does not provide bounding of the memory buffer. Replace unbounded copy functions with analogous functions that support length arguments such as 'strlcat'. CWE-N	1	
+core/mods/mod_mat_link.c	clang-analyzer-unix.Malloc	Potential memory leak	1	
+core/mods/mod_save.c	bugprone-sizeof-expression	suspicious usage of 'sizeof(A*)'; pointer to aggregate	2	
+core/mods/mod_save.c	clang-analyzer-core.DivideZero	Division by zero	2	
+core/mods/mod_shader.c	clang-analyzer-core.CallAndMessage	Nth function call argument is an uninitialized value	1	
+core/mods/mod_shader.c	clang-analyzer-core.uninitialized.Branch	Branch condition evaluates to a garbage value	1	
+core/mods/mod_texture.c	bugprone-misplaced-widening-cast	either cast from 'int' to 'size_t' (aka 'unsigned long') is ineffective, or there is loss of precision before the conversion	2	
+core/psx/disc_cache.c	cert-err33-c	the value returned by this function should be used	1	
+core/record/bugreport_write.c	cert-err33-c	the value returned by this function should be used	1	
+core/record/savestate.c	clang-analyzer-core.NonNullParamChecker	Null pointer passed to Nst parameter expecting 'nonnull'	1	
+core/renderer/native_render.c	bugprone-sizeof-expression	suspicious usage of 'sizeof(A*)'; pointer to aggregate	1	
+core/renderer/native_render.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'float' which does not have a unique object representation; consider comparing the values manually	1	
+core/renderer/native_render.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'nr_cover_block' which does not have a unique object representation; consider comparing the members of the object manually	1	
+core/renderer/native_render.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'openpete_render_res_plan_t' which does not have a unique object representation; consider comparing the members of the object manually	1	
+core/renderer/native_render.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'openpete_shadow_footprint' which does not have a unique object representation; consider comparing the members of the object manually	1	
+core/renderer/native_render.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'scene_fc_affine' which does not have a unique object representation; consider comparing the members of the object manually	1	
+core/renderer/native_render.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'scene_tri_t' which does not have a unique object representation; consider comparing the members of the object manually	1	
+core/renderer/native_render.c	clang-analyzer-core.NullDereference	Access to field 'first' results in a dereference of a null pointer (loaded from variable 'sp')	1	
+core/renderer/native_render.c	clang-analyzer-core.NullDereference	Dereference of null pointer (loaded from variable 'p')	1	
+core/renderer/native_render.c	clang-analyzer-core.uninitialized.Assign	Assigned value is garbage or undefined	1	
+core/rhi/rhi_vulkan.c	bugprone-sizeof-expression	suspicious usage of 'sizeof(A*)'; pointer to aggregate	3	
+core/rhi/rhi_vulkan.c	clang-analyzer-core.NonNullParamChecker	Null pointer passed to Nnd parameter expecting 'nonnull'	1	
+core/runtime/eager.c	clang-analyzer-core.uninitialized.Assign	Assigned value is garbage or undefined	1	
+core/runtime/run.c	bugprone-signal-handler	'openpete_launcher_return_cancel' may not be asynchronous-safe; calling it from a signal handler may be dangerous	1	
+core/runtime/run.c	bugprone-signal-handler	'openpete_log_file_crash_fds' may not be asynchronous-safe; calling it from a signal handler may be dangerous	1	
+core/runtime/run.c	clang-analyzer-core.NullDereference	Dereference of null pointer (loaded from variable 'p')	1	
+core/ui/devui.cpp	clang-analyzer-core.CallAndMessage	Nst function call argument is an uninitialized value	1	
+core/ui/devui.cpp	clang-analyzer-core.NullDereference	Dereference of undefined pointer value	1	
+games/common/features/state_watch.c	clang-analyzer-core.CallAndMessage	Nth function call argument is an uninitialized value	1	
+games/common/launcher_cache.c	clang-analyzer-core.NonNullParamChecker	Null pointer passed to Nst parameter expecting 'nonnull'	1	
+games/common/renderer/glint.c	clang-analyzer-core.uninitialized.Assign	Assigned value is garbage or undefined	1	
+games/common/renderer/moby.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'double' which does not have a unique object representation; consider comparing the values manually	3	
+games/common/renderer/moby.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'float' which does not have a unique object representation; consider comparing the values manually	2	
+games/common/renderer/moby.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'moby_otk_rec_t' (aka 'struct moby_otk_rec') which does not have a unique object representation; consider comparing the members of the object manually	2	
+games/common/renderer/moby.c	clang-analyzer-core.NonNullParamChecker	Null pointer passed to Nnd parameter expecting 'nonnull'	1	
+games/common/renderer/moby.c	clang-analyzer-core.NonNullParamChecker	Null pointer passed to Nst parameter expecting 'nonnull'	1	
+games/common/renderer/moby_snap.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'double' which does not have a unique object representation; consider comparing the values manually	7	
+games/common/renderer/moby_snap.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'float' which does not have a unique object representation; consider comparing the values manually	8	
+games/common/renderer/moby_snap.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'mc_wplane' which does not have a unique object representation; consider comparing the members of the object manually	1	
+games/common/renderer/moby_snap.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'openpete_snap_plane' which does not have a unique object representation; consider comparing the members of the object manually	1	
+games/common/renderer/moby_snap.c	clang-analyzer-core.NonNullParamChecker	Null pointer passed to Nst parameter expecting 'nonnull'	1	
+games/common/renderer/native_gte.c	clang-analyzer-core.UndefinedBinaryOperatorResult	The left operand of '>>' is a garbage value	1	
+games/common/renderer/player.c	clang-analyzer-core.UndefinedBinaryOperatorResult	The left operand of '&' is a garbage value	1	
+games/common/renderer/player_ranges.c	clang-analyzer-core.NullDereference	Access to field 'epoch' results in a dereference of a null pointer (loaded from variable 's_cur')	1	
+games/common/renderer/portal_sky_s23.c	bugprone-sizeof-expression	suspicious usage of 'sizeof(A*)'; pointer to aggregate	1	
+games/common/renderer/portal_sky_s23.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'double' which does not have a unique object representation; consider comparing the values manually	2	
+games/common/renderer/sector_pvs.c	clang-analyzer-core.NullDereference	Array access (via field 'b') results in a null pointer dereference	1	
+games/common/renderer/terrain.c	bugprone-misplaced-widening-cast	either cast from 'int' to 'size_t' (aka 'unsigned long') is ineffective, or there is loss of precision before the conversion	2	
+games/common/renderer/terrain.c	bugprone-misplaced-widening-cast	either cast from 'unsigned int' to 'size_t' (aka 'unsigned long') is ineffective, or there is loss of precision before the conversion	1	
+games/common/renderer/terrain.c	clang-analyzer-core.NonNullParamChecker	Null pointer passed to Nnd parameter expecting 'nonnull'	3	
+games/common/renderer/terrain.c	clang-analyzer-core.NullDereference	Access to field 'read_word' results in a dereference of a null pointer (loaded from variable 'cpu')	1	
+games/common/renderer/terrain.c	clang-analyzer-core.NullDereference	Array access (via field 'i') results in a null pointer dereference	1	
+games/common/renderer/terrain.c	clang-analyzer-core.NullDereference	Array access results in a null pointer dereference	1	
+games/common/renderer/terrain.c	clang-analyzer-core.NullDereference	Dereference of null pointer (loaded from variable 'c')	1	
+games/common/renderer/terrain.c	clang-analyzer-core.NullDereference	Dereference of null pointer (loaded from variable 'p')	1	
+games/common/renderer/terrain.c	clang-analyzer-core.UndefinedBinaryOperatorResult	The left operand of '==' is a garbage value	1	
+games/common/renderer/terrain.c	clang-analyzer-core.UndefinedBinaryOperatorResult	The right operand of '+' is a garbage value	1	
+games/common/renderer/terrain.c	clang-analyzer-core.UndefinedBinaryOperatorResult	The right operand of '^' is a garbage value	1	
+games/common/renderer/terrain.c	clang-analyzer-core.uninitialized.Branch	Branch condition evaluates to a garbage value	1	
+games/common/renderer/text_moby.c	clang-analyzer-core.uninitialized.Assign	Assigned value is garbage or undefined	1	
+games/common/renderer/ui_sprite.c	bugprone-misplaced-widening-cast	either cast from 'int' to 'uintN_t' (aka 'unsigned long') is ineffective, or there is loss of precision before the conversion	1	
+games/spyro-1/mods/mod_level_ops.c	cert-err33-c	the value returned by this function should be used	1	
+games/spyro-1/psyq_hooks.cpp	bugprone-incorrect-roundings	casting (double + N.N) to integer leads to incorrect rounding; consider using lround (#include <cmath>) instead	1	
+games/spyro-1/renderer/portal.c	clang-analyzer-core.CallAndMessage	Nth function call argument is an uninitialized value	1	
+games/spyro-1/renderer/spyro.c	clang-analyzer-core.uninitialized.Assign	Assigned value is garbage or undefined	2	
+tests/sched/present/fakevk.c	clang-analyzer-core.NullDereference	Access to field 'flipped_id' results in a dereference of a null pointer (loaded from field 'sc')	1	
+tests/sched/present/fakevk.c	clang-analyzer-unix.Malloc	Potential leak of memory pointed to by 'fl'	1	
+tests/sched/present/harness.c	bugprone-misplaced-widening-cast	either cast from 'int' to 'uintN_t' (aka 'unsigned long') is ineffective, or there is loss of precision before the conversion	1	
+tests/sched/present/harness.c	bugprone-sizeof-expression	suspicious usage of 'sizeof(A*)'; pointer to aggregate	4	
+tests/unit/atomic_write_test.c	cert-err33-c	the value returned by this function should be used	2	
+tests/unit/config_resolve_test.c	clang-analyzer-core.NonNullParamChecker	Null pointer passed to Nnd parameter expecting 'nonnull'	1	
+tests/unit/config_resolve_test.c	clang-analyzer-core.NonNullParamChecker	Null pointer passed to Nst parameter expecting 'nonnull'	1	
+tests/unit/disc_build_test.c	cert-err33-c	the value returned by this function should be used	2	
+tests/unit/keymap_test.c	clang-analyzer-security.insecureAPI.strcpy	Call to function 'strcat' is insecure as it does not provide bounding of the memory buffer. Replace unbounded copy functions with analogous functions that support length arguments such as 'strlcat'. CWE-N	2	
+tests/unit/knob_registry_test.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'float' which does not have a unique object representation; consider comparing the values manually	1	
+tests/unit/launcher_relaunch_env_test.cpp	clang-analyzer-unix.Malloc	Potential memory leak	1	
+tests/unit/memcard_test.c	cert-err33-c	the value returned by this function should be used	1	
+tests/unit/mod_bus_test.c	clang-analyzer-core.NullDereference	Access to field 'marker' results in a dereference of a null pointer (loaded from variable 't')	1	
+tests/unit/mod_material_link_vk.c	cert-err33-c	the value returned by this function should be used	2	
+tests/unit/mod_material_resolve_test.c	bugprone-suspicious-memory-comparison	comparing object representation of type 'float' which does not have a unique object representation; consider comparing the values manually	3	
+tests/unit/sfx_name_parse_test.c	clang-analyzer-security.insecureAPI.strcpy	Call to function 'strcpy' is insecure as it does not provide bounding of the memory buffer. Replace unbounded copy functions with analogous functions that support length arguments such as 'strlcpy'. CWE-N	2	
+tests/unit/write_census_test.c	clang-analyzer-security.insecureAPI.strcpy	Call to function 'strcat' is insecure as it does not provide bounding of the memory buffer. Replace unbounded copy functions with analogous functions that support length arguments such as 'strlcat'. CWE-N	1	

@@ -1311,8 +1311,9 @@ static bool want_validation_layer(void)
  *            debug messenger are written.
  * @param app_name Application name for VkApplicationInfo; NULL selects
  *                 "openpete".
- * @return true on success; false when SDL cannot report its extensions or
- *         vkCreateInstance fails. */
+ * @return true on success; false when SDL cannot report its extensions,
+ *         the extension name list cannot be allocated or vkCreateInstance
+ *         fails. */
 static bool create_instance(rhi_device *dev, const char *app_name)
 {
     /* The loader reads a layer's disable variable when it scans implicit
@@ -1336,9 +1337,13 @@ static bool create_instance(rhi_device *dev, const char *app_name)
     s_validation_on = want_validation;
 
     /* Copy SDL's required extensions (none when headless), optionally append
-     * debug utils. */
+     * debug utils. The list always has room for the debug utils slot. */
     uint32_t ext_n = sdl_n + (want_validation ? 1u : 0u);
-    const char **exts = ext_n ? calloc(ext_n, sizeof(*exts)) : NULL;
+    const char **exts = calloc((size_t)sdl_n + 1u, sizeof(*exts));
+    if (!exts) {
+        RHI_LOG("out of memory for %u instance extension names\n", ext_n);
+        return false;
+    }
     for (Uint32 i = 0; i < sdl_n; i++) exts[i] = sdl_ext[i];
     if (want_validation) exts[sdl_n] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
 
