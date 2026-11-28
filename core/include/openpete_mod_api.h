@@ -26,8 +26,14 @@
  * A pre-hook, a post-hook and a full replacement are one mechanism,
  * distinguished by where the override calls `api->base(cpu)`: last, first
  * or never. base() runs the next override in the chain and bottoms out at
- * the recompiled original. There is no event system: detect an event by
- * diffing guest state around base().
+ * the recompiled original. A game event is detected by diffing guest state
+ * around base().
+ *
+ * @par Between mods
+ * Mods message each other on buses (openpete_mod_api::bus_attach,
+ * openpete_mod_api::bus_call) and call each other's function tables
+ * through service tables (openpete_mod_api::svc_export,
+ * openpete_mod_api::svc_get), from api 13.
  *
  * Override bodies take the raw MIPS register file (::CPUState): arguments
  * in `cpu->a0..a3`, return value in `cpu->v0`. openpete_sdk_wrappers.h
@@ -648,7 +654,7 @@ static inline uint32_t openpete_mod_key_of(const char* id) {
 }
 /** @} */
 
-/** @brief The api version that added the host-control entries (openpete_mod_api::host_control_count and the entries after it); guard their use with `#ifdef`. */
+/** @brief The api version that added the host-control entries (openpete_mod_api::host_control_count and the entries after it); guard their use with `#ifdef`. @since api 13 */
 #define OPENPETE_MOD_HOST_CONTROL_API 13u
 /** @name Host-control value types (openpete_mod_host_control_t::type)
  * @{ */
@@ -680,7 +686,7 @@ static inline uint32_t openpete_mod_key_of(const char* id) {
  * @{ */
 /** @brief A mod may write or fire the row in this run; clear on a restart-only row and on `rewind_hold` while rewind is off. @since api 13 */
 #define OPENPETE_MOD_HC_WRITABLE     (1u << 0)
-/** @brief A hold row: a mod's write holds it until the mod releases it (section 6.6). @since api 13 */
+/** @brief A hold row: a mod's write is its own hold, kept until it writes 0, the hold runs out or the mod is disabled; the row's value is the largest of every holder's. @since api 13 */
 #define OPENPETE_MOD_HC_HOLD         (1u << 1)
 /** @brief Presentation class: the row's effect never reaches gameplay-readable guest state. @since api 13 */
 #define OPENPETE_MOD_HC_PRESENTATION (1u << 2)
@@ -859,10 +865,12 @@ typedef struct openpete_mod_api {
      * @brief Call a guest function by vaddr through the dispatch layer, so
      *        the callee's own override chain runs.
      *
-     * Write `cpu->a0..a3` before, read `cpu->v0` after. Valid only inside
-     * an override. An address inside the overlay window runs the resident
-     * overlay's function there: while another overlay is loaded, that
-     * overlay's function at the address runs.
+     * Write `cpu->a0..a3` before, read `cpu->v0` after. Valid with the
+     * CPUState an override, a bus handler or a toggle hook received;
+     * refused in a present hook, a UI section and a host hook. An address
+     * inside the overlay window runs the resident overlay's function
+     * there: while another overlay is loaded, that overlay's function at
+     * the address runs.
      * @since api 1
      */
     void (*call)(CPUState* cpu, uint32_t addr);
@@ -2071,11 +2079,11 @@ typedef struct openpete_mod_api {
      *
      * The value the row holds now: a request queued and not yet drained
      * does not show in it. An ENUM row reads as the index of its token in
-     * this session's token array; a hold row reads as its combined live
-     * value (section 6.6). A read from tick context marks a bug-report
-     * recording as mod-input dependent, as binding_down does: host state
-     * is not restored by rewind or runahead. Legal from any context but a
-     * shutdown hook and a save-record callback.
+     * this session's token array; a hold row reads the largest of its
+     * key's value and every mod's hold. A read from tick context marks a
+     * bug-report recording as mod-input dependent, as binding_down does:
+     * host state is not restored by rewind or runahead. Legal from any
+     * context but a shutdown hook and a save-record callback.
      * @param h The handle.
      * @param out Receives the value.
      * @return 0; -1 for a bad handle, a NULL @p out, a STRING or ACTION
@@ -2111,10 +2119,11 @@ typedef struct openpete_mod_api {
      * BOOL takes 0 or 1, INT an integral value, FLOAT a finite value, ENUM
      * a token index; a ranged row takes values in [num_min, num_max], and
      * a row whose 0 is a distinct mode (`fov` 0, the game's projection)
-     * takes 0 as well. On a hold row the write is this mod's hold (section
-     * 6.6). The value applies at the next drain, in queue order; the row's
-     * own setter may refuse it there, which the engine logs once per mod
-     * and row. Context: section 7.
+     * takes 0 as well. On a hold row the write replaces this mod's own
+     * hold and no other holder's. The value applies at the next
+     * drain, in queue order; the row's own setter may refuse it there,
+     * which the engine logs once per mod and row. The row's class decides
+     * the contexts (the Host controls page of the modding docs).
      * @param h The handle.
      * @param v The value.
      * @return 0 when queued, or as a no-op on a rewind-replay tick or (a
@@ -2134,8 +2143,8 @@ typedef struct openpete_mod_api {
      *
      * An ENUM row takes one of its tokens; a STRING row with a vocabulary
      * takes text built from its tokens (a comma list for `render_paths`).
-     * Copies @p v on call. Applies as host_control_set_num does. Context:
-     * section 7.
+     * Copies @p v on call. Applies, and is refused by context, as
+     * host_control_set_num.
      * @param h The handle.
      * @param v The token or text.
      * @return As host_control_set_num, with -1 also for NULL @p v, a token
@@ -2148,11 +2157,11 @@ typedef struct openpete_mod_api {
     /**
      * @brief Queue one firing of an ACTION control.
      *
-     * The action runs at the next drain, or at its keymap site in the
-     * same host-loop iteration (section 6.5), behind the same gate the key
-     * passes; a firing the gate refuses there is dropped and logged once
-     * per mod and row. A `frame_step` firing skips the key's repeat delay.
-     * Context: section 7.
+     * The action runs at the next drain, or, for a row a keymap action
+     * drives, at that action's site in the same host-loop iteration,
+     * behind the same gate the key passes; a firing the gate refuses there
+     * is dropped and logged once per mod and row. A `frame_step` firing
+     * skips the key's repeat delay. Contexts as host_control_set_num.
      * @param h The handle.
      * @return 0 when queued, or as a no-op on a rewind-replay tick or (a
      *         presentation or pace row) on a speculative tick; -1 for a
@@ -2237,19 +2246,22 @@ typedef struct openpete_mod_api {
     /**
      * @brief Read the free camera's pose while it is engaged.
      *
-     * With a non-NULL @p cpu from tick context, the pose the free camera
-     * drives for the current tick; with @p cpu NULL, or from any other
-     * context, the pose sampled at the last canonical tick boundary. The
-     * guest camera bytes hold the game's own angle convention and are
-     * overwritten by the drive later in the tick; this entry returns the
-     * drive's pose. Fills every field (`present` = all four bits). Legal
-     * from any context but a shutdown hook and a save-record callback.
+     * With a non-NULL @p cpu from tick context, the pose the drive stamped
+     * on the latest tick of any kind (committed, speculative or
+     * rewind-replay), which before the drive runs in the current tick is
+     * the previous tick's; with @p cpu NULL, or from any other context,
+     * the pose of the last committed stamp. The guest camera bytes hold
+     * the game's own angle convention and are overwritten by the drive
+     * during the tick; this entry returns the drive's pose. Fills every
+     * field (`present` = all four bits). Legal from any context but a
+     * shutdown hook and a save-record callback.
      * Host control: `freecam`.
-     * @param cpu The tick hook's CPU, or NULL for the sampled record.
+     * @param cpu The tick hook's CPU, or NULL for the last committed stamp.
      * @param out `out->struct_size` must be `sizeof(openpete_mod_cam_pose_t)`.
      * @return 0 when @p out was filled; -1, writing nothing, for a wrong
-     *         `struct_size`, a refused context, or while the free camera
-     *         is disengaged.
+     *         `struct_size`, a refused context, while the free camera is
+     *         disengaged, or before the drive has stamped since the
+     *         engage.
      * @since api 13
      */
     int (*freecam_pose_get)(openpete_mod_t* self, CPUState* cpu,
@@ -2262,7 +2274,7 @@ typedef struct openpete_mod_api {
      * pose is stamped at the next tick's camera-follow point once a level
      * is live. Applying it clears the rewind history. Gameplay class:
      * legal only from tick context on a committed tick, for a mod with no
-     * `runahead` posture (section 7).
+     * `runahead` posture.
      * Host control: `freecam`.
      * @param p `p->struct_size` must be `sizeof(openpete_mod_cam_pose_t)`.
      * @return 0 when queued, or as a no-op on a rewind-replay tick; -1 for

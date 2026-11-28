@@ -31,13 +31,15 @@ recompiled original. It may be called any number of times; each call runs
 the continuation once. Chain order follows the enabled list: the mod
 listed later runs first.
 
-There is no event system. Detect an event by diffing guest state around
-`base()`: to detect a gem pickup, post-hook the collector and compare the
-counter before and after.
+Detect a game event by diffing guest state around `base()`: to detect a
+gem pickup, post-hook the collector and compare the counter before and
+after. Mods exchange messages on [buses](buses.md) and call each other's
+function tables through [service tables](buses.md#service-tables) (api 13).
 
 `api->call(cpu, addr)` calls a guest function through the same dispatch
 layer, so the callee's own override chain runs. Write `cpu->a0..a3`
-before, read `cpu->v0` after. The register fields are declared in
+before, read `cpu->v0` after. It takes the `CPUState` an override, a
+[bus handler](buses.md) or a toggle hook received. The register fields are declared in
 `psx_runtime.h` (in `sdk/`); include it alongside the API header.
 The register conventions an override relies on are in the
 [CPUState reference](reference/cpustate.md).
@@ -50,9 +52,15 @@ engine may draw many [presents](glossary.md#present) per tick,
 instant, and the number of presents per tick depends on the player's
 machine. Which thread runs each kind of hook is in [Threads](#threads).
 
-**Tick context**: the entry point, overrides, toggle hooks, and refine
-callbacks. Guest reads and writes, `call`, `guest_alloc`, and every
-registration are legal here and nowhere else.
+**Tick context**: the entry point, overrides, toggle hooks, and the
+[bus handlers](buses.md) an override's send runs. Guest reads and writes,
+`call`, `guest_alloc`, and every registration are legal here and nowhere
+else.
+
+Refine callbacks run on the sim thread during
+[extraction](glossary.md#extraction) and read guest RAM, but are not tick
+context: a bus call and a gameplay-class [host control](host-controls.md)
+write are refused there.
 
 **Present context**: hooks installed with `register_present_hook`. Guest
 access, `call`, `base`, and registration are refused with an error, since
@@ -255,12 +263,25 @@ after the mod is enabled or disabled from the Mods tab. The engine
 freezes a disabled mod's registrations but never rewinds guest state, so a
 mod that wrote guest bytes restores the stock bytes on `on = 0`.
 
+An override whose `base()` or `api->call` reaches game code that waits for
+the next VBL stays parked mid-body while the tick boundary runs. A toggle
+is applied at that boundary all the same, so a mod's toggle-off hook can
+run while the mod's own override is parked on the stack; the override
+resumes after the hook returns, with the mod disabled. A hot reload of
+that mod waits instead: it applies at the first tick boundary at which
+none of the mod's overrides or bus handlers is parked. The log names the
+parked override's address once, and the mod's node in the Mods tab of the
+[dev overlay](glossary.md#dev-overlay) shows
+**reload pending: override of 0x... on the stack** until it applies. An override of a function that is on
+the stack at every boundary never unwinds; a restart applies the reload.
+
 ## Threads
 
 | Code | Thread |
 |---|---|
-| The entry point, overrides, toggle hooks, refine callbacks, the shutdown hook | the [sim thread](glossary.md#sim-thread) |
+| The entry point, overrides, bus handlers, toggle hooks, refine callbacks, the shutdown hook | the [sim thread](glossary.md#sim-thread) |
 | Present hooks | the sim thread, at extraction, between ticks |
+| [Host hooks](glossary.md#host-hook) | the sim thread, once per [host-loop iteration](glossary.md#host-loop-iteration), between ticks, paused or not |
 | UI section bodies (`OPENPETE_MOD_UI_SECTION`, always sections included) | the [compose thread](glossary.md#compose-thread) |
 | A thread the mod starts | that thread |
 
@@ -489,6 +510,9 @@ returns -1.
 
 ## Services
 
+The api's own services. A function table one mod offers others is a
+[service table](glossary.md#service-table), a different thing.
+
 | Goal | Service | Writes guest RAM |
 |---|---|---|
 | Draw HUD text | `draw_text` | No |
@@ -511,6 +535,8 @@ returns -1.
 | Read a sector of a game's disc | `read_sector` (2352 raw bytes by LBA; the booted disc through the engine's disc cache, another game's from its library image) | No |
 | Find another game's disc image | `game_disc_path` | No |
 | Ask whether a game is installed | `game_installed` | No |
+| Read or change a host setting, pause, step, take a screenshot | [host controls](host-controls.md) | No; a gameplay-class row changes gameplay at the next tick |
+| Message other mods | [buses](buses.md) | Replies go into the sender's arena block |
 
 **`ui_status` or `notify`.** `ui_status` reports state: lines in the mod's
 block of the Mods tab, visible while that overlay shows the tab, repainted

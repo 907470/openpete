@@ -158,6 +158,8 @@ nav:
       - Manifest: modding/manifest.md
       - Code mods: modding/code.md
       - Save records: modding/save-records.md
+      - Buses and service tables: modding/buses.md
+      - Host controls: modding/host-controls.md
       - ImGui: modding/imgui.md
       - Assets:
           - Textures: modding/textures.md
@@ -173,6 +175,7 @@ nav:
           - Changelog: modding/reference/changelog.md
           - CPUState: modding/reference/cpustate.md
           - Examples: modding/reference/examples.md
+          - Host controls: modding/reference/host-controls.md
           - Spyro 1:
               - Functions: modding/reference/spyro-1/functions.md
               - Globals: modding/reference/spyro-1/globals.md

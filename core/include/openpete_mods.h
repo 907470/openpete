@@ -41,9 +41,10 @@ typedef void (*openpete_mod_level_fn)(struct CPUState* cpu, int level_id);
 /* Engine-side spelling of openpete_mod_refine_fn (openpete_mod_api.h,
  * included further down - the struct is forward-declared so the two
  * typedefs stay compatible without reordering this header). No
- * CPUState: refine runs in tick context and reads guest RAM through the
- * mod api's own accessors, which keeps an engine-internal type out of
- * the public ABI. */
+ * CPUState: refine runs on the sim thread during extraction, under its
+ * own dispatch site (OPENPETE_MODS_CTX_REFINE, not tick class), and reads
+ * guest RAM through the mod api's own accessors, which keeps an
+ * engine-internal type out of the public ABI. */
 struct openpete_mod_material_key;
 typedef int (*openpete_mod_material_fn)(
         const struct openpete_mod_material_key* key,
@@ -228,8 +229,10 @@ int openpete_mods_bypass_pending(uint32_t addr);
  * names; a bracket on any other thread is skipped.
  *
  * Outside the guard's reach: a store through a pointer kept from an earlier
- * stretch and used from a present hook, a UI body, a refine callback the
- * renderer's present thread runs, or a thread the mod started. The next
+ * stretch and used from a present hook, a UI body, a host hook, or a
+ * thread the mod started. Refine callbacks run only on the sim thread,
+ * inside their own bracketed stretch; the compose path binds the outcome
+ * the sim thread computed and calls no callback. The next
  * begin() takes such a change as its baseline and nothing restores it. */
 typedef struct openpete_mods_guest_guard {
     void (*begin)(void);

@@ -28,6 +28,11 @@ scripts/build-docs.sh):
   engine, so they sit a level up from the per-game slug.
   examples.md   <- mod.toml header comments of the mods in
                    mods/examples.txt (the SDK-shipped set)
+  host-controls.md
+                <- packaging/surface/<game>.json (the committed surface
+                   baselines) x scripts/fences/host_control_coverage.py
+                   hc_listed (the id ledger's selection): every host
+                   control id, its type, class, values, games and builds
   changelog.md  <- the @since tags of api.md's entries x
                    core/mods/sdk/api_releases.toml (the api and widget
                    ABI each release tag ships), checked against the
@@ -1641,6 +1646,119 @@ OPENPETE_MOD_UI_SECTION_FLAGS(ui_draw, OPENPETE_MOD_UI_ALWAYS)
     return "\n".join(out), len(deny)
 
 
+# ── host-controls.md ─────────────────────────────────────────────────────
+
+HC_CLASS = {"presentation": "presentation", "pace": "pace", "gameplay": "gameplay"}
+HC_TYPE = {"bool": "BOOL", "int": "INT", "float": "FLOAT", "enum": "ENUM",
+           "string": "STRING", "action": "ACTION"}
+
+
+def hc_num(v) -> str:
+    """A range bound as the registry prints it: an integral value without
+    a fraction."""
+    return str(int(v)) if float(v) == int(v) else str(v)
+
+
+def hc_values(e: dict) -> str:
+    """The values a row takes: its range, its tokens, or the reason it
+    lists none."""
+    if e.get("content_tokens"):
+        return "tokens follow the enabled mods' content; read them with `host_control_token`"
+    if e.get("type") == "bool":
+        return "0 or 1"
+    if e.get("hold") and e.get("type") == "int":
+        return ("0 to the ticks the rewind window holds, read as `num_max` "
+                "at run time; 0 with rewind off")
+    toks = e.get("tokens") or []
+    if toks:
+        return ", ".join(f"`{t}`" for t in toks)
+    if e.get("type") == "enum":
+        return "tokens set when the game registers the row; read them with `host_control_token`"
+    rng = e.get("range")
+    if rng and len(rng) == 2:
+        return f"{hc_num(rng[0])} to {hc_num(rng[1])}"
+    return ""
+
+
+def hc_build(e: dict) -> str:
+    """The builds that carry a row."""
+    if e.get("block") == "debug":
+        return "debug block, absent from shipped builds"
+    if e.get("build_cond"):
+        return f"builds with `{e['build_cond']}`"
+    return "every build"
+
+
+def gen_host_controls(surface_dir: Path):
+    """packaging/surface/<game>.json -> host-controls.md: every host
+    control a mod reaches through the api 13 host-control entries. The
+    set is the knob registry's live and restart-only rows minus the
+    OPENPETE_* pass-through rows and the rows flagged no_mod, the
+    selection scripts/fences/host_control_coverage.py makes for the id
+    ledger; each row's type, class, hold flag, range, tokens and build
+    come from the committed surface baseline of each game."""
+    sys.path.insert(0, str(REPO / "scripts" / "fences"))
+    import host_control_coverage as HCC  # noqa: E402  the ledger's selection rule
+    surf = HCC.surfaces(str(surface_dir.parent.parent))
+    rows = {}
+    for game in GAMES:
+        for kid, e in surf.get(game, {"knobs": {}})["knobs"].items():
+            if HCC.hc_listed(e):
+                rows.setdefault(kid, (e, []))[1].append(game)
+    out = [GEN_NOTE, "# Host controls\n"]
+    if not rows:
+        out.append(f"!!! warning\n    No surface baseline under `{surface_dir}`.\n")
+        return "\n".join(out), 0
+    out.append(
+        "Every id `host_control_find` resolves, with the type, class and "
+        "values a mod reads and writes through the "
+        "[host-control entries](api.md#host-controls). Ids, tokens and "
+        "the alias rule are mod ABI; a label, a section, a range and a "
+        "token's index are not. Usage, contexts and ordering: "
+        "[Host controls](../host-controls.md).\n")
+    out.append(
+        "Class decides which contexts may write a row: presentation and "
+        "pace rows from every context but a shutdown hook and a "
+        "save-record callback, gameplay rows only from the entry point, an "
+        "override or a toggle hook on a committed tick, by a mod with no "
+        "`runahead` posture. A row's class and writability are read at run time from "
+        "`openpete_mod_host_control_t::flags`; `camlock` is presentation "
+        "class while the free camera is disengaged and gameplay class "
+        "while it is engaged or an engage is pending, and on Spyro 2 and 3 "
+        "a `camlock` read or write returns `OPENPETE_MOD_ERR_UNSUPPORTED`.\n")
+    games_all = [g for g in GAMES if g in surf]
+
+    def games_cell(gs):
+        if gs == games_all:
+            return "all"
+        return ", ".join(g.replace("spyro-", "Spyro ") for g in gs)
+
+    live = sorted((k, v) for k, v in rows.items() if v[0].get("mut") == "live")
+    restart = sorted((k, v) for k, v in rows.items() if v[0].get("mut") != "live")
+    out.append("## Writable controls\n")
+    out.append("A mod reads and writes these. `rewind_hold` is writable only "
+               "while rewind is on.\n")
+    out.append("| Id | Type | Class | Values | Games | Builds |")
+    out.append("|---|---|---|---|---|---|")
+    for kid, (e, gs) in live:
+        typ = HC_TYPE.get(e.get("type"), e.get("type", "?"))
+        if e.get("hold"):
+            typ += ", hold"
+        out.append(f"| `{kid}` | {typ} | {HC_CLASS.get(e.get('effect'), 'gameplay')} "
+                   f"| {hc_values(e)} | {games_cell(gs)} | {hc_build(e)} |")
+    out.append("")
+    out.append("## Read-only controls\n")
+    out.append("Rows that apply at the next start: a mod reads them, and a "
+               "write or fire returns -1.\n")
+    out.append("| Id | Type | Values | Games | Builds |")
+    out.append("|---|---|---|---|---|")
+    for kid, (e, gs) in restart:
+        typ = HC_TYPE.get(e.get("type"), e.get("type", "?"))
+        out.append(f"| `{kid}` | {typ} | {hc_values(e)} | {games_cell(gs)} | {hc_build(e)} |")
+    out.append("")
+    return "\n".join(out), len(rows)
+
+
 # ── main ─────────────────────────────────────────────────────────────────
 
 # Build directories searched for a staged SDK, in order.
@@ -1676,6 +1794,9 @@ def main():
     ap.add_argument("--imgui-table-gen",
                     default=REPO / "tools/gen_imgui_table.py",
                     type=Path)
+    ap.add_argument("--surface-dir", dest="surface_dir",
+                    default=REPO / "packaging/surface", type=Path,
+                    help="the committed surface baselines, <game>.json")
     ap.add_argument("--out",
                     default=REPO / "docs/src/modding/reference",
                     type=Path)
@@ -1738,22 +1859,28 @@ def main():
     ex_md, n_mods = gen_examples(args.mods_dir, api_names)
     cs_md, n_cs = gen_cpustate(args.psx_runtime)
     ig_md, n_deny = gen_imgui(args.imgui_header, args.imgui_table_gen)
+    hc_md, n_hc = gen_host_controls(args.surface_dir)
 
     for fname, content in (("api.md", api_md), ("examples.md", ex_md),
-                           ("cpustate.md", cs_md), ("changelog.md", cl_md)):
+                           ("cpustate.md", cs_md), ("changelog.md", cl_md),
+                           ("host-controls.md", hc_md)):
         (args.out / fname).write_text(content, encoding="utf-8")
     (args.out_pages / "imgui.md").write_text(ig_md, encoding="utf-8")
 
     if n_cs < 40:   # 32 GPRs + pc/hi/lo + 3 arrays + 10 callbacks
         sys.exit(f"gen_mod_docs: only {n_cs} CPUState fields parsed - the "
                  "struct layout or comment style changed; fix the extractor")
+    if n_hc < 60:   # 126 ids per game at api 13
+        sys.exit(f"gen_mod_docs: only {n_hc} host controls read from "
+                 f"{args.surface_dir} - the baselines or hc_listed changed; "
+                 "fix the extractor")
     if n_api < 25:  # 28 entries + api_version at api v1
         sys.exit(f"gen_mod_docs: only {n_api} API members parsed - the "
                  "header layout changed; fix the extractor")
     print(f"[gen_mod_docs] api: {n_api} members (+{n_ui} ui) | "
           + " | ".join(game_counts) +
           f" | examples: {n_mods} mods | cpustate: {n_cs} fields | "
-          f"imgui: {n_deny} denied families | changelog: "
+          f"imgui: {n_deny} denied families | host controls: {n_hc} | changelog: "
           f"{len(releases)} releases ({n_tags} tags checked) -> {args.out}, "
           f"{args.out_pages}/imgui.md")
 

@@ -167,9 +167,11 @@ file(GLOB_RECURSE _docs_pages CONFIGURE_DEPENDS
 file(GLOB _docs_modding CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/docs/src/modding/*.md)
 list(REMOVE_ITEM _docs_modding ${CMAKE_SOURCE_DIR}/docs/src/modding/imgui.md)
 file(GLOB _docs_top CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/docs/src/*.md)
-# The surface macros of the User pages and the generated user/reference/
-# pages read the committed baselines, the shipped toml, the shipped-games
-# list, the key-name table and CHANGELOG.md (tools/mkdocs_surface.py).
+# The surface macros of the User pages, the generated user/reference/
+# pages and modding/reference/host-controls.md (gen_mod_docs.py, through
+# scripts/fences/host_control_coverage.py) read the committed baselines;
+# the User pages also read the shipped toml, the shipped-games list, the
+# key-name table and CHANGELOG.md (tools/mkdocs_surface.py).
 file(GLOB _docs_surface CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/packaging/surface/*.json)
 add_custom_command(
     OUTPUT  ${_docs_stamp}
@@ -189,6 +191,7 @@ add_custom_command(
             ${CMAKE_CURRENT_SOURCE_DIR}/manifest/struct_layout.toml
             ${_mod_sdk_gen}/openpete_game_structs.h
             ${CMAKE_SOURCE_DIR}/tools/gen_mod_docs.py
+            ${CMAKE_SOURCE_DIR}/scripts/fences/host_control_coverage.py
             ${CMAKE_SOURCE_DIR}/scripts/build-docs.sh
             ${CMAKE_SOURCE_DIR}/docs/mkdocs.yml
             ${CMAKE_SOURCE_DIR}/tools/mkdocs_sections.py

@@ -24,6 +24,14 @@ run, written by `--bk2-record` and replayed by `--bk2`. A replay of the
 same movie on the same build and mod set produces the same game, tick for
 tick.
 
+### bus
+
+A named message path between mods, `<name>/<major>` (api 13). Each mod
+attaches at most one handler to a bus at entry; `bus_call` runs the
+enabled handlers in the mod entry sequence, newest entry first, until one
+returns a positive value, and `bus_call_to` runs one mod's handler by its
+[mod key](#mod-key). See [Buses and service tables](buses.md).
+
 ### canonical, sub-tick
 
 The scene extracted at the tick itself is canonical. Scenes drawn between
@@ -41,6 +49,12 @@ selectors are written against.
 Colour look-up table: the PSX palette a 4-bit or 8-bit texture indexes,
 16 or 256 15-bit colours held in VRAM. Each textured face names its CLUT
 in a halfword of its primitive.
+
+### committed tick
+
+A tick on the timeline the player sees. A tick runahead runs ahead and
+rolls back is a [speculative tick](#speculative-tick); a tick a rewind runs
+again is a [rewind-replay tick](#rewind-replay-tick).
 
 ### compose thread
 
@@ -63,6 +77,18 @@ The part of the arena below physical 16 MiB, guest 0x80200000 to
 0x80FFFFFF, 14 MiB. The GPU follows packet links through 24-bit addresses,
 so packets, primitives and ordering tables live here. Every `guest_alloc`
 call without `OP_GALLOC_NO_DMA` takes a block from it.
+
+### drain
+
+The step at the top of every [host-loop iteration](#host-loop-iteration)
+that applies the queued writes and firings of host controls, from mods,
+the dev overlay and the settings menu, in the order they were made.
+
+### engine service
+
+An api entry the engine implements for mods, such as `draw_text`,
+`notify` or `sfx_play` ([Code mods](code.md#services)). A function table
+one mod offers others is a [service table](#service-table).
 
 ### extraction
 
@@ -88,6 +114,27 @@ process of itself and restores the session there (`--resume-handoff`).
 Guest RAM and the arena cross the process boundary; host statics and host
 pointers do not.
 
+### host control
+
+One of the engine's own controls a mod reads and drives through the api
+13 host-control entries: a live or restart-only row of the knob registry
+(a setting, a pacing control, a keymap action), named by a stable id. See
+[Host controls](host-controls.md) and the
+[control-id reference](reference/host-controls.md).
+
+### host hook
+
+A mod callback registered with `register_host_hook` (api 13). It runs once
+per [host-loop iteration](#host-loop-iteration) on the sim thread, after
+the [drain](#drain), while the game runs and while it is paused, with no
+`CPUState`.
+
+### host-loop iteration
+
+One pass of the engine's main loop: the [drain](#drain), the host hooks,
+then the game's VBLs and the presents that are due. A paused game's
+iterations run no VBL.
+
 ### moby
 
 The game's own name for a movable world object: Spyro (sometimes), a gem,
@@ -100,6 +147,14 @@ mod allocates through `api->call` for each tick's draw and frees before
 the next update keep interpolating when the mod allocates them in the same
 order every tick: the n-th such allocation of a tick continues the n-th of
 the tick before, in whichever slot the game's allocator hands it.
+
+### mod key
+
+The 32-bit FNV-1a hash of a mod's manifest id, the same in every process
+and build (`openpete_mod_key_of`, `api->mod_key`). Buses and service tables
+name a mod by it; 0 means "no mod". A mod whose key is 0 or collides with
+another mod's, or whose id is 64 bytes or longer, is keyless and is refused
+the bus and service entries.
 
 ### mutative
 
@@ -141,6 +196,12 @@ One family of draws of the native renderer that `--render-paths` selects:
 `glow`, `sparkle`, `tracer`, `transition`, `portal`. A material selects
 draws by render channel instead ([Shaders](shaders.md)).
 
+### rewind-replay tick
+
+A tick a rewind runs again from the logged pad input. The requests made
+on it were already applied when the tick was first lived, so host-control
+writes and firings from it are no-ops.
+
 ### save record
 
 A mod's own data for one game save, kept by the engine in `<card>.modsave`
@@ -154,11 +215,24 @@ speculatively run ticks ahead. Each needs the mod to declare how its own
 state behaves (`state`, `runahead`), and each is refused for an undeclared
 mod.
 
+### service table
+
+A block of function pointers one mod exports with `svc_export` under a
+name and major, and other mods look up with `svc_get` and call directly
+(api 13). Not an [engine service](#engine-service). See
+[Buses and service tables](buses.md#service-tables).
+
 ### sim thread
 
-The thread that runs ticks: the entry point, overrides, toggle, refine and
-shutdown hooks, and, at extraction, present hooks. Two calls on it never
-overlap.
+The thread that runs ticks: the entry point, overrides, bus handlers,
+toggle, refine and shutdown hooks, and, between ticks, present hooks at
+extraction and host hooks. Two calls on it never overlap.
+
+### speculative tick
+
+A tick runahead runs ahead of the [committed tick](#committed-tick) and
+then rolls back. Hooks run on it; a host effect made there does not
+persist.
 
 ### SPU
 
@@ -180,9 +254,12 @@ works in tick context.
 
 ### tick context, present context
 
-Where a call runs. Guest RAM writes, `api->call`, `guest_alloc` and
-registration are legal in tick context and refused in present context,
-which covers present hooks and UI section bodies.
+Where a call runs. Tick context is the entry point, overrides, toggle hooks
+and the bus handlers an override's send runs. Guest RAM writes,
+`api->call`, `guest_alloc` and registration are legal in tick context and
+refused in present context, which covers present hooks and UI section
+bodies. Refine callbacks read guest RAM during extraction and are neither:
+bus calls and gameplay-class host-control writes are refused there.
 
 ### tpage
 
