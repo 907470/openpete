@@ -6137,6 +6137,7 @@ static struct {
     rhi_pipeline *gouraud_add_pipe;   /* additive UNTEXTURED gouraud (ABR mode 1, B+F) - glow rings */
     rhi_pipeline *gouraud_noz_pipe;   /* opaque UNTEXTURED gouraud, depth-test ON / write OFF ("noz" = no z WRITE) + stencil TEST - portal-sky colours inside the aperture mask */
     rhi_pipeline *portal_mask_pipe;   /* invisible (colour-write-off) depth-tested stencil-MARK of the portal aperture */
+    rhi_pipeline *portal_far_pipe;    /* invisible stencil-TEST depth overwrite: resets the marked aperture to far depth (may be NULL -> no reset) */
     rhi_pipeline *gouraud_mark_pipe;  /* WORLD-opaque untextured + stencil-MARK coverage (may be NULL -> plain pipe, no hole-fill) */
     rhi_pipeline *scene_tex_mark_pipe;/* WORLD-opaque textured + stencil-MARK coverage (may be NULL -> plain pipe, no hole-fill) */
     rhi_pipeline *gouraud_fill_pipe;  /* WORLD_FILL LP backing, stencil TEST_ZERO (paints only unmarked pixels; may be NULL -> no hole-fill) */
@@ -7118,6 +7119,7 @@ typedef struct {
     rhi_pipeline_desc gouraud_add_desc;
     rhi_pipeline_desc gouraud_noz_desc;
     rhi_pipeline_desc portal_mask_desc;
+    rhi_pipeline_desc portal_far_desc;
     rhi_pipeline_desc scene_tex_desc;
     rhi_pipeline_desc scene_tex_mark_desc;
     rhi_pipeline_desc scene_tex_blend_desc;
@@ -7344,6 +7346,19 @@ static void nr_eager_descs_init(nr_eager_descs *d)
         .frag_spv = "quad.frag.spv",
         .blend = RHI_BLEND_NONE, .depth_test = true, .depth_write_off = true,
         .depth_bias = true, .stencil = RHI_STENCIL_MARK, .color_write_off = true,
+        .uses_vram = false, .push_const_size = 0,
+    };
+    /* The aperture depth reset: a far-depth screen quad drawn invisibly
+     * (colour-write-off), depth compare ALWAYS, confined to the pixels the
+     * mask marked. Inside the opening the preview stands for everything
+     * behind the plane, so the depth of the level geometry behind it (a wall
+     * of the real level beyond the arch) is replaced by far and stops
+     * occluding what draws after the preview. */
+    d->portal_far_desc = (rhi_pipeline_desc){
+        .vert_spv = "quad.vert.spv",
+        .frag_spv = "quad.frag.spv",
+        .blend = RHI_BLEND_NONE, .depth_test = true, .depth_overwrite = true,
+        .stencil = RHI_STENCIL_TEST, .color_write_off = true,
         .uses_vram = false, .push_const_size = 0,
     };
     /* Textured scene pipeline: samples the PSX VRAM mirror via the ported
@@ -7634,6 +7649,7 @@ typedef struct {
     rhi_pipeline *gouraud_add_pipe;
     rhi_pipeline *gouraud_noz_pipe;
     rhi_pipeline *portal_mask_pipe;
+    rhi_pipeline *portal_far_pipe;
     rhi_pipeline *scene_tex_pipe;
     rhi_pipeline *scene_tex_blend_pipe;
     rhi_pipeline *scene_tex_add_pipe;
@@ -7690,7 +7706,7 @@ static const nr_eager_row k_eager_rest[] = {
     NR_EAGER_ROW(hd_scene_blend), NR_EAGER_ROW(hd_scene_add), NR_EAGER_ROW(freeze_overlay),
     NR_EAGER_ROW(freeze_plain), NR_EAGER_ROW(resolve), NR_EAGER_ROW(ovl_resolve),
     NR_EAGER_ROW(occl), NR_EAGER_ROW(gouraud_mark), NR_EAGER_ROW(scene_tex_mark),
-    NR_EAGER_ROW(gouraud_fill), NR_EAGER_ROW(terrain_key),
+    NR_EAGER_ROW(gouraud_fill), NR_EAGER_ROW(terrain_key), NR_EAGER_ROW(portal_far),
 };
 
 /** @brief Create the eager pipelines of a row table, now or at the end of the open eager batch.
@@ -8969,6 +8985,7 @@ int openpete_native_render_init(const openpete_options_t *opts, int win_w, int w
     s_nr.gouraud_add_pipe = P.gouraud_add_pipe;
     s_nr.gouraud_noz_pipe = P.gouraud_noz_pipe;
     s_nr.portal_mask_pipe = P.portal_mask_pipe;
+    s_nr.portal_far_pipe = P.portal_far_pipe;         /* may be NULL -> no aperture depth reset */
     s_nr.gouraud_mark_pipe = P.gouraud_mark_pipe;     /* may be NULL -> no hole-fill */
     s_nr.scene_tex_mark_pipe = P.scene_tex_mark_pipe; /* may be NULL -> no hole-fill */
     s_nr.gouraud_fill_pipe = P.gouraud_fill_pipe;     /* may be NULL -> no hole-fill */
@@ -18487,6 +18504,7 @@ typedef struct {
     int pmask_n, psky_n;
     cz_portal_seg_t pseg[CZ_PORTAL_SEGS];
     int pseg_n;
+    int pfar_first;                    /* far-depth quad of the aperture reset, or -1 */
     uint32_t bg, fade;
     int fade_first, fade_mode, freeze_first;
     rhi_pipeline* freeze_pipe;
@@ -19039,6 +19057,9 @@ static void compose_pack(compose_t* c, uint32_t freeze)
     c->pmask_n = c->psky_n = c->pseg_n = 0;
     cz_emit_portal(c, 0);
     cz_emit_portal(c, 1);
+    c->pfar_first = -1;
+    if (c->psky_n > 0 && c->n + 6 <= s_cz_verts)
+        c->pfar_first = cz_emit_quad(c, OPENPETE_DEPTH_VIEWZ_FAR, OPENPETE_DEPTH_VIEWZ_FAR, 0, 0.0f, 0.0f, 0.0f);
     NR_PROF_END();   /* cmp.build_ut */
     cz_emit_textured(c);
     cz_emit_covers(c, freeze);
@@ -19411,7 +19432,7 @@ static void cz_portal_order(const compose_t* c, int* order)
     }
 }
 
-/** @brief Draw the PORTAL_GUARD near-band terrain redraw (untextured bucket 10, textured bucket 7) after every portal: the sky wrote no depth, so the guard's LEQUAL re-wins exactly its own pixels. */
+/** @brief Draw the PORTAL_GUARD near-band terrain redraw (untextured bucket 10, textured bucket 7) after every portal, LEQUAL over the depth-free sky and the far-reset aperture. */
 static void cz_draw_portal_guard(const compose_t* c)
 {
     if (c->ut_count[10] > 0 && s_nr.gouraud_pipe) {
@@ -19433,9 +19454,16 @@ static void cz_draw_portal_guard(const compose_t* c)
  * Per portal, far to near by plane depth: clear stencil, rasterize the
  * mask invisibly and depth-tested (the depth bias is set after the bind;
  * portal_mask_bias), then the sky colours depth-tested and stencil-gated
- * (cz_draw_portal_sky_run). A sky run without a matching mask uses its own
- * footprint as the mask. The PORTAL_GUARD redraw (untextured bucket 10,
- * textured bucket 7) follows once, re-winning exactly its own pixels. */
+ * (cz_draw_portal_sky_run), then the far-depth quad through the
+ * stencil-gated depth overwrite (portal_far_pipe). The mask marks only
+ * pixels whose stored depth lies behind the biased plane, so the reset
+ * evicts exactly the level content the preview painted over: the PLAYER
+ * group drawn next is then tested against what is in front of the plane,
+ * never against a wall of the real level beyond it, and every pixel held by
+ * content in front of the plane keeps its depth. A sky run without a
+ * matching mask uses its own footprint as the mask. The PORTAL_GUARD
+ * redraw (untextured bucket 10, textured bucket 7) follows once, re-winning
+ * its own pixels. */
 static void cz_step_portal_sky(compose_t* c, int gi)
 {
     (void)gi;
@@ -19459,6 +19487,11 @@ static void cz_step_portal_sky(compose_t* c, int gi)
         rhi_set_depth_bias(s_nr.dev, cb, cl, sb);
         rhi_draw(s_nr.dev, (uint32_t)mc, (uint32_t)mf);
         cz_draw_portal_sky_run(c, order[oi]);
+        if (c->pfar_first >= 0 && s_nr.portal_far_pipe) {
+            bind_scene_pipe(s_nr.portal_far_pipe);
+            rhi_bind_vertex_buffer(s_nr.dev, s_nr.scene_vb);
+            rhi_draw(s_nr.dev, 6, (uint32_t)c->pfar_first);
+        }
     }
     cz_draw_portal_guard(c);
 }
@@ -27917,6 +27950,7 @@ void openpete_native_render_shutdown(void)
     rhi_destroy_pipeline(s_nr.dev, s_nr.scene_tex_pipe);
     rhi_destroy_pipeline(s_nr.dev, s_nr.gouraud_noz_pipe);
     rhi_destroy_pipeline(s_nr.dev, s_nr.portal_mask_pipe);
+    rhi_destroy_pipeline(s_nr.dev, s_nr.portal_far_pipe);
     rhi_destroy_pipeline(s_nr.dev, s_nr.gouraud_mark_pipe);
     rhi_destroy_pipeline(s_nr.dev, s_nr.scene_tex_mark_pipe);
     rhi_destroy_pipeline(s_nr.dev, s_nr.gouraud_fill_pipe);
