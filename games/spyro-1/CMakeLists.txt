@@ -424,6 +424,10 @@ add_custom_command(
             ${CMAKE_SOURCE_DIR}/mods/examples.txt
     COMMENT "Building the documentation site (gen_mod_docs.py + mkdocs)")
 add_custom_target(docs ALL DEPENDS ${_docs_stamp})
+# The docs stamp lists openpete_game_structs.h as an input, so the target that
+# generates it must be a dependency: Xcode's new build system rejects one
+# custom-command output attached to two unrelated targets.
+add_dependencies(docs spyro1_game_structs)
 
 # The staged <exe>/sdk/ tree IS the contract mods compile and #include
 # against, so it must never lag the repo. An ALL target rather than a
@@ -468,6 +472,7 @@ add_custom_target(spyro1_sdk_stage ALL
             $<TARGET_FILE_DIR:openpete-spyro1>/sdk/shaders
     COMMENT "Staging mod SDK headers into <exe>/sdk/"
     VERBATIM)
+add_dependencies(spyro1_sdk_stage spyro1_game_structs)
 add_dependencies(spyro1_sdk_stage openpete-spyro1)
 
 # --- Build-time mod compile
