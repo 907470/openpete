@@ -635,6 +635,12 @@ typedef struct {
     uint64_t imgui_calls; /* ImGui calls the section's last body
                            * made; 0 = the mod does not use ImGui,
                            * or its section has not drawn yet */
+    int reload_deferred;  /* a requested hot reload waits: 0 none, 1 an
+                           * override of the mod is on the parked game
+                           * fiber's stack, 2 a level-ready hook walk is
+                           * parked */
+    uint32_t reload_addr; /* the parked override's guest address when
+                           * reload_deferred is 1 */
 } openpete_mods_menu_info_t;
 /** @brief Fill the Mods panel row for loaded mod i.
  *
@@ -645,6 +651,48 @@ typedef struct {
  * @param out Row to fill; its strings point into the mod table.
  * @return 1 when filled, 0 for an index out of range or a NULL @p out. */
 int openpete_mods_menu_info(int i, openpete_mods_menu_info_t* out);
+
+/** @brief An immutable membership snapshot: the enabled bus handlers and service exports, as the loader last published them. */
+typedef struct openpete_mods_snap openpete_mods_snap_t;
+/* One bus a mod's handler is attached to, read from a snapshot. */
+typedef struct {
+    const char* bus;  /* "<name>/<major>"; lives for the process */
+    int position;     /* the handler's place in the walk, 1 = walked first */
+    int members;      /* enabled handlers on the bus */
+} openpete_mods_bus_link_t;
+/* One service table a mod exports, read from a snapshot. */
+typedef struct {
+    const char* name;  /* lives for the process */
+    uint32_t major;
+    uint32_t size;     /* bytes of the engine's copy */
+    int position;      /* the provider's place in svc_list order, 1 = first */
+    int providers;     /* enabled providers of the name and major */
+} openpete_mods_svc_link_t;
+/** @brief Return the published membership snapshot; legal from any thread.
+ *
+ * A snapshot is never modified or freed once published, so a reader keeps
+ * the pointer for the whole of its pass and every row it reads comes from
+ * one publication.
+ * @return The snapshot, or NULL before the first publication. */
+const openpete_mods_snap_t* openpete_mods_snap_current(void);
+/** @brief List the buses a mod's handlers are attached to in a snapshot, in snapshot bus order; legal from any thread.
+ *
+ * @param s The snapshot, or NULL.
+ * @param mod_id The mod's id.
+ * @param out Receives up to @p cap rows.
+ * @param cap The rows @p out holds.
+ * @return The mod's attachment count, which may exceed @p cap. */
+int openpete_mods_snap_bus_links(const openpete_mods_snap_t* s, const char* mod_id,
+                                 openpete_mods_bus_link_t* out, int cap);
+/** @brief List the service tables a mod exports in a snapshot; legal from any thread.
+ *
+ * @param s The snapshot, or NULL.
+ * @param mod_id The mod's id.
+ * @param out Receives up to @p cap rows.
+ * @param cap The rows @p out holds.
+ * @return The mod's export count, which may exceed @p cap. */
+int openpete_mods_snap_svc_links(const openpete_mods_snap_t* s, const char* mod_id,
+                                 openpete_mods_svc_link_t* out, int cap);
 
 /** @brief Return loaded mod i's directory and the compiled object it was loaded from, for a bug report's copy.
  *

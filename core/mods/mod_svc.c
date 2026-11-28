@@ -244,6 +244,22 @@ const openpete_mods_svc_snap_t* openpete_mods_svc_snap_build(void) {
     return s;
 }
 
+int openpete_mods_svc_snap_links(const openpete_mods_svc_snap_t* s, const char* mod_id,
+                                 openpete_mods_svc_link_t* out, int cap) {
+    int n = 0;
+    for (int v = 0; s && mod_id && v < s->n_svc; v++) {
+        const svc_run_t* run = &s->runs[v];
+        for (int i = 0; i < run->n; i++) {
+            const svc_row_t* r = &s->rows[run->first + i];
+            if (strcmp(mod_owner_id(r->owner), mod_id) != 0) continue;
+            if (n < cap)
+                out[n] = (openpete_mods_svc_link_t){ run->name, run->major, r->size, i + 1, run->n };
+            n++;
+        }
+    }
+    return n;
+}
+
 /** @brief Find a service's provider run in a snapshot by one hash probe sequence.
  *
  * @param s the service snapshot, or NULL.

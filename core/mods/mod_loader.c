@@ -246,6 +246,11 @@ typedef struct {
 /* [[level]] blocks a mod declares. The process-global claimable-slot
  * count is a separate bound (LEVEL_SLOTS_MAX in mod_registry.c). */
 #define MOD_LEVELS_INIT 4
+
+/* openpete_mod::reload_deferred causes; the low 32 bits carry the parked
+ * override's guest address with RELOAD_WAIT_FRAME. */
+#define RELOAD_WAIT_FRAME (1ull << 32)
+#define RELOAD_WAIT_LEVEL (1ull << 33)
 /* One [[level]] block: a declarative custom level. */
 typedef struct {
     char name[64]; char files[64]; char donor[24]; int replace;
@@ -331,9 +336,12 @@ struct openpete_mod {
     mod_fvec mat_rows;   /* mod_material_row_t; [[material]] */
     int   cfg_reload_pending; /* Apply wrote config.toml; reload at the
                                * next tick boundary re-reads it */
-    int   reload_deferred; /* a hot reload is requested and waits: the
-                            * mod's code is on the frame stack, or a
-                            * level-ready hook walk is parked */
+    /* A hot reload is requested and waits: RELOAD_WAIT_FRAME with the
+     * parked override's guest address in the low 32 bits (the mod's code
+     * is on the frame stack), or RELOAD_WAIT_LEVEL (a level-ready hook walk
+     * is parked); 0 when none waits. Written on the sim thread as one word,
+     * so the Mods panel reads a consistent cause and address. */
+    _Atomic uint64_t reload_deferred;
     /* [[level]] blocks: declarative custom levels (registered with the
      * content registry at load; the engine owns slot/TOC/warp). */
     mod_fvec levels;     /* mod_level_row_t */
@@ -2019,7 +2027,7 @@ static int mod_run_shutdown_hook(struct openpete_mod* mod, const char* why) {
  * served, whatever its outcome. Callers test reload_must_defer first. */
 static void mod_hot_reload(struct openpete_mod* mod) {
     char key[65];
-    mod->reload_deferred = 0; /* the request is served from here */
+    atomic_store(&mod->reload_deferred, 0); /* the request is served from here */
     int need_compile = mod->build_key[0] != '\0' &&
                        mod_compute_key(mod->dir, s_sdk_dir, key) == 0 &&
                        strcmp(key, mod->build_key) != 0;
@@ -2177,7 +2185,7 @@ static int reload_must_defer(struct openpete_mod* mod) {
     uint32_t addr = 0;
     const int frame = openpete_mods_frame_owner_live(mod->id, &addr);
     if (!frame && !openpete_mods_registry_level_walk_active()) return 0;
-    if (!mod->reload_deferred) {
+    if (!atomic_load(&mod->reload_deferred)) {
         if (frame)
             OPL_INFO_F("mods", "hot reload of %s deferred: override of 0x%08X "
                        "on the stack of the parked game fiber; it applies at "
@@ -2186,7 +2194,7 @@ static int reload_must_defer(struct openpete_mod* mod) {
             OPL_INFO_F("mods", "hot reload of %s deferred: a level-ready hook "
                        "walk is parked; it applies after the walk", mod->id);
     }
-    mod->reload_deferred = 1;
+    atomic_store(&mod->reload_deferred, frame ? RELOAD_WAIT_FRAME | addr : RELOAD_WAIT_LEVEL);
     return 1;
 }
 
@@ -2301,6 +2309,9 @@ int openpete_mods_menu_info(int i, openpete_mods_menu_info_t* out) {
     out->has_src     = m->has_src;
     out->has_cfg     = mod_cfg_count(m);
     out->imgui_calls = m->imgui_calls;
+    const uint64_t wait = atomic_load(&m->reload_deferred);
+    out->reload_deferred = (wait & RELOAD_WAIT_FRAME) ? 1 : (wait & RELOAD_WAIT_LEVEL) ? 2 : 0;
+    out->reload_addr     = (uint32_t)wait;
     return 1;
 }
 

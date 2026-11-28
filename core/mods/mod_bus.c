@@ -339,7 +339,7 @@ typedef struct {
     int         first, n; /* rows [first, first + n) */
 } snap_bus_t;
 
-typedef struct {
+typedef struct openpete_mods_snap {
     int               n_bus;
     const snap_bus_t* buses;
     const snap_row_t* rows;
@@ -403,6 +403,29 @@ void openpete_mods_bus_publish(void) {
 const openpete_mods_svc_snap_t* openpete_mods_bus_snap_svc(void) {
     const snapshot_t* s = atomic_load(&s_snap);
     return s ? s->svc : NULL;
+}
+
+const openpete_mods_snap_t* openpete_mods_snap_current(void) {
+    return atomic_load(&s_snap);
+}
+
+int openpete_mods_snap_bus_links(const openpete_mods_snap_t* s, const char* mod_id,
+                                 openpete_mods_bus_link_t* out, int cap) {
+    int n = 0;
+    for (int b = 0; s && mod_id && b < s->n_bus; b++) {
+        const snap_bus_t* run = &s->buses[b];
+        for (int i = 0; i < run->n; i++) {
+            if (strcmp(s->rows[run->first + i].id, mod_id) != 0) continue;
+            if (n < cap) out[n] = (openpete_mods_bus_link_t){ run->name, i + 1, run->n };
+            n++;
+        }
+    }
+    return n;
+}
+
+int openpete_mods_snap_svc_links(const openpete_mods_snap_t* s, const char* mod_id,
+                                 openpete_mods_svc_link_t* out, int cap) {
+    return s ? openpete_mods_svc_snap_links(s->svc, mod_id, out, cap) : 0;
 }
 
 /** @brief Find a bus's member run in a snapshot.

@@ -8,6 +8,7 @@
 
 #include <stdint.h>
 #include "openpete_mod_api.h"
+#include "openpete_mods.h" /* openpete_mods_svc_link_t */
 
 /* ---- read by mod_bus.c, defined by the loader ----------------------- */
 
@@ -116,6 +117,15 @@ const openpete_mods_svc_snap_t* openpete_mods_svc_snap_build(void);
  *
  * @return the service snapshot, or NULL. */
 const openpete_mods_svc_snap_t* openpete_mods_bus_snap_svc(void);
+/** @brief List the service tables a mod exports in a service snapshot, in snapshot run order; legal from any thread.
+ *
+ * @param s the service snapshot, or NULL.
+ * @param mod_id the mod's id.
+ * @param out receives up to @p cap rows.
+ * @param cap the rows @p out holds.
+ * @return the mod's export count, which may exceed @p cap. */
+int openpete_mods_svc_snap_links(const openpete_mods_svc_snap_t* s, const char* mod_id,
+                                 openpete_mods_svc_link_t* out, int cap);
 /** @brief Remove every table a mod exported; the caller publishes afterwards.
  *
  * The removed copies are kept for the process: a consumer may hold one.

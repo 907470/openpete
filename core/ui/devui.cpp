@@ -1436,25 +1436,34 @@ static void row_label_cell(const char *label, knob_desc_t *const *ks, int n)
     row_context_menu(ks[0]);
 }
 
-/** @brief Log a row's id the first time the panel draws it, under the OPENPETE_DEVUI_ROW_CENSUS harness variable.
+/** @brief Log a panel line's id the first time the panel draws it, under the OPENPETE_DEVUI_ROW_CENSUS harness variable.
  *
- * One line per row and drawing thread ("devui: row census: <id> drawn in
+ * One line per id and drawing thread ("devui: row census: <id> drawn in
  * <section>"; the panel draws on the display's owner, the present thread
  * under eager production, else the host loop), so a scripted windowed run
  * proves which rows the open panel drew; a row in a collapsed section is not
  * drawn and logs nothing.
- * @param k The row being drawn. */
-static void devui_row_census(const knob_desc_t *k)
+ * @param id The line's id: a knob id, or a Mods-tab line's text.
+ * @param section The section that drew it. */
+static void devui_census(const char *id, const char *section)
 {
     static std::atomic<int> on{-1};
     if (on.load(std::memory_order_relaxed) < 0) {
         const char *e = getenv("OPENPETE_DEVUI_ROW_CENSUS");
         on.store((e && *e && *e != '0') ? 1 : 0, std::memory_order_relaxed);
     }
-    if (on.load(std::memory_order_relaxed) == 0 || !k) return;
+    if (on.load(std::memory_order_relaxed) == 0 || !id) return;
     static thread_local std::unordered_set<std::string> seen;
-    if (!seen.insert(k->id).second) return;
-    OPL_INFO_F("devui", "row census: %s drawn in %s", k->id, k->section ? k->section : "?");
+    if (!seen.insert(id).second) return;
+    OPL_INFO_F("devui", "row census: %s drawn in %s", id, section ? section : "?");
+}
+
+/** @brief Log a knob row the first time the panel draws it (devui_census).
+ *
+ * @param k The row being drawn. */
+static void devui_row_census(const knob_desc_t *k)
+{
+    if (k) devui_census(k->id, k->section);
 }
 
 /** @brief Draw one knob as a table row: label, then its type-specific value widget. */
@@ -2030,20 +2039,65 @@ static void draw_mods_folder_button(float right)
         ImGui::SetTooltip("%s", dir);
 }
 
-/** @brief Draw one mod's row: the enable checkbox, then its name or, for an enabled mod with controls or levels, a tree node holding them.
+/* Bus and service rows a mod's node lists; more are summarised in one line. */
+static constexpr int k_mod_links_shown = 16;
+
+/** @brief Draw a mod's bus attachments and service exports from the published snapshot, one line each.
  *
- * The checkbox queues the toggle and is disabled while the mod owns the level
- * being played. The node holds the mod's config rows, its bracketed UI body
- * and its custom-level rows; the boot reveal opens it.
- * @param i The mod's loader index.
- * @param mi The mod's menu info. */
-static void draw_mod_row(int i, const openpete_mods_menu_info_t &mi)
+ * Every value comes from @p snap, which the loader never modifies after
+ * publishing it, so the panel reads no state the sim thread writes.
+ * @param snap The snapshot the Mods tab loaded for this present, or NULL.
+ * @param mod_id The mod's id. */
+static void draw_mod_links(const openpete_mods_snap_t *snap, const char *mod_id)
 {
-    /* The checkbox queues through the live-toggle path; the loader
-     * applies it at the next tick boundary and the row reads the
-     * applied state back - no local shadow to go stale. Grayed while
-     * the mod owns the level the player is inside (a disable would
-     * strand them; the loader would defer it anyway). */
+    char line[256];
+    openpete_mods_bus_link_t b[k_mod_links_shown];
+    const int nb = openpete_mods_snap_bus_links(snap, mod_id, b, k_mod_links_shown);
+    for (int k = 0; k < nb && k < k_mod_links_shown; k++) {
+        snprintf(line, sizeof line, "bus %s: handler %d of %d", b[k].bus, b[k].position,
+                 b[k].members);
+        ImGui::TextUnformatted(line);
+        devui_census((std::string("mod ") + mod_id + " " + line).c_str(), "Mods");
+    }
+    if (nb > k_mod_links_shown) ImGui::TextDisabled("%d more buses", nb - k_mod_links_shown);
+    openpete_mods_svc_link_t v[k_mod_links_shown];
+    const int nv = openpete_mods_snap_svc_links(snap, mod_id, v, k_mod_links_shown);
+    for (int k = 0; k < nv && k < k_mod_links_shown; k++) {
+        snprintf(line, sizeof line, "exports %s/%u (%u bytes): provider %d of %d", v[k].name,
+                 (unsigned)v[k].major, (unsigned)v[k].size, v[k].position, v[k].providers);
+        ImGui::TextUnformatted(line);
+        devui_census((std::string("mod ") + mod_id + " " + line).c_str(), "Mods");
+    }
+    if (nv > k_mod_links_shown) ImGui::TextDisabled("%d more exports", nv - k_mod_links_shown);
+}
+
+/** @brief Draw the line under a mod's row that names a pending deferred hot reload, while one waits.
+ *
+ * @param mi The mod's menu info, whose reload fields the sim thread
+ *        publishes as one atomic word. */
+static void draw_mod_reload_pending(const openpete_mods_menu_info_t &mi)
+{
+    if (!mi.reload_deferred) return;
+    char line[160];
+    if (mi.reload_deferred == 1)
+        snprintf(line, sizeof line, "reload pending: override of 0x%08X on the stack",
+                 (unsigned)mi.reload_addr);
+    else
+        snprintf(line, sizeof line, "reload pending: a level-ready hook walk is parked");
+    ImGui::Indent();
+    ImGui::TextDisabled("%s", line);
+    ImGui::Unindent();
+    devui_census((std::string("mod ") + mi.id + " " + line).c_str(), "Mods");
+}
+
+/** @brief Draw a mod's enable checkbox, which queues the toggle; disabled while the mod owns the level being played.
+ *
+ * The loader applies the toggle at the next tick boundary and the row reads
+ * the applied state back, so no local shadow goes stale. A disable while the
+ * mod owns the level would strand the player; the loader would defer it.
+ * @param mi The mod's menu info. */
+static void draw_mod_enable_box(const openpete_mods_menu_info_t &mi)
+{
     const bool busy =
         mi.enabled && openpete_mods_registry_owner_busy(mi.id) != 0;
     bool on = mi.enabled != 0;
@@ -2056,30 +2110,46 @@ static void draw_mod_row(int i, const openpete_mods_menu_info_t &mi)
     }
     if (busy) ImGui::EndDisabled();
     mod_row_tooltip(&mi);
+}
+
+/** @brief Draw one mod's row: the enable checkbox, then its name or, for an enabled mod with controls, levels or bus links, a tree node holding them.
+ *
+ * The node holds the mod's config rows, its bracketed UI body, its custom-level
+ * rows and its bus and service lines; the boot reveal opens it. A pending
+ * deferred reload adds a line under the row.
+ * @param i The mod's loader index.
+ * @param mi The mod's menu info.
+ * @param snap The membership snapshot loaded for this present, or NULL. */
+static void draw_mod_row(int i, const openpete_mods_menu_info_t &mi,
+                         const openpete_mods_snap_t *snap)
+{
+    draw_mod_enable_box(mi);
     ImGui::SameLine();
 
     const bool has_levels = mod_owns_custom_levels(mi.id);
-    if (mi.enabled && (mi.has_ui || mi.has_cfg || has_levels)) {
-        if (s_boot_reveal) ImGui::SetNextItemOpen(true);
-        if (ImGui::TreeNodeEx(mi.name,
-                              ImGuiTreeNodeFlags_SpanAvailWidth)) {
-            mod_row_tooltip(&mi);
-            draw_mod_config_rows(i, &mi);
-            if (mi.has_ui)
-                draw_mod_section_bracketed(i, mi.id, false, false);
-            if (has_levels) draw_custom_level_rows(mi.id);
-            ImGui::TreePop();
-        } else {
-            mod_row_tooltip(&mi);
-        }
-    } else {
+    const bool has_links = openpete_mods_snap_bus_links(snap, mi.id, nullptr, 0) +
+                           openpete_mods_snap_svc_links(snap, mi.id, nullptr, 0) > 0;
+    if (!mi.enabled || !(mi.has_ui || mi.has_cfg || has_levels || has_links)) {
         ImGui::AlignTextToFramePadding();
         if (mi.enabled)
             ImGui::TextUnformatted(mi.name);
         else
             ImGui::TextDisabled("%s", mi.name);
         mod_row_tooltip(&mi);
+    } else {
+        if (s_boot_reveal) ImGui::SetNextItemOpen(true);
+        const bool open = ImGui::TreeNodeEx(mi.name, ImGuiTreeNodeFlags_SpanAvailWidth);
+        mod_row_tooltip(&mi);
+        if (open) {
+            draw_mod_config_rows(i, &mi);
+            if (mi.has_ui)
+                draw_mod_section_bracketed(i, mi.id, false, false);
+            if (has_levels) draw_custom_level_rows(mi.id);
+            draw_mod_links(snap, mi.id);
+            ImGui::TreePop();
+        }
     }
+    draw_mod_reload_pending(mi);
 }
 
 /** @brief Draw one row per mod refused at load whose id passes the filter: a cleared, disabled checkbox, the id, and the reason.
@@ -2155,8 +2225,11 @@ static void draw_material_overlaps()
  * they go), that no mod matches an active filter, or how many mods are
  * loaded and enabled. Each row has an enable checkbox that queues the toggle
  * (disabled while the mod owns the level being played) and a name; an
- * enabled mod with a UI section, config rows or custom levels gets a tree
- * node holding its config rows, its bracketed UI body and its level rows.
+ * enabled mod with a UI section, config rows, custom levels, bus handlers or
+ * service exports gets a tree node holding its config rows, its bracketed UI
+ * body, its level rows and one line per bus and export, read from the
+ * membership snapshot loaded once for the pass; a pending deferred reload
+ * adds a line under its row.
  * Mods refused at load follow, each with its reason, then the material
  * overlaps and the memory summary while no filter hides every mod. With no
  * mod installed or refused only the status line draws. */
@@ -2183,12 +2256,15 @@ static void draw_mods_section(const ImGuiTextFilter &filter)
     if (none) return;
     ImGui::Separator();
 
+    /* One snapshot for the whole pass: every mod's bus and service lines
+     * come from the same publication. */
+    const openpete_mods_snap_t *snap = openpete_mods_snap_current();
     for (int i = 0; i < n; i++) {
         openpete_mods_menu_info_t mi;
         if (!openpete_mods_menu_info(i, &mi)) continue;
         if (!mod_row_matches(filter, &mi)) continue;
         ImGui::PushID(mi.id);
-        draw_mod_row(i, mi);
+        draw_mod_row(i, mi, snap);
         ImGui::PopID();
     }
     draw_refused_mod_rows(filter);

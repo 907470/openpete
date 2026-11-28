@@ -74,6 +74,7 @@ int mod_owner_enabled(const openpete_mod_t* m) { return atomic_load(&m->enabled)
 int mod_owner_closed(const openpete_mod_t* m) { return atomic_load(&m->closed); }
 uint32_t mod_owner_retired(const openpete_mod_t* m) { return atomic_load(&m->retired); }
 uint32_t mod_owner_key(const openpete_mod_t* m) { return m->key; }
+const char* mod_owner_id(const openpete_mod_t* m) { return m->id; }
 int mod_owner_sim_neutral(const openpete_mod_t* m) { return m->neutral; }
 const char* mod_owner_tag(const openpete_mod_t* m) { return m->tag; }
 
