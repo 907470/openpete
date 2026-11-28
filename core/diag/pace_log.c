@@ -372,14 +372,16 @@ int openpete_pace_ring_image(int64_t window_ns, void** out, size_t* len, size_t*
     if (!img) return -1;
     pace_header_fill(img, s_ring_env_bytes, s_ring_created_unix_ns, s_ring_epoch_ns);
     memcpy(img + OP_PACE_HEADER_FIXED, s_ring_env, s_ring_env_bytes);
-    pace_rec_t* dst = (pace_rec_t*)(void*)(img + OP_PACE_HEADER_FIXED + s_ring_env_bytes);
+    /* The records follow the variable-length env block, so dst has no
+     * alignment: each record is copied as bytes. */
+    uint8_t* dst = img + OP_PACE_HEADER_FIXED + s_ring_env_bytes;
     size_t n = 0;
     SDL_LockMutex(s_lock);
     const uint64_t held = s_ring_n < OP_PACE_RING_RECORDS ? s_ring_n : OP_PACE_RING_RECORDS;
     const int64_t cutoff = window_ns > 0 ? (int64_t)op_now() - window_ns : INT64_MIN;
     for (uint64_t k = s_ring_n - held; k < s_ring_n; k++) {
         const pace_rec_t* r = &s_ring[k % OP_PACE_RING_RECORDS];
-        if (r->t_ns >= cutoff) memcpy(&dst[n++], r, sizeof *r);
+        if (r->t_ns >= cutoff) memcpy(dst + (n++) * sizeof *r, r, sizeof *r);
     }
     SDL_UnlockMutex(s_lock);
     *out = img;

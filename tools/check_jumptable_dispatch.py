@@ -47,7 +47,7 @@ LW = re.compile(r'cpu->(\w+) = cpu->read_word\(cpu->(\w+) \+ (-?\d+)\);'
                 r'\s+/\* 0x([0-9A-F]{8}):')
 ADDU = re.compile(r'cpu->(\w+) = cpu->(\w+) \+ cpu->(\w+);\s+/\* 0x[0-9A-F]{8}: ')
 ADDIU = re.compile(r'cpu->(\w+) = cpu->(\w+) \+ (-?\d+);\s+/\* 0x[0-9A-F]{8}: ')
-LUI = re.compile(r'cpu->(\w+) = 0x([0-9A-F]+) << 16;')
+LUI = re.compile(r'cpu->(\w+) = 0x([0-9A-F]+)u? << 16;')
 # Lines walked back from the `jr` for the lw/addu/addiu/lui chain: the
 # sequence occupies the `jr` block, plus nops and delay-slot markers.
 WINDOW = 12

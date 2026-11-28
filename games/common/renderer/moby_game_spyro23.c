@@ -134,7 +134,7 @@ void s23_vstream_next_lit(CPUState* cpu, moby_vstream_t* s, int first, int y_lit
         } else {
             s->VZ += h >> 9;                                     /* bits 9-15 */
             s->VX -= (int32_t)((uint32_t)h << 21) >> 25;         /* bits 4-10 */
-            s->VY -= ((int32_t)((uint32_t)h << 26) >> 27) << 2;  /* bits 1-5, x4 */
+            s->VY -= ((int32_t)((uint32_t)h << 26) >> 27) * 4;   /* bits 1-5, x4 */
             s->VZ += (int32_t)sw >> 21;
             s->VX -= (int32_t)(sw << 11) >> 21;
             s->VY -= (int32_t)(sw << 22) >> 21;
@@ -2815,7 +2815,7 @@ static int64_t s23_sat(int64_t v, int64_t lo, int64_t hi) {
 static void s23_anim_translation(const moby_anim_fields_t* f, int scale, int size,
                                  int32_t tr[3]) {
     for (int i = 0; i < 3; i++) {
-        int64_t v = ((int64_t)f->centre[i] << 2) >> (int)s23_sat(scale, 0, 31);
+        int64_t v = ((int64_t)f->centre[i] * 4) >> (int)s23_sat(scale, 0, 31);
         if (size) v = (v * size) >> 5;
         tr[i] = (int32_t)s23_sat(v, INT32_MIN, INT32_MAX);
     }

@@ -128,11 +128,11 @@ int32_t psx_runtime_part_cull_4vert(int32_t v) {
     psx_runtime_native_part_pass = (uint8_t)(((s0 > 0) & (s0 < 512))
                                            | ((s1 > 0) & (s1 < 512))
                                            | ((s2 > 0) & (s2 < 512)));
-    return v << 16;
+    return (int32_t)((uint32_t)v << 16);
 }
 /* Sparkle render-cull left/right clip: substitute $a1 with the canonical SX
  * (q16, re-shifted) so the kill verdict matches canonical 4:3 - keeps the
  * g_Sparkles alloc bookkeeping bit-identical across aspects. */
 int32_t psx_runtime_sparkle_canon_sx(void) {
-    return (int32_t)(openpete_canonical_sx2_q16 >> 16) << 16;
+    return (int32_t)((uint32_t)(openpete_canonical_sx2_q16 >> 16) << 16);
 }

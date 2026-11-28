@@ -205,7 +205,7 @@ def reg_const(scope, addr, ln, reg, depth=0):
         if m:
             adds |= int(m.group(1), 16)   # an ori after a lui: disjoint bits
             continue
-        m = re.match(r'cpu->%s = 0x([0-9A-F]+) << 16;' % reg, s)
+        m = re.match(r'cpu->%s = 0x([0-9A-F]+)u? << 16;' % reg, s)
         if m:
             val = int(m.group(1), 16) << 16
             break

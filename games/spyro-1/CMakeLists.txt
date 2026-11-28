@@ -90,6 +90,12 @@ openpete_add_game(spyro-1
         ${CMAKE_SOURCE_DIR}/games/common/recomp_build.cpp
     # The carve is in SOURCES, so every build answers --extract-recomp-inputs.
     EXTRACT spyro1_extract_first_boot_inputs)
+# The render-decouple hooks stand in for guest ALU instructions; a strict
+# UBSan tree aborts on their first report (core/CMakeLists.txt).
+if(OPENPETE_UBSAN_STRICT)
+    set_property(SOURCE renderer/render_decouple.c
+                 APPEND PROPERTY COMPILE_OPTIONS ${OPENPETE_UBSAN_STRICT_OPTIONS})
+endif()
 
 # SoundTable slot names (tools/gen_sfx_names.py over the decomp's
 # sound_table.h): one table shared by the sfx resolver, the sfx pack's

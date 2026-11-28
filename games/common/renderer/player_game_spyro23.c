@@ -365,7 +365,7 @@ static int s23_seam_field(int32_t jw, int32_t jwB, int lsh, int ir0, int dual) {
     if (!dual) return a;
     int diff = (int)((int32_t)((uint32_t)jwB << lsh) >> 21) - a;
     diff = s23_sat16(diff);
-    return (int)((((int64_t)a << 12) + (int64_t)ir0 * diff) >> 12);
+    return (int)((((int64_t)a * 4096) + (int64_t)ir0 * diff) >> 12);
 }
 
 /** @brief The head's origin from the body's seam words, through the body's matrix and translation.

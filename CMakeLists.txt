@@ -1520,6 +1520,31 @@ if(OPENPETE_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/CMake
         SKIP_RETURN_CODE 64
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
+    # UndefinedBehaviorSanitizer, label ubsan (and slow). ubsan_build
+    # configures and builds the clang-19 UBSan tree build/linux-ubsan-clang
+    # with OPENPETE_UBSAN_STRICT (the generated modules, core/psx/cpu.c and
+    # the render-decouple hooks abort on a shift, signed-overflow, float-cast
+    # or bounds report); ubsan_spyro-1 replays the Spyro 1 attract-demo
+    # oracle golden on it to psxtrace-eof and fails on any report in those
+    # TUs (about 6 min).
+    add_test(NAME ubsan_build
+             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/harness/check_ubsan.sh --build-only)
+    set_tests_properties(ubsan_build PROPERTIES
+        LABELS "slow;ubsan"
+        FIXTURES_SETUP ubsan_bin
+        TIMEOUT 7200
+        SKIP_RETURN_CODE 64
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME ubsan_spyro-1
+             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/harness/check_ubsan.sh)
+    set_tests_properties(ubsan_spyro-1 PROPERTIES
+        LABELS "slow;ubsan"
+        FIXTURES_REQUIRED ubsan_bin
+        RESOURCE_LOCK openpete_game
+        TIMEOUT 1200
+        SKIP_RETURN_CODE 64
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
     # Moby sub-tick continuity. Per row of
     # games/<slug>/corpus/moby-subtick-corpus.manifest, two headless replays of one
     # bk2 with the intermediate presents pinned at alpha 0 and at alpha 1, and

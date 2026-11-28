@@ -598,6 +598,11 @@ function(openpete_add_game GAME_ID)
         ${_common}/overlay_dispatch.c
         ${_common}/module_main.c
         ${G_MODULE_SOURCES})
+    if(OPENPETE_UBSAN_STRICT)
+        set_property(SOURCE ${_generated}/PSX.EXE_full.c ${_generated}/PSX.EXE_dispatch.c
+                            ${_overlay_full_c} ${_overlay_dispatch_c}
+                     APPEND PROPERTY COMPILE_OPTIONS ${OPENPETE_UBSAN_STRICT_OPTIONS})
+    endif()
 
     if(G_MODULE_LINKAGE STREQUAL "shared")
         add_library(${_module} SHARED ${_module_sources})

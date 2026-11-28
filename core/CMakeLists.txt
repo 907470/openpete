@@ -367,6 +367,29 @@ target_sources(openpete_core PRIVATE
 set_source_files_properties(
     ${CMAKE_SOURCE_DIR}/third_party/libco/libco.c
     PROPERTIES COMPILE_DEFINITIONS LIBCO_MP)
+# co_swap calls a code blob held in a const data array; -fsanitize=function
+# loads its signature prefix from before the array, the load folds to poison
+# and clang deletes the call (co_switch becomes a bare return).
+if(CMAKE_C_FLAGS MATCHES "-fsanitize=[^ ]*(undefined|function)" AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/third_party/libco/libco.c
+        PROPERTIES COMPILE_OPTIONS -fno-sanitize=function)
+endif()
+
+# OPENPETE_UBSAN_STRICT (set by tests/harness/check_ubsan.sh on its UBSan
+# tree) makes the guest CPU stand-ins abort on the first shift, signed
+# overflow, float-to-int overflow or array-bounds report instead of logging
+# it: the CPU core here, and through OPENPETE_UBSAN_STRICT_OPTIONS each
+# game's generated module (cmake/openpete_game.cmake) and the Spyro 1
+# render-decouple ALU hooks. Every other TU keeps the build's recover mode.
+if(OPENPETE_UBSAN_STRICT)
+    if(NOT CMAKE_C_FLAGS MATCHES "-fsanitize=[^ ]*undefined")
+        message(FATAL_ERROR "OPENPETE_UBSAN_STRICT needs -fsanitize=undefined in CMAKE_C_FLAGS")
+    endif()
+    set(OPENPETE_UBSAN_STRICT_OPTIONS
+        -fno-sanitize-recover=shift,signed-integer-overflow,float-cast-overflow,bounds
+        CACHE INTERNAL "per-source UBSan options of the guest CPU stand-ins")
+    set_property(SOURCE psx/cpu.c APPEND PROPERTY COMPILE_OPTIONS ${OPENPETE_UBSAN_STRICT_OPTIONS})
+endif()
 
 target_include_directories(openpete_core
     PUBLIC

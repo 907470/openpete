@@ -22,7 +22,7 @@ uint32_t spu_adpcm_decode(const uint8_t* body, uint32_t len, int16_t** out) {
             for (int hi = 0; hi < 2; hi++) {
                 int nib = hi ? (b >> 4) : (b & 0xF);
                 if (nib >= 8) nib -= 16;
-                int s = ((nib << 12) >> shift) +
+                int s = ((nib * 4096) >> shift) +
                         ((s1 * k_f0[pred] + s2 * k_f1[pred] + 32) >> 6);
                 if (s > 32767) s = 32767;
                 if (s < -32768) s = -32768;

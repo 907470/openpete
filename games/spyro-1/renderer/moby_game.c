@@ -66,9 +66,9 @@ static void s1_vstream_next(CPUState* cpu, moby_vstream_t* s, int first) {
         s->flag = (int)(w & 1u);
     } else {
         int16_t d = (int16_t)moby_vs_read_half(cpu, s, s->shortp); s->shortp += 2;
-        s->VZ += ((int32_t)d >> 11) << s->s5;                       /* sra11 */
-        s->VX -= ((int32_t)((uint32_t)(int32_t)d << 21) >> 27) << s->s5;
-        s->VY -= ((int32_t)((uint32_t)(int32_t)d << 26) >> 27) << s->s5;
+        s->VZ += (int32_t)((uint32_t)((int32_t)d >> 11) << s->s5);   /* sra11 */
+        s->VX -= (int32_t)((uint32_t)((int32_t)((uint32_t)(int32_t)d << 21) >> 27) << s->s5);
+        s->VY -= (int32_t)((uint32_t)((int32_t)((uint32_t)(int32_t)d << 26) >> 27) << s->s5);
         s->flag = (int)((uint16_t)d & 1u);
     }
 }
@@ -392,8 +392,8 @@ static moby_otk_row_t s1_otkey_record(CPUState* cpu, uint32_t header, uint32_t h
     int ms = cpu->read_byte(header + game_layout.moby.anim_scale_off) & 31;
     int gpf = (int)(w0 & 0xFFu);
     for (int k = 0; k < 3; k++)
-        tr[k] = gpf ? (gpf * (int)(int16_t)((TR_raw[k] << 2) >> ms)) >> 5
-                    : (TR_raw[k] << 2) >> ms;
+        tr[k] = gpf ? (gpf * (int)(int16_t)((int32_t)((uint32_t)TR_raw[k] << 2) >> ms)) >> 5
+                    : (int32_t)((uint32_t)TR_raw[k] << 2) >> ms;
     int a1 = (int)((w0 >> 24) & 0x1Fu);
     int ha = cpu->read_byte(header + 0xBu) & 0xFF;
     if (ha > a1) a1 = ha;
