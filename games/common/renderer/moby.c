@@ -5101,7 +5101,7 @@ static int qmiss_s1_cull_admits(CPUState* cpu, uint32_t m, unsigned drawn) {
     if (mac[2] - t4 >= 0 || mac[2] + r <= 0) return 0;
     const int64_t a2 = (r >> 1) + (r >> 2) + (r >> 5), a3 = (r >> 1) + (r >> 4) + (r >> 5);
     const int64_t ax = mac[0] < 0 ? -mac[0] : mac[0];
-    const int64_t lat = ((ax - a2) << 2) - 3 * (mac[2] + a3);
+    const int64_t lat = (ax - a2) * 4 - 3 * (mac[2] + a3);
     if (lat >= 0) return 0;
     const int64_t t1 = (r >> 2) + (r >> 4), t0 = r - (r >> 5) - (r >> 6);
     const int64_t ay = mac[1] < 0 ? -mac[1] : mac[1];

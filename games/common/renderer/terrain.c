@@ -3086,9 +3086,13 @@ static void tn_keycells_pack(const tn_keycells* K, int cnt, uint32_t grid, uint3
                              int skip[2]) {
     memset(out, 0, 8 * sizeof(uint32_t));
     for (int i = 0; i < cnt; i++) {
-        const float dk = K->key[i] - K->kmin;
-        uint32_t d = dk < (float)(TN_DRAIN_SKIP - 1u) ? (uint32_t)dk : TN_DRAIN_SKIP - 1u;
-        if (!K->on[i]) {
+        uint32_t d;
+        if (K->on[i]) {
+            /* kmin is the least drawn key, so dk >= 0 and the cast is defined;
+             * a skipped sub-cell's key may lie below kmin and is never cast. */
+            const float dk = K->key[i] - K->kmin;
+            d = dk < (float)(TN_DRAIN_SKIP - 1u) ? (uint32_t)dk : TN_DRAIN_SKIP - 1u;
+        } else {
             d = s_drain_skip_legacy ? 0u : TN_DRAIN_SKIP;
             skip[!s_drain_skip_legacy]++;
         }
@@ -17593,7 +17597,7 @@ static int tn_ladder_t0k(const double cz[4], int fogRef) {
     }
     int szsum = 0;
     for (int q = 0; q < 4; q++) szsum += (int)(cz[q] * s_fogscale);
-    return ((szsum >> 7) << 5) - fogRef + 4096;
+    return (szsum >> 7) * 32 - fogRef + 4096;
 }
 
 void terrain_fog_step_words(int row, uint32_t w[2]) {

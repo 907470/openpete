@@ -3812,7 +3812,7 @@ static int held_prune(held_list_t* L, int old_n) {
         L->t[--w] = q;
         if (i < old_n) keep_old++;
     }
-    memmove(L->t, L->t + w, (size_t)(L->n - w) * sizeof *L->t);
+    if (w < L->n) memmove(L->t, L->t + w, (size_t)(L->n - w) * sizeof *L->t);
     L->n -= w;
     return keep_old;
 }
