@@ -398,3 +398,12 @@ scorch-far-dune-admit@tcforce|2471|2||2473|--skip-to-level scorch --aspect 4:3 O
 # VBL at the boot logo (VBL 0, key 573) and on the --skip-to-level route
 # (VBL 730, key 1304: the Demo Mode book).
 glimmer-skip-scene-split|573|2||573,1304|--skip-to-level glimmer
+
+# skelos-egg-reveal: the freecam closes on the class 0x047 eggs in Skelos
+# Badlands. Under extended LOD the reveal draws each static egg from level
+# load; the game's cull starts drawing eggs 80191a3c, 80191c4c and 80191b9c
+# at keys 1562, 1582 and 1588. The intermediate leg at each of those keys
+# drew the scene without that egg (tests/harness/check_moby_flick.sh measures
+# the class). Under original LOD the egg pops in at the cull tick, as the
+# guest reference does.
+skelos-egg-reveal|1560|2||1560,1562,1564,1582,1588|--skip-to-level skelos_badlands --aspect 4:3 --freecam-path @games/spyro-2/corpus/paths/skelos-egg-reveal.path
