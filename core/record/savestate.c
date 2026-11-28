@@ -309,6 +309,42 @@ typedef struct {
     char    path[2][STATE_CARD_PATH_LEN];
 } state_card_t;
 
+/** @brief Refuse a state file whose read sections hold a value the restore cannot apply.
+ *
+ * The CD section's sector size divides and scales every PsyCross seek
+ * (LIBCD.C), so only the two image formats' sizes, 2048 and 2352, pass.
+ * The game-extra section's pending save write entries are walked as the
+ * card write path reads them (openpete_modsave_block_check). Each card
+ * path must end within its array: the rebind after the commit reads it
+ * as a string, and this read of the section is a second one, after the
+ * admission's. Runs before
+ * the commit, so a refusal leaves the running state untouched; it is
+ * logged naming the field.
+ * @param path The state file, for the log line.
+ * @param cd The CD section as read.
+ * @param card The card section as read.
+ * @param extra The game-extra section, or NULL when it is empty.
+ * @param extra_bytes Its length.
+ * @return 0 when every check passes, -1 otherwise. */
+static int state_sections_admit(const char* path, const state_cd_t* cd, const state_card_t* card,
+                                const uint8_t* extra, uint32_t extra_bytes) {
+    if (cd->sector_size != 2048 && cd->sector_size != 2352) {
+        OPL_ERROR_F("savestate", "%s: CD section sector size %d is neither 2048 nor 2352", path,
+                    (int)cd->sector_size);
+        return -1;
+    }
+    for (int p = 0; p < 2; p++)
+        if (!memchr(card->path[p], '\0', sizeof card->path[p])) {
+            OPL_ERROR_F("savestate", "%s: card section path of slot %d is not terminated", path, p + 1);
+            return -1;
+        }
+    if (extra_bytes && openpete_modsave_block_check(extra, extra_bytes) != 0) {
+        OPL_ERROR_F("savestate", "%s: game-extra section holds a malformed pending save write entry", path);
+        return -1;
+    }
+    return 0;
+}
+
 /** @brief Capture the card section: both ports' FLAG bytes and the card each port holds.
  *
  * @param c Receives the section; every byte is written. */
@@ -1345,6 +1381,7 @@ int openpete_state_load_file(const char* path, CPUState* cpu,
     for (size_t i = 0; rc == 0 && i < sizeof sections / sizeof sections[0]; i++)
         rc = read_section(fp, path, sections[i].what, sections[i].buf, sections[i].n);
     fclose(fp);
+    if (rc == 0) rc = state_sections_admit(path, &cd, &card, extra_buf, hdr.game_extra_bytes);
     /* The section was read again with the rest; the modsave rebind below
      * reads the remapped paths the admission checked. */
     if (rc == 0) state_card_remap_apply(&card, 0);

@@ -23,6 +23,22 @@ target_include_directories(bk2_movie_test PRIVATE
 set_target_properties(bk2_movie_test PROPERTIES C_STANDARD 99)
 add_test(NAME bk2_movie_test COMMAND bk2_movie_test)
 
+# bk2_movie_bounds_test - the .bk2 readers against crafted entries: a lone
+# '|' ending the Input Log at a guard page, group and LoadDelay counts past
+# INT_MAX or ending the entry with no newline. POSIX only: mmap and fork.
+if(NOT WIN32)
+    add_executable(bk2_movie_bounds_test
+        bk2_movie_bounds_test.c
+        ${CMAKE_SOURCE_DIR}/core/record/bk2_movie.c
+        ${CMAKE_SOURCE_DIR}/core/diag/log.c
+        ${CMAKE_SOURCE_DIR}/third_party/miniz/miniz.c)
+    target_include_directories(bk2_movie_bounds_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/core/include
+        ${CMAKE_SOURCE_DIR}/third_party/miniz)
+    set_target_properties(bk2_movie_bounds_test PROPERTIES C_STANDARD 11)
+    add_test(NAME bk2_movie_bounds_test COMMAND bk2_movie_bounds_test)
+endif()
+
 # fnv1a64_test - header-only, no openpete deps. Verifies the FNV1a-64
 # implementation underpinning the determinism harness's per-frame
 # gameplay-state hash.
@@ -853,6 +869,62 @@ target_include_directories(mod_save_block_test PRIVATE
 set_target_properties(mod_save_block_test PROPERTIES C_STANDARD 11)
 add_test(NAME mod_save_block_test COMMAND mod_save_block_test)
 set_tests_properties(mod_save_block_test PROPERTIES LABELS "mods")
+
+# mod_save_pend_test - the pending asynchronous-write entries a savestate
+# carries (core/mods/mod_save.c): a wrapping entry length, a covered record
+# index past the records and pending-load candidates past the card slots
+# are refused at parse; a well-formed entry completes. Includes the module
+# whole; host services are stubs. POSIX only: fork.
+# mod_spv_reflect_test - the SPIR-V layout queries
+# (core/mods/mod_spv_reflect.c) against modules too short for an operand,
+# sizes past 32 bits, a self-referencing vector and a wrapping member index,
+# each ending at a guard page. POSIX only: mmap and fork.
+if(NOT WIN32)
+    add_executable(mod_save_pend_test
+        mod_save_pend_test.c
+        ${CMAKE_SOURCE_DIR}/core/host/sha256.c
+        ${CMAKE_SOURCE_DIR}/core/config/paths.c
+        ${CMAKE_SOURCE_DIR}/core/diag/log.c)
+    target_include_directories(mod_save_pend_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/core/include
+        ${CMAKE_SOURCE_DIR}/core/include/psxrt
+        ${CMAKE_SOURCE_DIR}/core/mods)
+    set_target_properties(mod_save_pend_test PROPERTIES C_STANDARD 11)
+    add_test(NAME mod_save_pend_test COMMAND mod_save_pend_test)
+    set_tests_properties(mod_save_pend_test PROPERTIES LABELS "mods")
+
+    add_executable(mod_spv_reflect_test
+        mod_spv_reflect_test.c
+        ${CMAKE_SOURCE_DIR}/core/mods/mod_spv_reflect.c)
+    target_include_directories(mod_spv_reflect_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/core/include
+        ${CMAKE_SOURCE_DIR}/core/mods)
+    set_target_properties(mod_spv_reflect_test PROPERTIES C_STANDARD 11)
+    add_test(NAME mod_spv_reflect_test COMMAND mod_spv_reflect_test)
+    set_tests_properties(mod_spv_reflect_test PROPERTIES LABELS "mods")
+endif()
+
+# mod_texture_test - mod texture registration (core/mods/mod_texture.c) at
+# its size bounds: 4 * w * h past 32 bits and a side past 1024 refused
+# before allocation, 1024 x 1024 registered and read back. The mods calls
+# are stubs.
+add_executable(mod_texture_test
+    mod_texture_test.c
+    ${CMAKE_SOURCE_DIR}/core/mods/mod_texture.c
+    ${CMAKE_SOURCE_DIR}/core/mods/mod_vec.c
+    ${CMAKE_SOURCE_DIR}/core/host/stb_image_impl.c
+    ${CMAKE_SOURCE_DIR}/core/diag/log.c)
+target_include_directories(mod_texture_test PRIVATE
+    ${CMAKE_SOURCE_DIR}/core/include
+    ${CMAKE_SOURCE_DIR}/core/mods
+    ${CMAKE_SOURCE_DIR}/third_party
+    ${CMAKE_SOURCE_DIR}/third_party/stb)
+if(NOT WIN32)
+    target_link_libraries(mod_texture_test PRIVATE m)
+endif()
+set_target_properties(mod_texture_test PROPERTIES C_STANDARD 11)
+add_test(NAME mod_texture_test COMMAND mod_texture_test)
+set_tests_properties(mod_texture_test PROPERTIES LABELS "mods")
 
 # mod_save_sidecar_test - the per-card .modsave file (core/mods/mod_save.c)
 # on disk: a sidecar that exists but cannot be read (mode 0200) is

@@ -204,6 +204,17 @@ void openpete_modsave_block_save(void* dst);
  *         when no trailer is present, after resetting the key to unknown. */
 uint32_t openpete_modsave_block_load(const void* src, uint32_t size);
 
+/** @brief Check a game-extra section's pending write entries before a savestate load commits.
+ *
+ * Reads only @p src. An entry whose length does not fit the bytes left, a
+ * port past the card slots, a covered save index at or past the
+ * descriptor's records, or an entry that does not parse whole is
+ * malformed; a section with no pending trailer passes.
+ * @param src The whole section.
+ * @param size Its length.
+ * @return 0 when every entry is well formed, -1 otherwise. */
+int openpete_modsave_block_check(const void* src, uint32_t size);
+
 /** @brief Split a game-extra section into the game's own payload and a normalised copy of the save-record trailer.
  *
  * The copy holds the block header, the rows whose held identity is not

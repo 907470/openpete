@@ -110,32 +110,51 @@ static int decoration(const uint32_t* w, size_t n, uint32_t id, int member, uint
 static int struct_size(const uint32_t* w, size_t n, size_t at, int depth, uint32_t* offs, int max,
                        uint32_t* size);
 
+/** @brief Return whether the instruction at a word index holds at least a given word count, so its operand words below that count lie in the module. */
+static int has_words(const uint32_t* w, size_t n, size_t at, uint32_t words) {
+    return ins_len(w, n, at) >= words;
+}
+
+/** @brief Store a product of two 32-bit sizes, refusing one past 32 bits.
+ * @return 0, or -1 when the product exceeds UINT32_MAX. */
+static int size_mul(uint32_t a, uint32_t b, uint32_t* out) {
+    const uint64_t v = (uint64_t)a * b;
+    if (v > UINT32_MAX) return -1;
+    *out = (uint32_t)v;
+    return 0;
+}
+
 /** @brief Compute the std140 size of one struct member from its type and the member's decorations.
  *
  * A matrix occupies its column count times its MatrixStride; an array its
  * length times its ArrayStride; a nested struct its own computed size.
- * @return 0, or -1 when a size cannot be read. */
+ * Each type instruction must hold the operand words read from it, and a
+ * vector's component type nests one level like a struct.
+ * @return 0, or -1 when a size cannot be read or exceeds 32 bits. */
 static int member_size(const uint32_t* w, size_t n, uint32_t st, int m, uint32_t ty, int depth,
                        uint32_t* out) {
     size_t at = 0;
     uint32_t v = 0;
     switch (type_op(w, n, ty, &at)) {
-    case OP_TYPE_INT: case OP_TYPE_FLOAT: *out = w[at + 2] / 8u; return 0;
+    case OP_TYPE_INT: case OP_TYPE_FLOAT:
+        if (!has_words(w, n, at, 3u)) return -1;
+        *out = w[at + 2] / 8u;
+        return 0;
     case OP_TYPE_VECTOR: {
         uint32_t c = 0;
-        if (member_size(w, n, st, m, w[at + 2], depth, &c) != 0) return -1;
-        *out = c * w[at + 3];
-        return 0;
+        if (!has_words(w, n, at, 4u) || depth >= SPV_DEPTH_MAX ||
+            member_size(w, n, st, m, w[at + 2], depth + 1, &c) != 0)
+            return -1;
+        return size_mul(c, w[at + 3], out);
     }
     case OP_TYPE_MATRIX:
-        if (!decoration(w, n, st, m, DEC_MATRIX_STRIDE, &v)) return -1;
-        *out = v * w[at + 3];
-        return 0;
+        if (!has_words(w, n, at, 4u) || !decoration(w, n, st, m, DEC_MATRIX_STRIDE, &v)) return -1;
+        return size_mul(v, w[at + 3], out);
     case OP_TYPE_ARRAY: {
-        const size_t len = def_of(w, n, w[at + 3], OP_CONSTANT, 2);
-        if (!len || !decoration(w, n, ty, -1, DEC_ARRAY_STRIDE, &v)) return -1;
-        *out = v * w[len + 3];
-        return 0;
+        const size_t len = has_words(w, n, at, 4u) ? def_of(w, n, w[at + 3], OP_CONSTANT, 2) : 0;
+        if (!len || !has_words(w, n, len, 4u) || !decoration(w, n, ty, -1, DEC_ARRAY_STRIDE, &v))
+            return -1;
+        return size_mul(v, w[len + 3], out);
     }
     case OP_TYPE_STRUCT:
         return depth < SPV_DEPTH_MAX ? (struct_size(w, n, at, depth + 1, NULL, 0, out) < 0 ? -1 : 0)
@@ -147,7 +166,8 @@ static int member_size(const uint32_t* w, size_t n, uint32_t st, int m, uint32_t
 /** @brief Compute a struct type's member offsets and size: the largest offset plus member size.
  *
  * @param at The OpTypeStruct instruction's word index.
- * @return The member count, or -1 when an offset or a size cannot be read. */
+ * @return The member count, or -1 when an offset or a size cannot be read
+ *         or the struct's end exceeds 32 bits. */
 static int struct_size(const uint32_t* w, size_t n, size_t at, int depth, uint32_t* offs, int max,
                        uint32_t* size) {
     const uint32_t st = w[at + 1];
@@ -159,7 +179,9 @@ static int struct_size(const uint32_t* w, size_t n, size_t at, int depth, uint32
             member_size(w, n, st, m, w[at + 2 + m], depth, &sz) != 0)
             return -1;
         if (offs && m < max) offs[m] = off;
-        if (off + sz > end) end = off + sz;
+        const uint64_t e = (uint64_t)off + sz;
+        if (e > UINT32_MAX) return -1;
+        if (e > end) end = (uint32_t)e;
     }
     if (size) *size = end;
     return members;
@@ -176,7 +198,7 @@ int openpete_mod_spv_block_layout(const uint32_t* w, size_t n, uint32_t set, uin
             !decoration(w, n, w[i + 2], -1, DEC_BINDING, &b) || b != binding)
             continue;
         const size_t ptr = def_of(w, n, w[i + 1], OP_TYPE_POINTER, 1);
-        const size_t st = ptr ? def_of(w, n, w[ptr + 3], OP_TYPE_STRUCT, 1) : 0;
+        const size_t st = ptr && has_words(w, n, ptr, 4u) ? def_of(w, n, w[ptr + 3], OP_TYPE_STRUCT, 1) : 0;
         return st ? struct_size(w, n, st, 0, offs, max, size) : -1;
     }
     return -1;
@@ -208,7 +230,7 @@ int openpete_mod_spv_member_array(const uint32_t* w, size_t n, const char* name,
     if (!spv_ok(w, n)) return -1;
     const uint32_t id = id_named(w, n, name);
     const size_t st = id ? def_of(w, n, id, OP_TYPE_STRUCT, 1) : 0;
-    if (!st || member + 2u >= ins_len(w, n, st)) return -1;
+    if (!st || member >= ins_len(w, n, st) - 2u) return -1;   /* def_of: the struct holds 2+ words */
     const uint32_t ty = w[st + 2 + member];
     if (!def_of(w, n, ty, OP_TYPE_ARRAY, 1)) return -1;
     return decoration(w, n, id, (int)member, DEC_OFFSET, offset) &&

@@ -182,10 +182,13 @@ static int tex_register_owned(const char* owner, uint16_t id,
     if (!rgba || w <= 0 || h <= 0 ||
         w > MOD_TEXTURE_DIM_MAX || h > MOD_TEXTURE_DIM_MAX)
         return -1;
+    /* size_t from the first factor: the product does not depend on the
+     * dimension guard above to stay below INT_MAX. */
+    const size_t bytes = (size_t)4 * (size_t)w * (size_t)h;
     mod_tex_image* img = (mod_tex_image*)calloc(1, sizeof *img);
-    unsigned char* copy = (unsigned char*)malloc((size_t)(4 * w * h));
+    unsigned char* copy = (unsigned char*)malloc(bytes);
     if (!img || !copy) { free(img); free(copy); return -1; }
-    memcpy(copy, rgba, (size_t)(4 * w * h));
+    memcpy(copy, rgba, bytes);
     img->rgba = copy;
     img->w = w;
     img->h = h;

@@ -31,6 +31,8 @@
 
 #include "miniz.h"
 
+#include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,6 +58,29 @@ static const uint16_t kBk2P1DigitalMask[16] = {
     /* index 16 is MODE - not a PSX bit; handled by stopping the loop at 16. */
 };
 
+/** @brief Read one analog axis: blanks, an optional sign, digits, then any text up to its comma.
+ *
+ * The value is clamped to 0..255; digits past that value stop
+ * accumulating, so no length of digit run overflows.
+ * @param pp The cursor; on success left past the comma.
+ * @param end One past the segment's last byte.
+ * @param out Receives the clamped value.
+ * @return 0, or -1 when the axis has no digit or no comma. */
+static int bk2_axis_read(const char** pp, const char* end, uint8_t* out) {
+    const char* p = *pp;
+    while (p < end && (*p == ' ' || *p == '\t')) p++;
+    int neg = 0;
+    if (p < end && (*p == '-' || *p == '+')) { neg = (*p == '-'); p++; }
+    int val = 0, digits = 0;
+    for (; p < end && *p >= '0' && *p <= '9'; p++, digits++)
+        if (val <= 255) val = val * 10 + (*p - '0');
+    while (p < end && *p != ',') p++;
+    if (digits == 0 || p >= end) return -1;
+    *pp = p + 1;
+    *out = (uint8_t)(neg ? 0 : val > 255 ? 255 : val);
+    return 0;
+}
+
 /** @brief Decode one player segment of an input line into a bk2_frame_t.
  *
  * The segment starts with 4 comma-terminated analog ints (LX, LY, RX, RY),
@@ -75,20 +100,8 @@ static int bk2_decode_port(const char* seg, size_t seg_len, bk2_frame_t* out) {
      * emits all 4 (default 128); clamp into the PSX 0..255 range. */
     const char* p = seg;
     const char* end = seg + seg_len;
-    for (int a = 0; a < 4; a++) {
-        while (p < end && (*p == ' ' || *p == '\t')) p++;
-        int neg = 0;
-        if (p < end && (*p == '-' || *p == '+')) { neg = (*p == '-'); p++; }
-        int val = 0, digits = 0;
-        while (p < end && *p >= '0' && *p <= '9') { val = val * 10 + (*p - '0'); digits++; p++; }
-        while (p < end && *p != ',') p++;       /* to the comma */
-        if (digits == 0 || p >= end) return -1; /* missing value or comma */
-        p++;                                    /* past the comma */
-        if (neg) val = -val;
-        if (val < 0) val = 0;
-        if (val > 255) val = 255;
-        out->axes[a] = (uint8_t)val;
-    }
+    for (int a = 0; a < 4; a++)
+        if (bk2_axis_read(&p, end, &out->axes[a]) != 0) return -1;
 
     /* Digital tail - 16 buttons, then MODE at index 16. */
     size_t tail_len = (size_t)(end - p);
@@ -155,6 +168,13 @@ static int bk2_decode_frame(const char* line, size_t line_len,
     return 0;
 }
 
+/** @brief Return whether a line is an input row: it opens with '|' and its second byte, when it has one, is not '['.
+ * @param p The line.
+ * @param n Its length; no byte at or past it is read. */
+static int bk2_is_input_line(const char* p, size_t n) {
+    return n > 0 && p[0] == '|' && (n < 2 || p[1] != '[');
+}
+
 int bk2_movie_parse_log(const char* text, size_t len, bk2_movie_t* out) {
     memset(out, 0, sizeof(*out));
 
@@ -168,7 +188,7 @@ int bk2_movie_parse_log(const char* text, size_t len, bk2_movie_t* out) {
         while (p < end) {
             const char* nl = (const char*)memchr(p, '\n', (size_t)(end - p));
             const char* line_end = nl ? nl : end;
-            if (line_end > p && p[0] == '|' && p[1] != '[') capacity++;
+            if (bk2_is_input_line(p, (size_t)(line_end - p))) capacity++;
             if (!nl) break;
             p = nl + 1;
         }
@@ -200,7 +220,7 @@ int bk2_movie_parse_log(const char* text, size_t len, bk2_movie_t* out) {
         /* Strip trailing CR (BizHawk writes CRLF). */
         if (line_len > 0 && p[line_len - 1] == '\r') line_len--;
 
-        if (line_len > 0 && p[0] == '|' && (line_len < 2 || p[1] != '[')) {
+        if (bk2_is_input_line(p, line_len)) {
             bk2_frame_t fr, fr2;
             int ports = 0;
             if (bk2_decode_frame(p, line_len, &fr, &fr2, &ports) != 0) {
@@ -236,6 +256,26 @@ int bk2_movie_parse_log(const char* text, size_t len, bk2_movie_t* out) {
     return 0;
 }
 
+/** @brief Read an unsigned decimal within a text's bytes, without a NUL.
+ *
+ * Leading spaces and tabs are skipped.
+ * @param p The text.
+ * @param end One past the text's last byte.
+ * @param out Receives the value.
+ * @return 0, or -1 when no digit follows the blanks or the value exceeds INT_MAX. */
+static int dec_read(const char* p, const char* end, int* out) {
+    int64_t v = 0;
+    while (p < end && (*p == ' ' || *p == '\t')) p++;
+    const char* q = p;
+    for (; q < end && *q >= '0' && *q <= '9'; q++) {
+        v = v * 10 + (*q - '0');
+        if (v > INT_MAX) return -1;
+    }
+    if (q == p) return -1;
+    *out = (int)v;
+    return 0;
+}
+
 /** @brief Find a Header.txt line opening with a key and return the text after the key.
  *
  * @param hdr Header text, not NUL-terminated.
@@ -266,6 +306,24 @@ static bk2_row_key_t row_key_of(const char* v, const char* end) {
     return BK2_ROW_KEY_FRAME;
 }
 
+/** @brief Append one group's row count to the movie, growing the array by doubling.
+ * @param m The movie.
+ * @param cap The array's capacity, updated on growth.
+ * @param n The row count.
+ * @param path The movie, for the log line.
+ * @return 0, or -1 when the allocation fails, logged. */
+static int bk2_group_push(bk2_movie_t* m, int* cap, int n, const char* path) {
+    if (m->group_count == *cap) {
+        const int c = *cap ? *cap * 2 : 1024;
+        int* grown = (int*)realloc(m->group_rows, (size_t)c * sizeof *grown);
+        if (!grown) { OPL_ERROR_F("bk2", "%s: out of memory reading groups", path); return -1; }
+        m->group_rows = grown;
+        *cap = c;
+    }
+    m->group_rows[m->group_count++] = n;
+    return 0;
+}
+
 /** @brief Parse an "Input Groups.txt" blob into the movie's (E, j) groups.
  *
  * One decimal row count per line, group 0 first; blank lines and lines
@@ -279,7 +337,7 @@ static bk2_row_key_t row_key_of(const char* v, const char* end) {
 static int bk2_parse_groups(const char* text, size_t len, const char* path,
                             bk2_movie_t* m) {
     int cap = 0;
-    long total = 0;
+    int64_t total = 0;
     for (size_t i = 0; i < len; ) {
         size_t e = i;
         while (e < len && text[e] != '\n') e++;
@@ -290,21 +348,19 @@ static int bk2_parse_groups(const char* text, size_t len, const char* path,
                 OPL_ERROR_F("bk2", "%s: Input Groups.txt line at byte %zu is not a row count", path, i);
                 return -1;
             }
-            if (m->group_count == cap) {
-                cap = cap ? cap * 2 : 1024;
-                int* grown = (int*)realloc(m->group_rows, (size_t)cap * sizeof *grown);
-                if (!grown) { OPL_ERROR_F("bk2", "%s: out of memory reading groups", path); return -1; }
-                m->group_rows = grown;
+            int n = 0;
+            if (dec_read(text + k, text + len, &n) != 0) {
+                OPL_ERROR_F("bk2", "%s: Input Groups.txt row count at byte %zu exceeds %d", path, i, INT_MAX);
+                return -1;
             }
-            const int n = atoi(text + k);
-            m->group_rows[m->group_count++] = n;
+            if (bk2_group_push(m, &cap, n, path) != 0) return -1;
             total += n;
         }
         i = e + 1;
     }
     if (total != m->frame_count || m->group_count == 0) {
-        OPL_ERROR_F("bk2", "%s: Input Groups.txt counts %ld rows in %d groups; the Input Log holds %d",
-                    path, total, m->group_count, m->frame_count);
+        OPL_ERROR_F("bk2", "%s: Input Groups.txt counts %lld rows in %d groups; the Input Log holds %d",
+                    path, (long long)total, m->group_count, m->frame_count);
         return -1;
     }
     m->group_first = (int*)malloc((size_t)m->group_count * sizeof *m->group_first);
@@ -356,7 +412,10 @@ int bk2_movie_load(const char* path, bk2_movie_t* out) {
                                                           &hdr_size, 0);
     if (hdr) {
         const char* v = header_value(hdr, hdr_size, "LoadDelay ");
-        if (v) out->load_delay = atoi(v);
+        if (v && dec_read(v, hdr + hdr_size, &out->load_delay) != 0) {
+            OPL_ERROR_F("bk2", "%s: Header.txt LoadDelay is not a count up to %d; read as absent", path, INT_MAX);
+            out->load_delay = 0;
+        }
         out->row_key = row_key_of(header_value(hdr, hdr_size, "OpenpeteFeedKey "),
                                   hdr + hdr_size);
         mz_free(hdr);

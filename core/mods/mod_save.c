@@ -518,6 +518,9 @@ int openpete_modsave_sidecar_bytes(int slot, uint8_t** out, size_t* len) {
 
 typedef struct { const uint8_t* p; size_t len, at; int bad; } ms_rd_t;
 
+/* One covered record of a pending write entry, as pend_parse reads it. */
+typedef struct { uint32_t index, empty; ms_snap_t* sn; } ms_cov_t;
+
 /** @brief Read bytes; a read past the end marks the reader bad and yields zeros. */
 static void rd_get(ms_rd_t* r, void* out, size_t n) {
     if (r->bad || r->at + n > r->len) { r->bad = 1; memset(out, 0, n); return; }
@@ -866,14 +869,54 @@ static uint32_t pend_split(const uint8_t* p, uint32_t size, uint32_t* len) {
     return size - 8u - *len;
 }
 
+static int pend_parse(ms_rd_t* r, ms_cov_t* cov, uint32_t cap, char ids[][MS_ID_LEN], uint32_t* n_on, uint32_t* gen);
+
+/** @brief Check pending entries as the write walkers and the completion read them.
+ *
+ * Each entry's length covers its own 8-byte header and lies within the
+ * bytes left, its port is a card slot, and it parses whole with every
+ * covered save index below the descriptor's record count (pend_parse).
+ * @param p The entries.
+ * @param len Their length.
+ * @return 1 when every entry is well formed, 0 otherwise. */
+static int pend_well_formed(const uint8_t* p, uint32_t len) {
+    ms_cov_t cov[MS_MAX_IDX];
+    char ids[MS_MAX_REGS][MS_ID_LEN];   /* 4 KiB */
+    for (uint32_t o = 0; o < len;) {
+        uint32_t n = 0, port = 0, n_on = 0, gen = 0;
+        if (len - o < 8u) return 0;
+        memcpy(&n, p + o, 4);
+        memcpy(&port, p + o + 4, 4);
+        if (n < 8u || n > len - o || port >= MS_SLOTS) return 0;
+        ms_rd_t r = { p + o, n, 0, 0 };
+        const int k = pend_parse(&r, cov, MS_MAX_IDX, ids, &n_on, &gen);
+        if (k < 0) return 0;
+        for (int j = 0; j < k; j++) snap_free(cov[j].sn);
+        o += n;
+    }
+    return 1;
+}
+
+int openpete_modsave_block_check(const void* src, uint32_t size) {
+    const uint8_t* p = (const uint8_t*)src;
+    uint32_t len = 0;
+    const uint32_t head = pend_split(p, size, &len);
+    return pend_well_formed(p + head, len) ? 0 : -1;
+}
+
 /** @brief Strip the pending-entry trailer from a section's tail into s_pend; with none, the entries are dropped.
  * @param p The section.
  * @param size Its length.
+ * Malformed entries (pend_well_formed) are dropped, logged.
  * @return The length before the pending trailer. */
 static uint32_t pend_load(const uint8_t* p, uint32_t size) {
     uint32_t len = 0;
     const uint32_t head = pend_split(p, size, &len);
     s_pend_len = 0;
+    if (!pend_well_formed(p + head, len)) {
+        OPL_ERROR_F("modsave", "malformed pending save write entries in a restored state dropped");
+        return head;
+    }
     if (len > s_pend_cap) {
         uint8_t* g = (uint8_t*)realloc(s_pend, len);
         if (!g) return head;
@@ -890,10 +933,14 @@ static uint32_t pend_load(const uint8_t* p, uint32_t size) {
  * The legacy lengths index the fixed legacy arrays and reach a mod as a
  * read size, and the slot and index select sidecar tables, so a block
  * read from a savestate is refused rather than clamped when any is out
- * of range.
+ * of range. A pending candidate bit names card slot * record_count +
+ * index, so none lies at or past MS_SLOTS * record_count; with no
+ * descriptor no candidate is resolved and the mask is not checked.
  * @param in The block header as read from the section.
  * @return 1 when every field is in range, 0 otherwise. */
 static int block_fields_ok(const ms_block_t* in) {
+    const uint32_t bits = MS_SLOTS * n_idx();
+    if (bits && bits < 32u && (in->pload_cands >> bits) != 0u) return 0;
     return in->key <= KEY_SET && in->key_slot < MS_SLOTS && in->key_idx < MS_MAX_IDX && in->pload <= 1u &&
            in->legacy_len <= OPENPETE_MODSAVE_LEGACY_MAX && in->pload_legacy_len <= OPENPETE_MODSAVE_LEGACY_MAX;
 }
@@ -1331,7 +1378,7 @@ static uint32_t pend_find(int port, uint32_t* at) {
         uint32_t len, p;
         memcpy(&len, s_pend + o, 4);
         memcpy(&p, s_pend + o + 4, 4);
-        if (len < 8u || o + len > s_pend_len) return 0;
+        if (len < 8u || len > s_pend_len - o) return 0;
         if ((int)p == port) { *at = o; return len; }
         o += len;
     }
@@ -1447,9 +1494,11 @@ void openpete_modsave_bu_write_issue(int port, const char* name, const uint8_t* 
                    port, openpete_frame, (unsigned)bytes, (unsigned)ofs, n_cov, n_cov == 1 ? "" : "s");
 }
 
-typedef struct { uint32_t index, empty; ms_snap_t* sn; } ms_cov_t;
 
-/** @brief Parse a removed entry's covered records; returns their count, -1 on a malformed entry (every parsed snapshot freed). */
+/** @brief Parse a removed entry's covered records; returns their count, -1 on a malformed entry (every parsed snapshot freed).
+ *
+ * Malformed: a covered save index at or past n_idx(), a read past the
+ * entry, or bytes left after its last record. */
 static int pend_parse(ms_rd_t* r, ms_cov_t* cov, uint32_t cap, char ids[][MS_ID_LEN], uint32_t* n_on, uint32_t* gen) {
     (void)rd_u32(r); (void)rd_u32(r);  /* length, port */
     *gen = rd_u32(r);
@@ -1466,10 +1515,11 @@ static int pend_parse(ms_rd_t* r, ms_cov_t* cov, uint32_t cap, char ids[][MS_ID_
     for (; k < n && k < cap && !r->bad; k++) {
         cov[k].index = rd_u32(r);
         cov[k].empty = rd_u32(r);
+        if (cov[k].index >= n_idx()) r->bad = 1;
         cov[k].sn = cov[k].empty ? NULL : get_snap(r);
         if (!cov[k].empty && !cov[k].sn) r->bad = 1;
     }
-    if (!r->bad && k == n) return (int)k;
+    if (!r->bad && k == n && r->at == r->len) return (int)k;
     for (uint32_t j = 0; j < k; j++) snap_free(cov[j].sn);
     return -1;
 }

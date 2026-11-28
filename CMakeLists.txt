@@ -2845,6 +2845,22 @@ if(OPENPETE_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/CMake
         ENVIRONMENT "OPENPETE_BIN=${_spyro1_bin}"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
+    # Crafted savestate files are refused whole: a Spyro 2 state with its CD
+    # sector size 0 or 2000, a pending save write entry at a save index past
+    # the records or with a wrapping length, or an unterminated card path is
+    # refused at load with the field named, and the run's hash log stays
+    # identical to clean; the unchanged state loads (the control). Eight
+    # headless runs, ~4 min.
+    add_test(NAME state_crafted
+             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/harness/check_state_crafted.sh)
+    set_tests_properties(state_crafted PROPERTIES
+        LABELS "slow;savestate"
+        RESOURCE_LOCK openpete_game
+        TIMEOUT 3600
+        SKIP_RETURN_CODE 64
+        ENVIRONMENT "OPENPETE_BIN=${_spyro1_bin}"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
     # Memory-card gate over the kernel's bu file device, with a formatted card
     # in port A and port B empty: Spyro 3 boots past its title's card probe,
     # and Spyro 2 creates, writes and reads back its save from

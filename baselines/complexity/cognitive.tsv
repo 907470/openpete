@@ -38,9 +38,7 @@ core/mods/mod_loader.c	parse_levels	31	0
 core/mods/mod_loader.c	parse_mod_header	26	0	
 core/mods/mod_registry.c	custom_tick	34	0	
 core/psx/exe_loader.cpp	openpete_psx_resolve_disc_bin	29	0	
-core/record/bk2_movie.c	bk2_decode_port	28	0	
-core/record/bk2_movie.c	bk2_movie_parse_log	42	0	
-core/record/bk2_movie.c	bk2_parse_groups	30	0	
+core/record/bk2_movie.c	bk2_movie_parse_log	39	0	
 core/record/record.c	rec_lazy_init	32	0	
 core/renderer/debug_render.cpp	openpete_psyx_take_screenshot_ext	30	0	
 core/renderer/native_render.c	alpha_census	53	0	
