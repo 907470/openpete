@@ -51,6 +51,7 @@
 // only reads afterwards.
 
 #include "feature_registry.h"
+#include "openpete_env_rows.h"
 #include "openpete.h"          /* openpete_options_t */
 #include "psx_runtime_internal.h"
 #include "openpete_psx.h"
@@ -128,7 +129,7 @@ static uint32_t s_pass_start = 0;
  * @return 1 when enabled, else 0. */
 static int p3_dbg(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_PORTAL3_DBG"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_PORTAL3_DBG"); v = (e && *e && *e != '0'); }
     return v;
 }
 /** @brief The first feed-key value the OPENPETE_PORTAL3_DBG reports print from, read from OPENPETE_PORTAL3_DBG_FROM.
@@ -138,7 +139,7 @@ static int p3_dbg(void) {
  * @return The VBL. */
 static unsigned p3_dbg_from(void) {
     static unsigned v = 0; static int init = 0;
-    if (!init) { const char* e = getenv("OPENPETE_PORTAL3_DBG_FROM"); v = e ? (unsigned)strtoul(e, NULL, 0) : 0u; init = 1; }
+    if (!init) { const char* e = op_envrow_get("OPENPETE_PORTAL3_DBG_FROM"); v = e ? (unsigned)strtoul(e, NULL, 0) : 0u; init = 1; }
     return v;
 }
 static int s_cen_faces, s_cen_idx, s_cen_oc, s_cen_edge, s_cen_tris;
@@ -152,7 +153,7 @@ static unsigned s_off_rows;               /* of the feed's, the ones inside the 
  * @return 1 when on, else 0. */
 static int p3_interp_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_PORTAL3_INTERP"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_PORTAL3_INTERP"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -859,7 +860,7 @@ static void p3_decode_vertices(CPUState* cpu, uint32_t tab, uint32_t vc, int arg
  * @return 1 when enabled, else 0. */
 static int p3_probe(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_PORTAL3_PROBE"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_PORTAL3_PROBE"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -901,7 +902,7 @@ static void p3_decode_colours(CPUState* cpu, uint32_t tab, uint32_t cc, const p3
  * @return 1 when on, else 0. */
 static int p3_sky_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_PORTAL3_SKY"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_PORTAL3_SKY"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -1053,7 +1054,7 @@ static void p3_census(CPUState* cpu, const p3_tick* T, const ngte_view* vw) OP_R
  * @return 1 when the picture is forced, else 0. */
 static int p3_lod_picture(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_NOLOD_PORTAL_DOME"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_NOLOD_PORTAL_DOME"); v = !(e && *e == '0'); }
     return openpete_no_lod && v;
 }
 
@@ -1612,7 +1613,7 @@ static void p3_band_fill(CPUState* cpu, p3_preview* p, uint32_t rec, uint32_t id
  * @return 1 when enabled, else 0. */
 static int p3_band_ab(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_PORTAL3_BAND_AB"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_PORTAL3_BAND_AB"); v = (e && *e && *e != '0'); }
     return v;
 }
 

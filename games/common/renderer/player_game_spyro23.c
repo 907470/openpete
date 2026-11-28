@@ -25,6 +25,7 @@
  */
 
 #include "renderer/player_game.h"
+#include "openpete_env_rows.h"
 #include "renderer/player.h"
 #include "renderer/moby_game_spyro23.h"
 #include "renderer/native_gte.h"
@@ -315,7 +316,7 @@ static int s23_part_xform(CPUState* cpu, const ngte_view* v, int part,
          * reflection - the copy is drawn from the unreflected matrix, leaving
          * every other mirrored-pass difference in place. */
         static int s_neg = -1;
-        if (s_neg < 0) { const char* e = getenv("OPENPETE_PLAYER_VERIFY_NOMIRROR");
+        if (s_neg < 0) { const char* e = op_envrow_get("OPENPETE_PLAYER_VERIFY_NOMIRROR");
                          s_neg = !(e && *e && *e != '0'); }
         if (player_mirror_pass() && s_neg) {
             for (int i = 0; i < 3; i++) { out->M[i][1] = -out->M[i][1]; out->Mf[i][1] = -out->Mf[i][1]; }

@@ -1,4 +1,5 @@
 #include "openpete_host_input.h"
+#include "openpete_env_rows.h"
 #include "openpete_fiber.h"
 #include "openpete_host_mouse.h"
 #include "openpete_input_lock.h"
@@ -175,7 +176,7 @@ static int s_synth = -1;
 static int synth_on(void)
 {
     if (s_synth < 0) {
-        const char* e = getenv("OPENPETE_INPUT_SYNTH");
+        const char* e = op_envrow_get("OPENPETE_INPUT_SYNTH");
         s_synth = (e && *e && *e != '0') ? 1 : 0;
         if (s_synth)
             OPL_INFO_F("input", "SYNTHETIC input source active - diagnostic only");
@@ -264,23 +265,23 @@ static int pulse_count(void)
     const int cached = op_once_int_get(&s_pulse_n);
     if (cached >= 0) return cached;
 
-    const char* e = getenv("OPENPETE_INPUT_PULSE");
+    const char* e = op_envrow_get("OPENPETE_INPUT_PULSE");
     int n = (e && *e) ? atoi(e) : 0;
     if (n < 0) n = 0;
 
-    const char* h = getenv("OPENPETE_INPUT_PULSE_HOLD_US");
+    const char* h = op_envrow_get("OPENPETE_INPUT_PULSE_HOLD_US");
     /* One VBL period plus a margin: long enough that every latch interval
      * overlaps the press, so "consumed == injected" is the expected
      * result and any shortfall names a defect. */
     const int hold = (h && *h) ? atoi(h) * 1000 : 20 * 1000 * 1000;
 
-    const char* g = getenv("OPENPETE_INPUT_PULSE_GAP_US");
+    const char* g = op_envrow_get("OPENPETE_INPUT_PULSE_GAP_US");
     /* 117 ms is within 6 us of seven VBL periods, so the default gap
      * alone places every press at nearly the same phase; pulse_apply's
      * per-pulse jitter is what spreads the presses across the period. */
     const int gap = (g && *g) ? atoi(g) * 1000 : 117 * 1000 * 1000;
 
-    const char* b = getenv("OPENPETE_INPUT_PULSE_BIT");
+    const char* b = op_envrow_get("OPENPETE_INPUT_PULSE_BIT");
     /* L2 by default: it reaches the pad buffer like any other bit but
      * does not advance a menu, so a sweep does not rewrite the scene it
      * is measuring. */
@@ -511,7 +512,7 @@ static void vpad_selfprobe(int v, SDL_JoystickID id);
 static void vgamepad_maybe_attach(void)
 {
     if (s_vpad_state < 0) {
-        const char* e = getenv("OPENPETE_INPUT_VGAMEPAD");
+        const char* e = op_envrow_get("OPENPETE_INPUT_VGAMEPAD");
         /* Bare "1" keeps the historical single-pad meaning. */
         s_vpad_state = (e && *e && *e != '0') ? atoi(e) : 0;
         if (s_vpad_state < 0) s_vpad_state = 0;
@@ -665,7 +666,7 @@ static int pad_stream_load(void)
 {
     if (s_ps_n >= 0) return s_ps_n;
     s_ps_n = 0;
-    const char* path = getenv("OPENPETE_PAD_STREAM");
+    const char* path = op_envrow_get("OPENPETE_PAD_STREAM");
     if (!path || !*path) return 0;
     FILE* f = fopen(path, "r");
     if (!f) { OPL_ERROR_F("input", "OPENPETE_PAD_STREAM: cannot open %s", path); return 0; }
@@ -1075,7 +1076,7 @@ void openpete_host_input_load_mappings(const char* cli_path)
             map_load_file(user, "user");
     }
 
-    if (!cli_path || !*cli_path) cli_path = SDL_getenv("OPENPETE_CONTROLLER_DB");
+    if (!cli_path || !*cli_path) cli_path = op_envrow_get("OPENPETE_CONTROLLER_DB");
     if (cli_path && *cli_path) map_load_file(cli_path, "--controller-db");
 
     /* Steam exports this for its virtual pad, and SDL ranks inline mappings
@@ -1816,7 +1817,7 @@ void openpete_host_input_parity_enable(void)
 static int parity_on(void)
 {
     if (s_parity_on < 0) {
-        const char* e = getenv("OPENPETE_INPUT_PARITY");
+        const char* e = op_envrow_get("OPENPETE_INPUT_PARITY");
         s_parity_on = (e && *e && *e != '0') ? 1 : 0;
         if (s_parity_on)
             OPL_INFO_F("input", "parity instrument armed (pad buffer vs live decode)");

@@ -6,6 +6,7 @@
 // the sample log and the pace tail.
 
 #include "openpete_audio_consumer.h"
+#include "openpete_env_rows.h"
 #include "host_loop_internal.h"
 #include "host_pacer.h"
 #include "run_internal.h"
@@ -119,7 +120,7 @@ static op_time_t host_vbl_stamp(host_vbl_stamp_t* st, unsigned frame, op_time_t 
          * intermediates). The canonical present firing a few
          * ms before the grid stamp is instead absorbed by the
          * consumers allowing slightly NEGATIVE alpha. */
-        const char* e = getenv("OPENPETE_INTERP_PHASE_MS");
+        const char* e = op_envrow_get("OPENPETE_INTERP_PHASE_MS");
         double ms = e && *e ? atof(e) : 0.0;
         if (ms < 0.0) ms = 0.0; else if (ms > 16.0) ms = 16.0;
         st->phase = (op_time_t)(ms * 1e6);

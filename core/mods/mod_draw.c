@@ -27,6 +27,7 @@
 // origin top-left, +y down, x spans [0, aspect].
 
 #include "openpete_mods.h"
+#include "openpete_env_rows.h"
 #include "openpete_mod_api.h"
 #include "openpete_log.h"
 #include "openpete_native_render.h"
@@ -461,7 +462,7 @@ static void present_flush_fault_store(void) {
     static OP_ONCE_INT s_fault = -1;
     int on = op_once_int_get(&s_fault);
     if (on < 0) {
-        const char* e = getenv("OPENPETE_MODS_FLUSH_FAULT_STORE");
+        const char* e = op_envrow_get("OPENPETE_MODS_FLUSH_FAULT_STORE");
         on = op_once_int_fill(&s_fault, (e && *e && *e != '0') ? 1 : 0);
         if (on)
             OPL_WARN_F("mods", "%s", "fault injection: every present flush rewrites guest word [80010000]");

@@ -40,6 +40,7 @@
  * target, as the lattice never locks.
  */
 #include "openpete_present_thread.h"
+#include "openpete_env_rows.h"
 #include "openpete_crash.h"
 
 #include "openpete.h"
@@ -151,7 +152,7 @@ enum { PT_ACQ_FIRST_EXIT = 8 };
 static int pt_dbg(void)
 {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("OPENPETE_PT_DBG"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char *e = op_envrow_get("OPENPETE_PT_DBG"); on = (e && *e && *e != '0'); }
     return on;
 }
 static int s_dbg_n;
@@ -323,7 +324,7 @@ int openpete_present_thread_lattice(int64_t *base_ns, double *period_ns)
 int openpete_present_thread_enabled(void)
 {
     if (s_enabled < 0) {
-        const char *e = getenv("OPENPETE_EAGER");
+        const char *e = op_envrow_get("OPENPETE_EAGER");
         s_enabled = (e && *e) ? (*e != '0') : 1;
     }
     return s_enabled;
@@ -470,7 +471,7 @@ static void wait_flip_locked(op_time_t bound)
 static op_time_t compose_guard_ns(void)
 {
     static op_time_t g = -1;
-    if (g < 0) { const char *e = getenv("OPENPETE_PT_GUARD_US"); g = (e && *e) ? (op_time_t)atoll(e) * 1000 : PT_COMPOSE_GUARD_NS; }
+    if (g < 0) { const char *e = op_envrow_get("OPENPETE_PT_GUARD_US"); g = (e && *e) ? (op_time_t)atoll(e) * 1000 : PT_COMPOSE_GUARD_NS; }
     return g;
 }
 /** @brief Return the instant to present a scene aimed at target, a slot earlier plus the guard.
@@ -516,7 +517,7 @@ static int s_stage_next;
 static op_time_t pt_stall(void)
 {
     static op_time_t ns = -1;
-    if (ns < 0) { const char *e = getenv("OPENPETE_PRESENT_STALL_MS"); ns = (e && *e) ? (op_time_t)atoll(e) * 1000000 : 0; }
+    if (ns < 0) { const char *e = op_envrow_get("OPENPETE_PRESENT_STALL_MS"); ns = (e && *e) ? (op_time_t)atoll(e) * 1000000 : 0; }
     if (ns <= 0) return 0;
     const op_time_t t0 = op_now();
     op_sleep_until(t0 + ns);
@@ -536,7 +537,7 @@ static op_time_t pt_stall(void)
 static void pt_fault_store(void)
 {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("OPENPETE_PRESENT_FAULT_STORE"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char *e = op_envrow_get("OPENPETE_PRESENT_FAULT_STORE"); on = (e && *e && *e != '0'); }
     if (!on) return;
     uint8_t *ram = openpete_psx_get_ram();
     if (!ram) return;
@@ -906,8 +907,8 @@ static int present_thread_main(void *unused)
     unsigned served = 0;   /* the activation this thread last claimed the display for; 0 = none */
     /* OPENPETE_PT_STAGED=0: render at the instant instead (A/B).
      * OPENPETE_PT_ACQ_FIRST=0 (A/B): keep render-first order through refused presents. */
-    const char *staged_env = getenv("OPENPETE_PT_STAGED");
-    const char *acq_first_env = getenv("OPENPETE_PT_ACQ_FIRST");
+    const char *staged_env = op_envrow_get("OPENPETE_PT_STAGED");
+    const char *acq_first_env = op_envrow_get("OPENPETE_PT_ACQ_FIRST");
     SDL_LockMutex(s_pt.mx);
     s_pt.staged_on = !(staged_env && *staged_env == '0');
     s_pt.acq_first_ok = !(acq_first_env && *acq_first_env == '0');

@@ -673,7 +673,7 @@ int openpete_native_moby_snap_on(void)
 {
     static int s_on = -1;
     if (s_on < 0) {
-        const char *e = getenv("OPENPETE_MOBY_SNAP");
+        const char *e = op_envrow_get("OPENPETE_MOBY_SNAP");
         s_on = (e && *e) ? (*e != '0') : 1;
     }
     return s_on;
@@ -1084,9 +1084,9 @@ void openpete_native_set_tag_split(int on) { s_tag_split_ext = on ? 1 : 0; }
  * not synchronised. */
 static int tag_split_on(void) {
     if (s_tag_split_env < 0) {
-        const char* e = getenv("OPENPETE_TAG_SPLIT");
+        const char* e = op_envrow_get("OPENPETE_TAG_SPLIT");
         s_tag_split_env = (e && *e && *e != '0');
-        const char* t = getenv("OPENPETE_TAG_TINT");
+        const char* t = op_envrow_get("OPENPETE_TAG_TINT");
         s_tag_tint = (t && *t && *t != '0');
     }
     return s_tag_split_env || s_tag_split_ext;
@@ -1133,7 +1133,7 @@ static const scene_box_cfg_t *scene_box_cfg(void) {
     static int parsed = 0;
     if (parsed) return &s_box;
     parsed = 1;
-    const char *e = getenv("OPENPETE_SCENE_BOXDBG");
+    const char *e = op_envrow_get("OPENPETE_SCENE_BOXDBG");
     if (!e || !*e) return &s_box;
     s_box.armed = sscanf(e, "%f,%f,%f,%f,%u,%u", &s_box.x0, &s_box.y0, &s_box.x1,
                          &s_box.y1, &s_box.fa, &s_box.fb) == 6;
@@ -1290,7 +1290,7 @@ static int scene_delay_depth(void) OP_REQUIRES_SHARED(sim) {
         return 0;
     }
     if (s_scene_delay < -1) {
-        const char* e = getenv("OPENPETE_NATIVE_SCENE_DELAY");
+        const char* e = op_envrow_get("OPENPETE_NATIVE_SCENE_DELAY");
         /* Explicit env = a forced depth (wins in every mode, incl. the
          * screenshot compose - that's how the alignment sweep is run);
          * unset = -1 (resolve per mode below). */
@@ -1444,7 +1444,7 @@ static void scene_discrete_sig(uint64_t *set_h, uint64_t *cnt_h, int *distinct) 
 static int scene_sig_on(void)
 {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("OPENPETE_SCENE_SIG"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char *e = op_envrow_get("OPENPETE_SCENE_SIG"); on = (e && *e && *e != '0'); }
     return on;
 }
 
@@ -1462,7 +1462,7 @@ static int scene_sig_on(void)
 static int scene_pos_sig_on(void)
 {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("OPENPETE_SCENE_POS_SIG"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char *e = op_envrow_get("OPENPETE_SCENE_POS_SIG"); on = (e && *e && *e != '0'); }
     return on;
 }
 /** @brief Print the per-category screen-position census of the composed scene on stderr.
@@ -1587,7 +1587,7 @@ static int s_torder_n;
  * @return 1 when the census runs. */
 static int torder_census_on(void) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_TORDER_CENSUS"); s_on = e && *e && *e != '0'; }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_TORDER_CENSUS"); s_on = e && *e && *e != '0'; }
     return s_on;
 }
 /* 1 once torder_census has printed for the scene being built. */
@@ -1814,7 +1814,7 @@ static void scene_hist_push(void) OP_REQUIRES_SHARED(sim) {
  * feeder. */
 static void scene_drop_blend_debug(void) OP_REQUIRES(sim) {
     static int db = -2;
-    if (db == -2) { const char* e = getenv("OPENPETE_SCENE_DROP_BLEND");
+    if (db == -2) { const char* e = op_envrow_get("OPENPETE_SCENE_DROP_BLEND");
         db = (e && *e) ? atoi(e) : -1; }
     if (db < 0) return;
     int w = 0;
@@ -1881,7 +1881,7 @@ static void scene_close_completed(int push) OP_REQUIRES(sim) {
                     s_scene_v.cap, s_scene_frame, s_scene_n + s_scene_dropped, s_scene_dropped); }
     }
     static int s_capdbg = -1; static int s_scene_peak = 0;
-    if (s_capdbg < 0) { const char* e = getenv("OPENPETE_SCENE_CAPDBG"); s_capdbg = (e && *e && *e != '0'); }
+    if (s_capdbg < 0) { const char* e = op_envrow_get("OPENPETE_SCENE_CAPDBG"); s_capdbg = (e && *e && *e != '0'); }
     if (s_capdbg) {
         int want = s_scene_n + s_scene_dropped;   /* true demand (raised caps -> dropped=0) */
         if (want > s_scene_peak) { s_scene_peak = want;
@@ -1961,7 +1961,7 @@ void openpete_native_scene_note_game_capture(unsigned frame) OP_REQUIRES(sim) {
     if (s_scene_superseded_frame != frame) {
         static int s_cen = -1;
         if (s_cen < 0) {
-            const char* e = getenv("OPENPETE_LOAD_CENSUS");
+            const char* e = op_envrow_get("OPENPETE_LOAD_CENSUS");
             s_cen = (e && *e && *e != '0');
             if (s_cen) atexit(scene_early_supersede_census);
         }
@@ -2357,7 +2357,7 @@ static void scene_abr0_alpha(scene_tri_t *s) {
  * @return The mask. */
 static int scene_true_w_mask(void) {
     static int s_tw = -1;
-    if (s_tw < 0) { const char* e = getenv("OPENPETE_TRUE_W");
+    if (s_tw < 0) { const char* e = op_envrow_get("OPENPETE_TRUE_W");
                     s_tw = (e && *e) ? ((int)strtol(e, NULL, 0) & 7) : 7; }
     return s_tw;
 }
@@ -2576,7 +2576,7 @@ void openpete_native_set_clear_color(int isbg, int r, int g, int b) OP_REQUIRES_
     if (v && openpete_tercache_faceid()) v = 0xFF000000u;   /* face-identity: black clear */
     {
         static int s_census = -1;
-        if (s_census < 0) { const char* e = getenv("OPENPETE_LOAD_CENSUS"); s_census = (e && *e && *e != '0'); }
+        if (s_census < 0) { const char* e = op_envrow_get("OPENPETE_LOAD_CENSUS"); s_census = (e && *e && *e != '0'); }
         if (s_census && v != s_drawenv_clear)
             fprintf(stderr, "[census f=%u CLEAR] isbg=%d rgb=%08x (was %08x)\n",
                     s_scene_frame, isbg, v, s_drawenv_clear);
@@ -2793,7 +2793,7 @@ static int display_swap_owed(void) OP_REQUIRES_SHARED(sim) {
  * @return 1 when the draw owes the fed scene a capture, else 0. */
 static int front_draw_owed(void) OP_REQUIRES(sim) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_FRONT_DRAW_PRESENT"); on = !(e && *e == '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_FRONT_DRAW_PRESENT"); on = !(e && *e == '0'); }
     if (!on || !s_draw_clip_put) return 0;
     if (!rect_on_display(s_geom_in[4], s_geom_in[5], s_geom_in[6], s_geom_in[7])) return 0;
     if (s_overlay_precapture) s_overlay_precapture();
@@ -3120,7 +3120,7 @@ static unsigned     s_defer_out, s_defer_in, s_defer_lost;   /* triangles held b
  * @return 1 when each hold-back and put-back is logged with the running totals. */
 static int defer_census(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_UI_DEFER_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_UI_DEFER_CENSUS"); on = (e && *e && *e != '0'); }
     return on;
 }
 
@@ -3366,7 +3366,7 @@ static void letterbox_append(double alpha, const char* leg) OP_REQUIRES(sim) {
     const letterbox_rec_t* g = s_lb_curr.h > 0.0f || !(s_lb_prev.h > 0.0f) ? &s_lb_curr : &s_lb_prev;
     const float h = (float)(s_lb_prev.h + (s_lb_curr.h - s_lb_prev.h) * alpha);
     { static int lc = -1;
-      if (lc < 0) { const char* e = getenv("OPENPETE_LETTERBOX_CENSUS"); lc = (e && *e && *e != '0'); }
+      if (lc < 0) { const char* e = op_envrow_get("OPENPETE_LETTERBOX_CENSUS"); lc = (e && *e && *e != '0'); }
       if (lc && (s_lb_prev.h > 0.0f || s_lb_curr.h > 0.0f))
           fprintf(stderr, "[letterbox vbl=%u leg=%s] prev=%.2f curr=%.2f alpha=%.3f h=%.3f order=%s\n",
                   s_scene_frame, leg, (double)s_lb_prev.h, (double)s_lb_curr.h, alpha, (double)h,
@@ -3407,7 +3407,7 @@ static void letterbox_append(double alpha, const char* leg) OP_REQUIRES(sim) {
  * @return 1 when the load-window census is on, else 0. */
 static int load_census_on(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_LOAD_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_LOAD_CENSUS"); on = (e && *e && *e != '0'); }
     return on;
 }
 
@@ -3529,7 +3529,7 @@ static uint32_t fade_lerp(uint32_t a, uint32_t b, double t) {
  * @return 1 when on (the default), 0 when off. */
 static int seq_sort_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_SEQ_SORT"); v = !(e && *e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_SEQ_SORT"); v = !(e && *e && *e == '0'); }
     return v;
 }
 
@@ -3625,7 +3625,7 @@ static void seq_sort_runs(scene_tri_t* sc, int n, int all) {
  * @param n Triangle count. */
 static void seq_sort_census(const scene_tri_t* sc, int n) OP_REQUIRES_SHARED(sim) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_SEQ_SORT_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_SEQ_SORT_CENSUS"); on = (e && *e && *e != '0'); }
     if (!on || n <= 0) return;
     scene_tri_t* a = (scene_tri_t*)malloc((size_t)n * sizeof *a);
     scene_tri_t* b = (scene_tri_t*)malloc((size_t)n * sizeof *b);
@@ -3655,7 +3655,7 @@ static void seq_sort_census(const scene_tri_t* sc, int n) OP_REQUIRES_SHARED(sim
 static void seq_sort_scene_2d(scene_tri_t* sc, int n) OP_REQUIRES_SHARED(sim) {
     if (!seq_sort_on()) return;
     static int whole = -1;
-    if (whole < 0) { const char* e = getenv("OPENPETE_SEQ_SORT_RUNS"); whole = (e && !strcmp(e, "scene")); }
+    if (whole < 0) { const char* e = op_envrow_get("OPENPETE_SEQ_SORT_RUNS"); whole = (e && !strcmp(e, "scene")); }
     seq_sort_census(sc, n);
     seq_sort_runs(sc, n, whole);
 }
@@ -3934,7 +3934,7 @@ static void held_capture(void) OP_REQUIRES(sim) {
     s_held_cover_n = 0;
     scene_insert_before_2d(L->t, s_held_replay);
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_FBSNAP_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_FBSNAP_CENSUS"); on = (e && *e && *e != '0'); }
     if (on) fprintf(stderr, "[fbsnap] held f=%u area=%d epoch=%u replayed=%d held=%d fade=%08x\n",
                     s_scene_frame, a, ep, s_held_replay, L->n, held_fade);
 }
@@ -4076,7 +4076,7 @@ static const char* fbwin_space(const float b[2][4], const int n[2], float xlo, f
  * @param alpha The overlay's sub-tick phase; 1 for a canonical capture. */
 static void fbwin_census(const char* kind, double alpha) OP_REQUIRES_SHARED(sim) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_FBWIN_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_FBWIN_CENSUS"); on = (e && *e && *e != '0'); }
     if (!on) return;
     int n[2] = { 0, 0 }, world = 0, idx = -1, texel_space = -1, at = -1;
     float b[2][4] = { { 1e9f, 1e9f, -1e9f, -1e9f }, { 1e9f, 1e9f, -1e9f, -1e9f } };
@@ -4149,7 +4149,7 @@ static int carry_eligible(const scene_tri_t *q)
 static void carry_epoch_probe(int mismatch, int reapplied) OP_REQUIRES_SHARED(sim)
 {
     static int pz = -1;
-    if (pz < 0) { const char* e = getenv("OPENPETE_CARRY_EPOCH_PROBE"); pz = (e && *e && *e != '0'); }
+    if (pz < 0) { const char* e = op_envrow_get("OPENPETE_CARRY_EPOCH_PROBE"); pz = (e && *e && *e != '0'); }
     held_2d_report(pz);
     if (!pz) return;
     int elig = 0;
@@ -4191,7 +4191,7 @@ static void carry_canon_compose(int reapplied) OP_REQUIRES(sim)
     s_scene_n = w;
     carry_compose(NULL, 1.0, NULL);
     static int s_c2ddbg = -1;
-    if (s_c2ddbg < 0) { const char* e = getenv("OPENPETE_ALPHA_MAP_DBG"); s_c2ddbg = (e && *e && *e != '0'); }
+    if (s_c2ddbg < 0) { const char* e = op_envrow_get("OPENPETE_ALPHA_MAP_DBG"); s_c2ddbg = (e && *e && *e != '0'); }
     if (s_c2ddbg)
         fprintf(stderr, "[canon-2d f=%u] composed=%d scene_n=%d\n",
                 s_scene_frame, s_overlay_carry_n, s_scene_n);
@@ -4262,7 +4262,7 @@ void openpete_native_scene_capture_overlay(void) OP_REQUIRES(sim) {
     hold_retain_canonical();                 /* the last DRAWENV clip's area holds it */
     { extern int scene_2d_count_fwd(const scene_tri_t* sc, int n);
       static int pz = -1;
-      if (pz < 0) { const char* e = getenv("OPENPETE_FREEZE_LEG_PROBE"); pz = (e && *e && *e != '0'); }
+      if (pz < 0) { const char* e = op_envrow_get("OPENPETE_FREEZE_LEG_PROBE"); pz = (e && *e && *e != '0'); }
       if (pz) fprintf(stderr, "[canonscene f=%u] epoch=%u scene_n=%d twod=%d\n",
                       s_scene_frame, s_scene_epoch, s_scene_n, scene_2d_count_fwd(s_scene, s_scene_n)); }
     carry_drop_report();
@@ -5244,7 +5244,7 @@ typedef struct carry_census {
  * @return 1 when the carry census is on, else 0. */
 static int carry_census_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_CARRY_CENSUS"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_CARRY_CENSUS"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -5456,7 +5456,7 @@ static double overlay_alpha(double alpha) {
  * @param oalpha Overlay alpha. */
 static void overlay_alpha_trace(double alpha, double oalpha) OP_REQUIRES_SHARED(sim) {
     static int s_oadbg = -1;
-    if (s_oadbg < 0) { const char* e = getenv("OPENPETE_ALPHA_MAP_DBG"); s_oadbg = (e && *e && *e != '0'); }
+    if (s_oadbg < 0) { const char* e = op_envrow_get("OPENPETE_ALPHA_MAP_DBG"); s_oadbg = (e && *e && *e != '0'); }
     if (!s_oadbg || s_overlay_carry_n <= 0) return;
     extern int g_openpete_canon_lag_leg;
     fprintf(stderr, "[overlay-alpha f=%u leg=%s] present_now=%.3fms now=%.3fms curr_ns=%.3fms prev_ns=%.3fms cam_alpha=%.3f oalpha=%.3f n=%d\n",
@@ -5542,7 +5542,7 @@ static void carry_probe_summary(int paired) OP_REQUIRES_SHARED(sim) {
  * @param paired Entries the pairing matched this present. */
 static void carry_apply_probe(int paired) OP_REQUIRES_SHARED(sim) {
     static int pf = -2;
-    if (pf == -2) { const char* e = getenv("OPENPETE_APPLY_PROBE"); pf = (e && *e) ? atoi(e) : -1; }
+    if (pf == -2) { const char* e = op_envrow_get("OPENPETE_APPLY_PROBE"); pf = (e && *e) ? atoi(e) : -1; }
     if (pf < 0 || (int)s_scene_frame < pf - 4 || (int)s_scene_frame > pf + 4) return;
     carry_probe_summary(paired);
     if ((int)s_scene_frame != pf) return;
@@ -6599,7 +6599,7 @@ static int moby_shell_on(void)
 {
     static int s_on = -1;
     if (s_on < 0) {
-        const char* e = getenv("OPENPETE_MOBY_SHELL");
+        const char* e = op_envrow_get("OPENPETE_MOBY_SHELL");
         s_on = (e && *e) ? (*e != '0') : 1;
     }
     return s_on;
@@ -6806,9 +6806,9 @@ static void nr_pipe_log_report(void)
  * before rhi_create. */
 static void nr_set_create_hooks(void)
 {
-    const char* e = getenv("OPENPETE_PIPE_LOG");
+    const char* e = op_envrow_get("OPENPETE_PIPE_LOG");
     s_pipe_log = !(e && e[0] == '0' && e[1] == '\0');
-    const char* t = getenv("OPENPETE_CRASH_TEST");
+    const char* t = op_envrow_get("OPENPETE_CRASH_TEST");
     SDL_SetAtomicInt(&s_pipe_crash_test, t && strcmp(t, "pipe") == 0);
     const rhi_create_hooks hooks = { .begin = nr_create_begin, .end = nr_create_end };
     rhi_set_create_hooks(&hooks);
@@ -6914,7 +6914,7 @@ static void nr_precompile(void);
  * @param dev The renderer's device.
  * @return 1 to run the precompile. */
 static int nr_precompile_wanted(const rhi_device *dev) {
-    const char* e = getenv("OPENPETE_PRECOMPILE_FORCE");
+    const char* e = op_envrow_get("OPENPETE_PRECOMPILE_FORCE");
     if (e && *e) return *e != '0';
     return !s_nr.sync_run && !rhi_device_is_software(dev);
 }
@@ -6928,7 +6928,7 @@ static int nr_precompile_wanted(const rhi_device *dev) {
  * the walk in the background (a headless run steps it once per tick).
  * @return true for the background walk. */
 static bool nr_walk_background(void) {
-    const char* e = getenv("OPENPETE_PRECOMPILE_WALK");
+    const char* e = op_envrow_get("OPENPETE_PRECOMPILE_WALK");
     if (e && *e) return *e != '0';
     return !s_nr.sync_run && !openpete_interp_deterministic();
 }
@@ -7055,7 +7055,7 @@ static void nr_compile_stage_begin(rhi_device *dev, const char *name) {
     s_pre.name = name;
     s_pre.wanted = nr_precompile_wanted(dev);
     s_pre.t0_ns = SDL_GetTicksNS();  /* clock-guard: wall: compile duration for the progress screen */
-    const char* e = getenv("OPENPETE_PRECOMPILE_PANEL_MS");
+    const char* e = op_envrow_get("OPENPETE_PRECOMPILE_PANEL_MS");
     s_pre.panel_ns = (e && *e) ? (Uint64)strtoull(e, NULL, 10) * 1000000ull
                                : (Uint64)NR_PRECOMPILE_PANEL_NS;
 }
@@ -8162,9 +8162,9 @@ static void nr_ahead_wake(void)
  * @return 1 to precompile. */
 static int nr_ahead_wanted(const rhi_device *dev, const openpete_options_t *opts)
 {
-    const char *e = getenv("OPENPETE_PRECOMPILE_AHEAD");
+    const char *e = op_envrow_get("OPENPETE_PRECOMPILE_AHEAD");
     if (e && *e) return *e != '0';
-    e = getenv("OPENPETE_PRECOMPILE_FORCE");
+    e = op_envrow_get("OPENPETE_PRECOMPILE_FORCE");
     if (e && *e) return *e != '0';
     return !nr_run_is_synchronous(false, opts) && !rhi_device_is_software(dev);
 }
@@ -8710,7 +8710,7 @@ static void hide_classes_parse(const char* list)
  * @return True when armed. */
 static bool nr_headless_native_armed(void)
 {
-    const char *e = getenv("OPENPETE_HEADLESS_NATIVE");
+    const char *e = op_envrow_get("OPENPETE_HEADLESS_NATIVE");
     return e && *e && strcmp(e, "0") != 0;
 }
 
@@ -9450,7 +9450,7 @@ static void sync_vram_texture_locked(void)
 {
     /* OPENPETE_VRAM_CENSUS: per-300-present dirty-traffic summary. */
     static int s_census = -1;
-    if (s_census < 0) { const char* e = getenv("OPENPETE_VRAM_CENSUS"); s_census = (e && *e && *e != '0'); }
+    if (s_census < 0) { const char* e = op_envrow_get("OPENPETE_VRAM_CENSUS"); s_census = (e && *e && *e != '0'); }
     if (s_census) {
         static long presents, rects, full, bytes; static int logged;
         presents++;
@@ -9470,7 +9470,7 @@ static void sync_vram_texture_locked(void)
      * implementations produce PsyCross's bytes. Shadow-only rects (framebuffer
      * copyback, savestate restore) are counted but not compared. */
     static int s_verify = -1;
-    if (s_verify < 0) { const char* e = getenv("OPENPETE_VRAM_VERIFY"); s_verify = (e && *e && *e != '0'); }
+    if (s_verify < 0) { const char* e = op_envrow_get("OPENPETE_VRAM_VERIFY"); s_verify = (e && *e && *e != '0'); }
     if (s_verify) {
         static openpete_vram_op_rect ops[NR_VRAM_MAX_RECTS];
         int ovf = 0;
@@ -9518,7 +9518,7 @@ static void sync_vram_texture_locked(void)
     /* OPENPETE_VRAM_PEEK="x,y,w,h,frame": one-shot dump of PsyCross VRAM vs
      * the native mirror for a rect (fog palette forensics). */
     { static int s_peek = -1; static int px_, py_, pw_, ph_, pf_;
-      if (s_peek < 0) { const char* e = getenv("OPENPETE_VRAM_PEEK");
+      if (s_peek < 0) { const char* e = op_envrow_get("OPENPETE_VRAM_PEEK");
           s_peek = 0; pf_ = 0;
           if (e && sscanf(e, "%d,%d,%d,%d,%d", &px_, &py_, &pw_, &ph_, &pf_) >= 4) s_peek = 1; }
       if (s_peek == 1 && scene_frame_pub() != 0xFFFFFFFFu && (int)scene_frame_pub() >= pf_) {
@@ -10369,7 +10369,7 @@ static openpete_tercache_clip s_od_taff;   /* terrain-cache prepass clip params 
 static float shadow_decal_band(void)
 {
     static float b = -1.0f;
-    if (b < 0.0f) { const char* e = getenv("OPENPETE_SHADOW_BAND"); b = (e && *e) ? (float)atof(e) : 256.0f; }
+    if (b < 0.0f) { const char* e = op_envrow_get("OPENPETE_SHADOW_BAND"); b = (e && *e) ? (float)atof(e) : 256.0f; }
     return b;
 }
 
@@ -10383,14 +10383,14 @@ static float shadow_decal_band(void)
 static int moby_shadow_decal_enabled(void)
 {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_SHADOW_DECAL"); v = !(e && *e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SHADOW_DECAL"); v = !(e && *e && *e == '0'); }
     return v;
 }
 
 /** @brief Whether OPENPETE_DEPTH_PREPASS_DEBUG is set; a debug knob, read once. */
 static int depth_prepass_debug(void) {
     static int on = -1;
-    if (on < 0) on = getenv("OPENPETE_DEPTH_PREPASS_DEBUG") != NULL;
+    if (on < 0) on = op_envrow_get("OPENPETE_DEPTH_PREPASS_DEBUG") != NULL;
     return on;
 }
 
@@ -10810,7 +10810,7 @@ static void native_depth_prepass(od_serve_t sv)
         static float pr_sx = 300.0f, pr_sy = 145.0f;
         static unsigned pr_fmin = 0;
         if (pr_on < 0) {   /* debug knob: read once */
-            const char* pr = getenv("OPENPETE_PREPASS_RECON_DEBUG");
+            const char* pr = op_envrow_get("OPENPETE_PREPASS_RECON_DEBUG");
             pr_on = (pr && *pr) ? 1 : 0;
             if (pr_on) sscanf(pr, "%f,%f,%u", &pr_sx, &pr_sy, &pr_fmin);
         }
@@ -10896,7 +10896,7 @@ int openpete_native_key_resolve_on(void)
 static int terrain_key_readback_on(void)
 {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_TERRAIN_KEY_READBACK");
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_TERRAIN_KEY_READBACK");
                  v = (e && *e && *e != '0'); }
     return v;
 }
@@ -11135,7 +11135,7 @@ static int glow_order_census_on(void)
     extern unsigned openpete_frame;
     static long lo = -2, hi = -1;
     if (lo == -2) {
-        const char* e = getenv("OPENPETE_GLOW_ORDER_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_GLOW_ORDER_CENSUS");
         lo = -1;
         if (e && *e) { char* q; lo = strtol(e, &q, 10); hi = (*q == '-') ? strtol(q + 1, NULL, 10) : lo; }
     }
@@ -11262,7 +11262,7 @@ static float pack_player_key_z(float pkey)
 static int actor_own_key_on(void)
 {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_ACTOR_OWN_KEY"); s_on = !(e && *e == '0'); }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_ACTOR_OWN_KEY"); s_on = !(e && *e == '0'); }
     return s_on;
 }
 
@@ -11278,7 +11278,7 @@ static int key_order_mode(void)
 {
     static int s_m = -1;
     if (s_m < 0) {
-        const char* e = getenv("OPENPETE_KEY_ORDER");
+        const char* e = op_envrow_get("OPENPETE_KEY_ORDER");
         s_m = (e && *e) ? atoi(e) : 1;
     }
     return s_m;
@@ -12184,7 +12184,7 @@ static int moby_shell_census_on(void)
 {
     static int s_on = -1;
     if (s_on < 0) {
-        const char* e = getenv("OPENPETE_MOBY_SHELL_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_MOBY_SHELL_CENSUS");
         s_on = e && *e && *e != '0';
     }
     return s_on;
@@ -12760,7 +12760,7 @@ static void native_terrain_key_pass(int full_extent, int vw, int vh)
     NR_PROF_END();   /* key.pack */
     NR_PROF_BEGIN("key.rec");
     { static int s_rd = -1;
-      if (s_rd < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_DBG"); s_rd = (e && *e && *e != '0'); }
+      if (s_rd < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_DBG"); s_rd = (e && *e && *e != '0'); }
       if (s_rd && rr > 0) {
         extern unsigned openpete_frame;
         fprintf(stderr, "[rankpass f=%u] rr=%d untex=%d nspans=%d cutout=%d\n",
@@ -12774,13 +12774,13 @@ static void native_terrain_key_pass(int full_extent, int vw, int vh)
     s_tk_last.am = am; s_tk_last.abuf = &s_cz_key[2];
     terrain_key_pass_record(full_extent, vw, vh);
     { static int kdbg = -1;
-      if (kdbg < 0) { const char* e = getenv("OPENPETE_TERRAIN_KEY_DBG"); kdbg = (e && *e && *e != '0'); }
+      if (kdbg < 0) { const char* e = op_envrow_get("OPENPETE_TERRAIN_KEY_DBG"); kdbg = (e && *e && *e != '0'); }
       if (kdbg) {
         extern unsigned openpete_frame;
         fprintf(stderr, "[keypass f=%u] vw=%d vh=%d tris=%d cells=%d records=%d untex=%d\n",
                 openpete_frame, vw, vh, m/3, key_batch_drain_tris(kbuf, m), s_drain.nrec,
                 s_drain.untex);
-        { const char* kd = getenv("OPENPETE_TERRAIN_KEY_DUMP");
+        { const char* kd = op_envrow_get("OPENPETE_TERRAIN_KEY_DUMP");
           if (kd && *kd) { FILE* fp = fopen(kd, "a");
             if (fp) { fprintf(fp, "# pass vw=%d vh=%d fe=%d m=%d\n", vw, vh, full_extent, m);
               for (int t3 = 0; t3 + 3 <= m; t3 += 3)
@@ -12792,7 +12792,7 @@ static void native_terrain_key_pass(int full_extent, int vw, int vh)
         /* OPENPETE_TERRAIN_KEY_PX=wx,wy: every kbuf tri covering that WALK
          * point (via the pass's own scene_to_clip), with its flat key. */
         { static int kpx = -1; static float wx, wy;
-          if (kpx < 0) { const char* e = getenv("OPENPETE_TERRAIN_KEY_PX");
+          if (kpx < 0) { const char* e = op_envrow_get("OPENPETE_TERRAIN_KEY_PX");
               kpx = (e && *e && sscanf(e, "%f,%f", &wx, &wy) == 2) ? 1 : 0; }
           if (kpx) {
             float pcx, pcy;
@@ -13323,7 +13323,7 @@ static void bind_material_keys(void)
 static float occl_slack(void)
 {
     static float s = -1.0f;
-    if (s < 0.0f) { const char* e = getenv("OPENPETE_MOBY_OCCL_SLACK"); s = (e && *e) ? (float)atof(e) : 1500.0f; }
+    if (s < 0.0f) { const char* e = op_envrow_get("OPENPETE_MOBY_OCCL_SLACK"); s = (e && *e) ? (float)atof(e) : 1500.0f; }
     return s;
 }
 
@@ -13336,7 +13336,7 @@ static float occl_slack(void)
 static float occl_cam_move(void)
 {
     static float m = -1.0f;
-    if (m < 0.0f) { const char* e = getenv("OPENPETE_OCCL_CAM_MOVE"); m = (e && *e) ? (float)atof(e) : 24.0f; }
+    if (m < 0.0f) { const char* e = op_envrow_get("OPENPETE_OCCL_CAM_MOVE"); m = (e && *e) ? (float)atof(e) : 24.0f; }
     return m;
 }
 /** @brief Return the camera rotation bound of an occlusion query as a matrix trace.
@@ -13350,7 +13350,7 @@ static float occl_cam_turn_trace(void)
 {
     static float t = -1e30f;
     if (t < -1e29f) {
-        const char* e = getenv("OPENPETE_OCCL_CAM_TURN");
+        const char* e = op_envrow_get("OPENPETE_OCCL_CAM_TURN");
         double deg = (e && *e) ? atof(e) : 0.35;
         t = (float)(1.0 + 2.0 * cos(deg * 3.14159265358979323846 / 180.0));
     }
@@ -13364,7 +13364,7 @@ static float occl_cam_turn_trace(void)
 static int occl_camdbg(void)
 {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_OCCL_CAMDBG"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_OCCL_CAMDBG"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -14252,7 +14252,7 @@ static void hd_flush_pending(void)
     static int cap = -1;
     if (cap < 0) {
         cap = HD_CREATE_PER_FRAME;
-        const char *e = getenv("OPENPETE_HD_CREATE_CAP");
+        const char *e = op_envrow_get("OPENPETE_HD_CREATE_CAP");
         if (e && *e) { int v = atoi(e); if (v > 0) cap = v; }
     }
     hd_evict_fb_snapshots();
@@ -15192,9 +15192,9 @@ static int s_tp_resolve_log = -1, s_tp_dump_on, s_tp_census_on;
 static void tp_flags_init(void)
 {
     if (s_tp_resolve_log >= 0) return;
-    s_tp_resolve_log = getenv("OPENPETE_TEXPACK_RESOLVE_LOG") ? 1 : 0;
-    s_tp_dump_on     = getenv("OPENPETE_TEXPACK_DUMP_DIR") ? 1 : 0;
-    s_tp_census_on   = getenv("OPENPETE_TEXPACK_CATCENSUS") ? 1 : 0;
+    s_tp_resolve_log = op_envrow_get("OPENPETE_TEXPACK_RESOLVE_LOG") ? 1 : 0;
+    s_tp_dump_on     = op_envrow_get("OPENPETE_TEXPACK_DUMP_DIR") ? 1 : 0;
+    s_tp_census_on   = op_envrow_get("OPENPETE_TEXPACK_CATCENSUS") ? 1 : 0;
 }
 
 /** @brief Resolve a triangle's texture-pack identity and match a replacement file.
@@ -15276,7 +15276,7 @@ static int tp_pack_fit(const psx_material* m, int cly,
                        float pu0, float pv0, float p[3], float q[3])
 {
     static int s_fit_en = -1;   /* OPENPETE_TEXPACK_FOG_FIT=0: global shift only (A/B) */
-    if (s_fit_en < 0) { const char* e = getenv("OPENPETE_TEXPACK_FOG_FIT");
+    if (s_fit_en < 0) { const char* e = op_envrow_get("OPENPETE_TEXPACK_FOG_FIT");
                         s_fit_en = !(e && *e == '0'); }
     if (!s_fit_en) return 0;
     return texture_pack_grade_fit(id, repl, m->tpage_x, m->tpage_y,
@@ -15308,7 +15308,7 @@ static void tp_pack_fog(const psx_material* m, int cly, int fog_delta,
                         float pu0, float pv0, hd_pc* pc)
 {
     static int s_cont_en = -1;  /* OPENPETE_TEXPACK_FOG_CONT=0: per-face rungs (A/B) */
-    if (s_cont_en < 0) { const char* e = getenv("OPENPETE_TEXPACK_FOG_CONT");
+    if (s_cont_en < 0) { const char* e = op_envrow_get("OPENPETE_TEXPACK_FOG_CONT");
                          s_cont_en = !(e && *e == '0'); }
     pc->a[0] = pc->a[1] = pc->a[2] = 1.f; pc->a[3] = 0.f;
     pc->b[0] = pc->b[1] = pc->b[2] = pc->b[3] = 0.f;
@@ -15384,13 +15384,13 @@ int openpete_native_hdfold_on(void)
 {
     static int env = -1;
     if (env < 0) {
-        const char *e = getenv("OPENPETE_TERRAIN_HDFOLD");
+        const char *e = op_envrow_get("OPENPETE_TERRAIN_HDFOLD");
         int on = !(e && *e == '0');           /* default ON; =0 kill switch */
         /* The fold bakes the shipped pack-fog models; the A/B levers that
          * change the draw-time math disable it (tier-1 claims instead). */
         if (on) {
-            const char *c = getenv("OPENPETE_TEXPACK_FOG_CONT");
-            const char *f = getenv("OPENPETE_TEXPACK_FOG_FIT");
+            const char *c = op_envrow_get("OPENPETE_TEXPACK_FOG_CONT");
+            const char *f = op_envrow_get("OPENPETE_TEXPACK_FOG_FIT");
             if ((c && *c == '0') || (f && *f == '0')) on = 0;
         }
         env = on;
@@ -15724,7 +15724,7 @@ static int tp_subrun_len(const tex_run* r, int t, int want_replace, int matched,
  * @param run Run length in triangles. */
 static void texsel_draw_forensics(const scene_tri_t* s0, int allow_override, int run) {
     static int s_ts2 = -2;
-    if (s_ts2 == -2) { const char* e2 = getenv("OPENPETE_TEXSEL_DBG2");
+    if (s_ts2 == -2) { const char* e2 = op_envrow_get("OPENPETE_TEXSEL_DBG2");
                        s_ts2 = e2 ? atoi(e2) : -1; }
     extern unsigned int openpete_frame;
     if (s_ts2 >= 0 && (s0->tag >> 28) == 2u &&
@@ -16102,7 +16102,7 @@ static void draw_tex_runs(int first_vert, int vert_count, int tx_start,
             /* OPENPETE_TEXPACK_STATS=1: sub-run disposition counters. */
             static int s_stats = -1;
             static long sc_hd = 0, sc_pend = 0, sc_sd = 0, sc_n = 0;
-            if (s_stats < 0) s_stats = getenv("OPENPETE_TEXPACK_STATS") ? 1 : 0;
+            if (s_stats < 0) s_stats = op_envrow_get("OPENPETE_TEXPACK_STATS") ? 1 : 0;
             if (matched) {
                 uint64_t key = (uint64_t)(uintptr_t)repl.pixels;   /* stable per file */
                 rhi_texture *tex = hd_cache_lookup(key);
@@ -16296,7 +16296,7 @@ static int hud_tri_under_2d(const scene_tri_t* t)
 static int hud_order_census_on(void)
 {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_HUD_ORDER_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_HUD_ORDER_CENSUS"); on = (e && *e && *e != '0'); }
     return on;
 }
 
@@ -16482,7 +16482,7 @@ static void draw_hud_flat_layer(const scene_tri_t* scene, int scene_n,
     {   /* OPENPETE_HUD6_ZPIPE=1 (A/B): draw the glyph bucket through the opaque
          * depth-tested pipe after a depth clear - isolates the HUD pipe state. */
         static int s_zp = -1;
-        if (s_zp < 0) { const char* e = getenv("OPENPETE_HUD6_ZPIPE"); s_zp = (e && *e && *e != '0'); }
+        if (s_zp < 0) { const char* e = op_envrow_get("OPENPETE_HUD6_ZPIPE"); s_zp = (e && *e && *e != '0'); }
         if (s_zp && s_nr.gouraud_pipe && ut_count[hb] > 0) {
             rhi_clear_depth(s_nr.dev);
             bind_scene_pipe(s_nr.gouraud_pipe);
@@ -16524,7 +16524,7 @@ static void draw_hud_flat_layer(const scene_tri_t* scene, int scene_n,
 static void alpha_census(const scene_tri_t* scene, int scene_n) OP_REQUIRES_SHARED(sim)
 {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_ALPHA_CENSUS"); s_on = (e && *e && *e != '0') ? 1 : 0; }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_ALPHA_CENSUS"); s_on = (e && *e && *e != '0') ? 1 : 0; }
     if (!s_on) return;
 
     /* Blend histogram + running max per class. Sampling-proof: print whenever ANY
@@ -16606,7 +16606,7 @@ static void shadow_hw_bias(float* c, float* s, float* cl)
     static float vc, vs = -2.0f, vcl = -0.002f;
     if (!init) {
         vc = k_constant[(int)rhi_depth_reversed(s_nr.dev)];
-        const char* e = getenv("OPENPETE_SHADOW_HW_BIAS");
+        const char* e = op_envrow_get("OPENPETE_SHADOW_HW_BIAS");
         if (e && *e) sscanf(e, "%f,%f,%f", &vc, &vs, &vcl);
         init = 1;
     }
@@ -16632,7 +16632,7 @@ static void portal_mask_bias(float* c, float* s, float* cl)
     static int init = 0;
     static float vc = 0.0f, vs = 0.0f, vcl = 0.0f;
     if (!init) {
-        const char* e = getenv("OPENPETE_PORTAL_MASK_BIAS");
+        const char* e = op_envrow_get("OPENPETE_PORTAL_MASK_BIAS");
         if (e && *e) sscanf(e, "%f,%f,%f", &vc, &vs, &vcl);
         init = 1;
     }
@@ -16799,7 +16799,7 @@ void openpete_native_set_cover_planes(const openpete_native_cover_plane *planes,
 static void portal_cover_check(const scene_tri_t* sc, int n)
 {
     static long chk = -2;
-    if (chk == -2) { const char* e = getenv("OPENPETE_PORTAL_COVER_CHECK");
+    if (chk == -2) { const char* e = op_envrow_get("OPENPETE_PORTAL_COVER_CHECK");
                      chk = (e && *e) ? atol(e) : -1; }
     if (chk < 0 || ps_frame() != (unsigned)chk || s_cvp_n <= 0) return;
     if (!vec_run_fit(&s_cz_cand, sizeof(int), SCENE_RUN_INIT, "compose.portal_cover_cand",
@@ -17213,7 +17213,7 @@ static int bw_snap_tri(const scene_tri_t* t, int snap_on)
 static void bw_snapb_census(const scene_tri_t* scene, int base, int ntri, int snap_on)
 {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_SNAPB_CENSUS"); s_on = e && *e == '1'; }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_SNAPB_CENSUS"); s_on = e && *e == '1'; }
     if (!s_on) return;
     const nr_snap_table* tab = ps_snap();
     int actor = 0, keyed = 0, listed = 0;
@@ -17373,7 +17373,7 @@ static void bw_fam_census_pass(const scene_tri_t* sc, int n, int refined,
  * keyed by tag family alone ("fam") and by bw_rank_key ("rank"). */
 static void bw_fam_census(const scene_tri_t* sc, int n) {
     static int on = -2; static unsigned lo = 0, hi = 0;
-    if (on == -2) { const char* e = getenv("OPENPETE_BWFAMCENSUS");
+    if (on == -2) { const char* e = op_envrow_get("OPENPETE_BWFAMCENSUS");
         on = (e && *e) ? 1 : -1;
         unsigned a = 0, b = 0;
         if (e && sscanf(e, "%u-%u", &a, &b) == 2) { lo = a; hi = b; }
@@ -17402,7 +17402,7 @@ static void bw_fam_census(const scene_tri_t* sc, int n) {
  * @param n Block length. */
 static void bw_draw_order_dump(const scene_tri_t* scene, const int* idx, int n) {
     static int on = -2; static unsigned lo = 0, hi = 0;
-    if (on == -2) { const char* e = getenv("OPENPETE_BWDRAWORDER");
+    if (on == -2) { const char* e = op_envrow_get("OPENPETE_BWDRAWORDER");
         on = (e && *e) ? 1 : -1;
         unsigned a = 0, b = 0;
         if (e && sscanf(e, "%u-%u", &a, &b) == 2) { lo = a; hi = b; }
@@ -17497,7 +17497,7 @@ static void tx_bucket_order(int b, const scene_tri_t* scene, int* idx, int n) {
  * @param n Triangle count. */
 static void blend_order_dump(const scene_tri_t* sc, int n) {
     static int bo = -2; static unsigned bof = 0, bol = 0;
-    if (bo == -2) { const char* e = getenv("OPENPETE_BLENDORDER");
+    if (bo == -2) { const char* e = op_envrow_get("OPENPETE_BLENDORDER");
         bo = (e && *e) ? 1 : -1;
         unsigned a = 0, b = 0;
         if (e && sscanf(e, "%u-%u", &a, &b) == 2) { bof = a; bol = b; }
@@ -17564,7 +17564,7 @@ static void scene_probes(scene_tri_t* sc, int n)
      * regardless of which feeder produced it (feeder-side tints miss
      * anything a feeder emits through a shared helper). */
     { static int tc = -2; static uint32_t trgb = 0x00FF00u;
-      if (tc == -2) { const char* e = getenv("OPENPETE_SCENECAT_TINT");
+      if (tc == -2) { const char* e = op_envrow_get("OPENPETE_SCENECAT_TINT");
           unsigned c, rgb;
           if (e && sscanf(e, "%u,%x", &c, &rgb) == 2) { tc = (int)c; trgb = rgb; }
           else if (e && sscanf(e, "%u", &c) == 1)     { tc = (int)c; }
@@ -17591,7 +17591,7 @@ static void scene_probes(scene_tri_t* sc, int n)
      * covers this point"; the dump answers "what is in the scene at all" with
      * no coverage math to be wrong. */
     { static int sd = -2; static unsigned sdf = 0;
-      if (sd == -2) { const char* e = getenv("OPENPETE_SCENEDUMP");
+      if (sd == -2) { const char* e = op_envrow_get("OPENPETE_SCENEDUMP");
           sd = (e && *e) ? 1 : -1; sdf = (e && *e) ? (unsigned)atoi(e) : 0; }
       if (sd == 1 && ps_key() >= sdf) {
         sd = -1;
@@ -17614,7 +17614,7 @@ static int s_dtc_on = -1, s_dtc_tris = 0, s_dtc_tex = 0;
  * value; the variable is read once. */
 static void depth_transport_census_scene(const scene_tri_t* scene, int n)
 {
-    if (s_dtc_on < 0) { const char* e = getenv("OPENPETE_DEPTH_TRANSPORT_CENSUS");
+    if (s_dtc_on < 0) { const char* e = op_envrow_get("OPENPETE_DEPTH_TRANSPORT_CENSUS");
                         s_dtc_on = (e && *e && *e != '0'); }
     if (!s_dtc_on) return;
     s_dtc_tris = n; s_dtc_tex = 0;
@@ -17643,7 +17643,7 @@ static void depth_transport_census_shot(const char* path)
  * @param drawn Textured triangles draw_hud3d_layer drew. */
 static void hud3d_tex_census(const scene_tri_t* scene, int scene_n, int drawn) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_LOAD_CENSUS"); s_on = (e && *e && *e != '0'); }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_LOAD_CENSUS"); s_on = (e && *e && *e != '0'); }
     if (!s_on) return;
     int fed = 0, blended = 0;
     for (int t = 0; t < scene_n; t++) {
@@ -17764,7 +17764,7 @@ static unsigned ps_frame(void);
 static void rim_draw_census(int ut_v, int fill_v, int tx_v)
 {
     static int armed = -2; static unsigned at = 0;
-    if (armed == -2) { const char* e = getenv("OPENPETE_PORTAL_RIM_DBG");
+    if (armed == -2) { const char* e = op_envrow_get("OPENPETE_PORTAL_RIM_DBG");
                        armed = (e && *e) ? 1 : -1; at = (e && *e) ? (unsigned)atoi(e) : 0; }
     const unsigned f = ps_frame();
     if (armed != 1 || f < at || f == 0xFFFFFFFFu) return;
@@ -17899,7 +17899,7 @@ static int utc_class(const scene_tri_t *st)
 static void fbsnap_present_census(const scene_tri_t* scene, int n)
 {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_FBSNAP_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_FBSNAP_CENSUS"); on = (e && *e && *e != '0'); }
     if (!on) return;
     int k = 0; float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
     for (int t = 0; t < n; t++) {
@@ -18056,7 +18056,7 @@ static int hud3d_over_fade(const scene_tri_t* scene, int scene_n, uint32_t fade)
         if (scene[t].ot_slot1 < fslot1) below++; else above++;
     }
     static int fc = -1;
-    if (fc < 0) { const char* e = getenv("OPENPETE_UI_FADE_CENSUS"); fc = e && *e && *e != '0'; }
+    if (fc < 0) { const char* e = op_envrow_get("OPENPETE_UI_FADE_CENSUS"); fc = e && *e && *e != '0'; }
     if (fc) fprintf(stderr, "[hud3d-fade] slot=%d below=%d above=%d lifted=%d\n",
                     fslot1 - 1, below, above, below > 0 && !above);
     return below > 0 && !above;
@@ -18141,7 +18141,7 @@ static void draw_before_player_2d(const scene_tri_t* scene, int scene_n, const i
     const int tex_first = txg_first[TX_BUCKET_UNDER_HUD], tex_count = txg_count[TX_BUCKET_UNDER_HUD];
     const int tris = (ut_count[UT_BUCKET_UNDER_PANEL] + ut_count[UT_BUCKET_UNDER_HUD] + tex_count) / 3;
     static int cen = -1;
-    if (cen < 0) { const char* e = getenv("OPENPETE_UI_UNDER_CENSUS"); cen = (e && *e && *e != '0'); }
+    if (cen < 0) { const char* e = op_envrow_get("OPENPETE_UI_UNDER_CENSUS"); cen = (e && *e && *e != '0'); }
     if (cen)
         fprintf(stderr, "[census f=%u UI-UNDER] under=%d player_slot=%d hud6=%d panel=%d\n",
                 scene_present_stamp(), tris, s_under_player_slot, ut_count[6] / 3, ut_count[8] / 3);
@@ -18549,7 +18549,7 @@ static int cz_defers(const scene_tri_t* st, int bucket, int gb, int gc)
 static void cz_player_vb_dbg(const scene_tri_t* st, int t)
 {
     static int s_pd = -1;
-    if (s_pd < 0) { const char* e = getenv("OPENPETE_PLY_VBDBG"); s_pd = (e && *e && *e != '0'); }
+    if (s_pd < 0) { const char* e = op_envrow_get("OPENPETE_PLY_VBDBG"); s_pd = (e && *e && *e != '0'); }
     if (!s_pd || st->v[0].sy >= 205.0f) return;
     static int s_pc = 0;
     if (s_pc++ < 40)
@@ -18778,7 +18778,7 @@ static int cz_emit_hud_sorted(compose_t* c, int slot, int sorted, int cap, int* 
 static void cz_hud6_dbg(const compose_t* c, int hn)
 {
     static int s_h6 = -2;
-    if (s_h6 == -2) { const char* e = getenv("OPENPETE_HUD6_DBG"); s_h6 = (e && *e) ? atoi(e) : -1; }
+    if (s_h6 == -2) { const char* e = op_envrow_get("OPENPETE_HUD6_DBG"); s_h6 = (e && *e) ? atoi(e) : -1; }
     if (!(s_h6 >= 0 && (int)ps_frame() >= s_h6 && (int)ps_frame() < s_h6 + 2)) return;
     const hud_paint_t *ho = (const hud_paint_t *)s_cz_hud.data;
     for (int i = 0; i < hn; i++) {
@@ -18823,7 +18823,7 @@ static void cz_emit_hud(compose_t* c)
     cz_emit_hud_sorted(c, CS_HUD_UNDER, 1, HUD_UNDER_MAX, s_hud_under_idx);
     c->ut_count[UT_BUCKET_HUD_UNDER] = c->n - c->ut_first[UT_BUCKET_HUD_UNDER];
     static int s_h6sort = -1;
-    if (s_h6sort < 0) { const char* e = getenv("OPENPETE_HUD6_NOSORT"); s_h6sort = !(e && *e && *e != '0'); }
+    if (s_h6sort < 0) { const char* e = op_envrow_get("OPENPETE_HUD6_NOSORT"); s_h6sort = !(e && *e && *e != '0'); }
     c->ut_first[6] = c->n;
     cz_hud6_dbg(c, cz_emit_hud_sorted(c, CS_HUD6, s_h6sort, c->slot_cnt[CS_HUD6], NULL));
     c->ut_count[6] = c->n - c->ut_first[6];
@@ -18987,7 +18987,7 @@ static void cz_emit_covers(compose_t* c, uint32_t freeze)
 static void cz_hud6_vb_dbg(const compose_t* c)
 {
     static int s_h6b = -2;
-    if (s_h6b == -2) { const char* e = getenv("OPENPETE_HUD6_DBG"); s_h6b = (e && *e) ? atoi(e) : -1; }
+    if (s_h6b == -2) { const char* e = op_envrow_get("OPENPETE_HUD6_DBG"); s_h6b = (e && *e) ? atoi(e) : -1; }
     if (!(s_h6b >= 0 && (int)ps_frame() >= s_h6b && (int)ps_frame() < s_h6b + 2)) return;
     const rhi_vertex* buf = c->buf;
     const int f6 = c->ut_first[6], n6 = c->ut_count[6];
@@ -19670,7 +19670,7 @@ static bool draw_scene_with_matview(bool full_extent)
 static void key_ident_check(const scene_tri_t* scene, int scene_n, bool full_extent)
 {
     static int s_ident = -1;
-    if (s_ident < 0) { const char* e = getenv("OPENPETE_TERRAIN_KEY_IDENT");
+    if (s_ident < 0) { const char* e = op_envrow_get("OPENPETE_TERRAIN_KEY_IDENT");
         s_ident = (e && *e && *e != '0'); }
     if (!s_ident || s_tk_last.m < 0 || !openpete_native_key_resolve_on()
         || s_tk_last.full_extent != (full_extent ? 1 : 0)
@@ -19715,7 +19715,7 @@ static void load_census_scene(const scene_tri_t* scene, int scene_n, uint32_t fa
                               uint32_t scene_bg)
 {
     static int s_census = -1;
-    if (s_census < 0) { const char* e = getenv("OPENPETE_LOAD_CENSUS"); s_census = (e && *e && *e != '0'); }
+    if (s_census < 0) { const char* e = op_envrow_get("OPENPETE_LOAD_CENSUS"); s_census = (e && *e && *e != '0'); }
     if (!s_census) return;
     int cat[13] = {0}, blend = 0;
     for (int t = 0; t < scene_n; t++) {
@@ -20648,7 +20648,7 @@ static int fps_in_record_resolved(void) {
         if (s_fps_in_record_pref >= 0) {
             s_fps_in_record = s_fps_in_record_pref;      /* --record-fps-overlay wins */
         } else {
-            const char *e = getenv("OPENPETE_FPS_IN_RECORD");  /* env fallback */
+            const char *e = op_envrow_get("OPENPETE_FPS_IN_RECORD");  /* env fallback */
             s_fps_in_record = (e && *e && *e != '0') ? 1 : 0;
         }
     }
@@ -21731,7 +21731,7 @@ static int      s_pc_hold = -1;
 static int pc_trace_on(void)
 {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("OPENPETE_PRESENT_TRACE"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char *e = op_envrow_get("OPENPETE_PRESENT_TRACE"); on = (e && *e && *e != '0'); }
     return on;
 }
 
@@ -22025,7 +22025,7 @@ static void compose_variant(void)
     /* OPENPETE_FREEZE_DBG=1: one line per composed present -- which frames
      * qualify as the freeze backdrop and where their terrain came from. */
     static int s_fdbg = -1;
-    if (s_fdbg < 0) { const char* e = getenv("OPENPETE_FREEZE_DBG"); s_fdbg = (e && *e && *e != '0'); }
+    if (s_fdbg < 0) { const char* e = op_envrow_get("OPENPETE_FREEZE_DBG"); s_fdbg = (e && *e && *e != '0'); }
     if (s_fdbg) {
         int cw = 0, ca = 0;
         for (int t = 0; t < sn; t++) {
@@ -22378,7 +22378,7 @@ static float rr_shift(void)
     static int read = 0;
     static float v = 0.0f;
     if (!read) {
-        const char *e = getenv("OPENPETE_RENDER_RES_SHIFT");
+        const char *e = op_envrow_get("OPENPETE_RENDER_RES_SHIFT");
         v = (e && *e) ? (float)atof(e) : 0.0f;
         read = 1;
     }
@@ -22417,7 +22417,7 @@ static void rr_resample(const openpete_render_res_plan_t *p, rhi_texture *src)
 static void rr_snap_census(int bw)
 {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("OPENPETE_RENDER_RES_SNAP_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char *e = op_envrow_get("OPENPETE_RENDER_RES_SNAP_CENSUS"); on = (e && *e && *e != '0'); }
     if (!on) return;
     int n = 0;
     uint32_t sbg, sfade;
@@ -22892,7 +22892,7 @@ static void fill_material_ubo(void)
      * Prints once when a new peak is reached. */
     {
         static int stats = -1, peak = 0;
-        if (stats < 0) { const char* e = getenv("OPENPETE_MATERIAL_STATS");
+        if (stats < 0) { const char* e = op_envrow_get("OPENPETE_MATERIAL_STATS");
                          stats = (e && *e && *e != '0'); }
         if (stats && nslots - 1 > peak) {
             peak = nslots - 1;
@@ -23717,7 +23717,7 @@ static void record_cycle(uint64_t pts_us)
     if (!buf) return;
     int w = 0, h = 0; uint64_t tag = 0;
     /* OPENPETE_REC_LOG: the present's tag and the feed key (VBL) it shows. */
-    if (getenv("OPENPETE_REC_LOG"))
+    if (op_envrow_get("OPENPETE_REC_LOG"))
         fprintf(stderr, "[recq] pts=%llu vbl=%u\n", (unsigned long long)pts_us, openpete_feed_key_now());
     if (rhi_cycle_readback(s_nr.dev, pts_us, buf, s_reccap, &w, &h, &tag) && w > 0 && h > 0)
         openpete_record_submit_frame(buf, w, h, /*top_down=*/1, tag);
@@ -24354,14 +24354,14 @@ static void pt_dump_maybe(int rendered, unsigned frame, uint32_t stamp, uint32_t
                           int64_t target_ns, double alpha, int paired, int ntri)
 {
     static int s_dump_at = -2;
-    if (s_dump_at == -2) { const char *e = getenv("OPENPETE_PT_DUMP"); s_dump_at = (e && *e) ? atoi(e) : -1; }
+    if (s_dump_at == -2) { const char *e = op_envrow_get("OPENPETE_PT_DUMP"); s_dump_at = (e && *e) ? atoi(e) : -1; }
     static int s_dump_left = -1;
-    if (s_dump_left < 0) { const char *e = getenv("OPENPETE_PT_DUMP_COUNT"); s_dump_left = (e && *e) ? atoi(e) : 1; }
+    if (s_dump_left < 0) { const char *e = op_envrow_get("OPENPETE_PT_DUMP_COUNT"); s_dump_left = (e && *e) ? atoi(e) : 1; }
     static int s_dump_frozen = -1;
-    if (s_dump_frozen < 0) { const char *e = getenv("OPENPETE_PT_DUMP_FROZEN"); s_dump_frozen = (e && *e && *e != '0'); }
+    if (s_dump_frozen < 0) { const char *e = op_envrow_get("OPENPETE_PT_DUMP_FROZEN"); s_dump_frozen = (e && *e && *e != '0'); }
     static unsigned s_dump_seq;
     if (s_dump_at >= 0 && rendered && (int)frame >= s_dump_at && s_dump_left > 0) {
-        const char *tmpl = getenv("OPENPETE_PT_DUMP_PATH");
+        const char *tmpl = op_envrow_get("OPENPETE_PT_DUMP_PATH");
         const char *kname = kind == OP_PACE_CANONICAL ? "canon"
                           : kind == OP_PACE_INTERMEDIATE ? "inter" : "inline";
         char path[1024] = {0};
@@ -24426,10 +24426,10 @@ static int render_scene_impl(int slot, int stage, uint64_t record_pts_us)
       hold_redirect_end(hk, prev); }
     const uint64_t after = rhi_frame_serial(s_nr.dev);
     { static int sync = -1;   /* OPENPETE_PT_SYNC=1 (diagnostic): device idle after every render */
-      if (sync < 0) { const char *e = getenv("OPENPETE_PT_SYNC"); sync = (e && *e && *e != '0'); }
+      if (sync < 0) { const char *e = op_envrow_get("OPENPETE_PT_SYNC"); sync = (e && *e && *e != '0'); }
       if (sync) rhi_wait_idle(s_nr.dev); }
     { static int maxn = -1;   /* OPENPETE_PT_DUMP_MAXN: only scenes with at most this many tris */
-      if (maxn < 0) { const char *e = getenv("OPENPETE_PT_DUMP_MAXN"); maxn = (e && *e) ? atoi(e) : 1 << 30; }
+      if (maxn < 0) { const char *e = op_envrow_get("OPENPETE_PT_DUMP_MAXN"); maxn = (e && *e) ? atoi(e) : 1 << 30; }
       if (sl->n <= maxn) pt_dump_maybe(after != before, sl->frame, sl->stamp, sl->freeze, sl->kind,
                                       sl->target_ns, sl->alpha, sl->paired, sl->n); }
     s_stage_target = -1;
@@ -24629,7 +24629,7 @@ static void render_frame_common(uint64_t record_pts_us, bool have_ref)
      * letter per step: B=begin_frame done, C=compose done, S=swapchain blit
      * done, E=end_frame done. A truncated sequence names the hung call. */
     static int s_ptrace = -1;
-    if (s_ptrace < 0) { const char* e = getenv("OPENPETE_LOAD_CENSUS"); s_ptrace = (e && *e && *e != '0'); }
+    if (s_ptrace < 0) { const char* e = op_envrow_get("OPENPETE_LOAD_CENSUS"); s_ptrace = (e && *e && *e != '0'); }
 
     const int pt_on = openpete_phase_timers_on();
     uint64_t pt_t0 = pt_on ? openpete_phase_now_us() : 0, pt_t1;
@@ -25014,7 +25014,7 @@ int scene_2d_count_fwd(const scene_tri_t* sc, int n);
  * @return 1 when the probe is on, else 0. */
 static int freeze_leg_probe(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_FREEZE_LEG_PROBE"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_FREEZE_LEG_PROBE"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -25073,7 +25073,7 @@ static void freeze_bd_note_render(int drew, int ahead);
  * @return 1 when the verify leg is on, else 0. */
 static int freeze_src_verify(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_FREEZE_SRC_VERIFY"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_FREEZE_SRC_VERIFY"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -25231,7 +25231,7 @@ static unsigned char *freeze_read_target(rhi_texture *t, int *w, int *h) {
  * @param frame The pinned scene's extract VBL. */
 static void freeze_bd_dump(const freeze_target_t *t, const char *tag, unsigned frame)
 {
-    const char *dir = getenv("OPENPETE_FREEZE_BD_DUMP");
+    const char *dir = op_envrow_get("OPENPETE_FREEZE_BD_DUMP");
     if (!dir || !*dir || !t->tex || !t->valid) return;
     int w = 0, h = 0;
     unsigned char *px = freeze_read_target(t->tex, &w, &h);
@@ -25436,7 +25436,7 @@ static SDL_Mutex *hold_mx(void) { return openpete_mutex_once(&s_hold.mx); }
 static int hold_on(void)
 {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("OPENPETE_HOLD"); on = !(e && *e == '0'); }
+    if (on < 0) { const char *e = op_envrow_get("OPENPETE_HOLD"); on = !(e && *e == '0'); }
     return on;
 }
 
@@ -25449,7 +25449,7 @@ static int hold_on(void)
 static int hold_slot_ref_on(void)
 {
     if (s_hold.slot_ref_mode == 0) {
-        const char *e = getenv("OPENPETE_HOLD_SLOT_REF");
+        const char *e = op_envrow_get("OPENPETE_HOLD_SLOT_REF");
         s_hold.slot_ref_mode = (e && *e == '0') ? 2 : 1;
     }
     return s_hold.slot_ref_mode == 1;
@@ -25465,7 +25465,7 @@ static int hold_slot_ref_on(void)
 static void hold_stall_for(unsigned frame)
 {
     if (s_hold.stall_frame == 0) {
-        const char *e = getenv("OPENPETE_HOLD_STALL_FRAME");
+        const char *e = op_envrow_get("OPENPETE_HOLD_STALL_FRAME");
         s_hold.stall_frame = (e && *e) ? atol(e) + 1 : -1;
     }
     if (s_hold.stall_frame <= 0 || frame != (unsigned)(s_hold.stall_frame - 1)) return;
@@ -25479,7 +25479,7 @@ static void hold_stall_for(unsigned frame)
 static int hold_census(void)
 {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("OPENPETE_HOLD_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char *e = op_envrow_get("OPENPETE_HOLD_CENSUS"); on = (e && *e && *e != '0'); }
     return on;
 }
 
@@ -25517,7 +25517,7 @@ static void hold_area_release(hold_area_t *a)
 static int freeze_bd_on(void)
 {
     if (s_hold.bd_mode == 0) {
-        const char *e = getenv("OPENPETE_FREEZE_BD");
+        const char *e = op_envrow_get("OPENPETE_FREEZE_BD");
         s_hold.bd_mode = (e && *e == '0') ? 2 : 1;
     }
     return s_hold.bd_mode == 1;
@@ -25586,7 +25586,7 @@ static int ring_bd_keep(void)
  * creates the texture); freeze_bd_ref_copy fills it during the compose. */
 static void freeze_bd_ref_fit(void)
 {
-    const char *dir = getenv("OPENPETE_FREEZE_BD_DUMP");
+    const char *dir = op_envrow_get("OPENPETE_FREEZE_BD_DUMP");
     if (!dir || !*dir) return;
     int w = 0, h = 0;
     const float wf = frozen_live_extent(&w, &h);
@@ -26353,7 +26353,7 @@ static int occl_verify_bound(int c, int extent, int cells, int neg)
  * @param grid OCCL_GW*OCCL_GH RGBA texels, R the high byte. */
 static void occl_reduce_verify(const uint8_t *grid)
 {
-    const char *e = getenv("OPENPETE_OCCL_REDUCE_VERIFY");
+    const char *e = op_envrow_get("OPENPETE_OCCL_REDUCE_VERIFY");
     const int mode = (e && *e) ? atoi(e) : 0;
     if (mode <= 0 || !s_nr.opaque_depth || s_nr.od_w <= 0 || s_nr.od_h <= 0) return;
     const size_t bytes = (size_t)s_nr.od_w * (size_t)s_nr.od_h * 4u;
@@ -26718,7 +26718,7 @@ int openpete_native_render_screenshot_all(const char *base) OP_REQUIRES(sim)
     openpete_tercache_frame_select(scene_present_stamp());
     if (scene_pos_sig_on()) scene_pos_sig_report(1);   /* the scene this dump composes */
     { static int pz = -1;
-      if (pz < 0) { const char* e = getenv("OPENPETE_FREEZE_LEG_PROBE"); pz = (e && *e && *e != '0'); }
+      if (pz < 0) { const char* e = op_envrow_get("OPENPETE_FREEZE_LEG_PROBE"); pz = (e && *e && *e != '0'); }
       if (pz) { int n; uint32_t bg, fd, fz;
         const scene_tri_t* b = scene_present_buf(&n, &bg, &fd, &fz, NULL, NULL);
         fprintf(stderr, "[dumpscene f=%u] lag=%d composes_stamp=%u scene_n=%d twod=%d\n",
@@ -26867,7 +26867,7 @@ static int fbsnap_use_game_scene(unsigned frame) OP_REQUIRES_SHARED(sim) {
 static void fbsnap_resolve_census(unsigned frame, int sx, int sy, int w, int h)
 {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_FBSNAP_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_FBSNAP_CENSUS"); on = (e && *e && *e != '0'); }
     if (!on) return;
     const scene_view_t v = scene_present_view();
     int n2d = 0;
@@ -26965,7 +26965,7 @@ static void fbsnap_band_census(const char *what, int idx, unsigned frame,
                                const unsigned char *px, int pw, int ph)
 {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("OPENPETE_FBSNAP_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char *e = op_envrow_get("OPENPETE_FBSNAP_CENSUS"); on = (e && *e && *e != '0'); }
     if (!on || !px) return;
     int top = 0, right = 0;
     for (int y = 0, dark = 1; y < ph && dark; y++) {
@@ -26997,7 +26997,7 @@ static int fbsnap_resolve_fault(void)
     static long s_fail_at = -1;
     static long s_attempt;
     if (s_fail_at < 0) {
-        const char *e = getenv("OPENPETE_FBSNAP_RESOLVE_FAIL");
+        const char *e = op_envrow_get("OPENPETE_FBSNAP_RESOLVE_FAIL");
         s_fail_at = (e && *e) ? strtol(e, NULL, 10) : 0;
     }
     if (++s_attempt != s_fail_at) return 0;
@@ -27040,7 +27040,7 @@ void openpete_native_render_snapshot_fb_window(void) OP_REQUIRES(sim)
                        "at the next capture (%u failure(s))", failed[i], s_failures);
     }
     { static int s_census = -1;
-      if (s_census < 0) { const char *e = getenv("OPENPETE_FBSNAP_CENSUS"); s_census = (e && *e && *e != '0'); }
+      if (s_census < 0) { const char *e = op_envrow_get("OPENPETE_FBSNAP_CENSUS"); s_census = (e && *e && *e != '0'); }
       if (s_census) {
           extern unsigned openpete_frame;
           unsigned taken = 0, resolved = 0, quads = 0;
@@ -27235,7 +27235,7 @@ static int rr_shot_output(const char *base, const openpete_render_res_plan_t *p,
     int rc = openpete_write_png_rgba(path, nat, Cw, Ch) != 0;
     OPL_INFO_F("native", "vk screenshot %dx%d (base %dx%d) -> %s rc=%d", Cw, Ch, p->bw, p->bh, path, rc);
     free(nat);
-    const char *db = getenv("OPENPETE_RENDER_RES_DUMP_BASE");
+    const char *db = op_envrow_get("OPENPETE_RENDER_RES_DUMP_BASE");
     if (db && *db && *db != '0') {
         path_with_suffix(base, "-base", path, sizeof(path));
         rc |= rr_write_target_png(s_nr.native_rtt, path);
@@ -27367,7 +27367,7 @@ static unsigned char *rr_ab_leg(int bits, int ssaa, const char *base, const char
     char path[1100];
     path_with_suffix(base, suffix, path, sizeof path);
     (void)openpete_write_png_rgba(path, buf, *w, *h);
-    const char *db = getenv("OPENPETE_RENDER_RES_DUMP_BASE");
+    const char *db = op_envrow_get("OPENPETE_RENDER_RES_DUMP_BASE");
     if (s_rr.plan.active && db && *db && *db != '0') {
         char sfx[64];
         snprintf(sfx, sizeof sfx, "%s-base", suffix);
@@ -27407,7 +27407,7 @@ static long rr_ab_diff(const unsigned char *a, int aw, int ah, const unsigned ch
  * @param base Screenshot path stem. */
 static void rr_ab_capture(const char *base)
 {
-    const char *e = getenv("OPENPETE_RENDER_RES_AB");
+    const char *e = op_envrow_get("OPENPETE_RENDER_RES_AB");
     if (!e || !*e || s_nr.headless || !s_nr.scene_live) return;
     char val[64];
     snprintf(val, sizeof val, "%s", e);

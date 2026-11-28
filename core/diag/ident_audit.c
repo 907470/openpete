@@ -2,6 +2,7 @@
  * See openpete_ident_audit.h for the contract. */
 
 #include "openpete_ident_audit.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_fiber.h"          /* openpete_frame / openpete_canon_tick */
 #include "openpete_interp.h"         /* present-target override, tick stamps */
@@ -30,9 +31,9 @@ static void audit_report(void);
 int openpete_ident_audit_armed(void)
 {
     if (s_start == -1) {
-        const char *e = getenv("OPENPETE_IDENT_AUDIT");
+        const char *e = op_envrow_get("OPENPETE_IDENT_AUDIT");
         s_start = (e && *e) ? atoi(e) : -2;
-        const char *d = getenv("OPENPETE_IDENT_AUDIT_DUMP");
+        const char *d = op_envrow_get("OPENPETE_IDENT_AUDIT_DUMP");
         s_dump_px = (d && *d) ? atol(d) : -1;
     }
     return s_start >= 0;

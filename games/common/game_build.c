@@ -3,6 +3,7 @@
 // game_build.h.
 
 #include "game_build.h"
+#include "openpete_env_rows.h"
 
 #include "game_host_desc.h"
 #include "openpete_identify.h"
@@ -88,7 +89,7 @@ void openpete_game_build_install(const openpete_game_build_t* b) {
 int openpete_game_build_install_refusals(void) { return s_install_refusals; }
 
 void openpete_game_report_resolution(const openpete_options_t* opts) {
-    const char* path = getenv("OPENPETE_CONFIG_REPORT_OUT");
+    const char* path = op_envrow_get("OPENPETE_CONFIG_REPORT_OUT");
     if (!path || !*path) return;
     FILE* f = fopen(path, "w");
     if (!f) return;

@@ -21,6 +21,7 @@
 //     openpete_handoff_request() (the future mod menu's restart tier).
 
 #include "openpete_handoff.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_log.h"
 #include "openpete_state.h"
@@ -59,7 +60,7 @@ void openpete_handoff_init(const char* resume_path, int argc, char** argv) {
     s_resume_path = resume_path;
     s_argc = argc;
     s_argv = argv;
-    const char* at = getenv("OPENPETE_HANDOFF_AT");
+    const char* at = op_envrow_get("OPENPETE_HANDOFF_AT");
     if (at && *at) {
         s_trigger_at = (unsigned)strtoul(at, NULL, 0);
         OPL_INFO_F("handoff", "armed at frame %u", s_trigger_at);

@@ -6,9 +6,9 @@
  *   - the display owner (main): under short registry read holds it makes
  *     compile jobs (rhi_compile_job_new) for every mod postfx pass and
  *     material slot that holds no pipeline and for a built-in pipeline in
- *     each reachable variant, writes environment variables the way the
- *     overlay's live env rows do (OPENPETE_SHADER_DIR among them, which job
- *     making reads), installs results into their slots after re-resolving
+ *     each reachable variant, edits variables the way the overlay's live
+ *     env rows do, in their variable-store slots (OPENPETE_SHADER_DIR among
+ *     them, which job making reads through op_envrow_get), installs results into their slots after re-resolving
  *     the slot and comparing its generation, discards stale results as
  *     Vulkan objects, and retires swept and installed pipelines through
  *     rhi_retire_pipeline across begun frames;
@@ -27,10 +27,7 @@
  * owner also requests a live variant switch every 16 cycles, and every 32 a
  * second one at once that supersedes it (rhi_rebuild_request), keeps 8 built-in pipelines registered (each new one
  * retires the oldest, so members leave rebuilds in flight), and after each
- * request retires the oldest of them the request made a member. In every leg
- * the environment writes run inside rhi_env_write_guard, and every compile
- * run (rhi_compile_job_run) and the guest's file commits
- * (op_atomic_file_set_env_guard) inside its read side. Reported: each writer's maximum
+ * request retires the oldest of them the request made a member. Reported: each writer's maximum
  * and mean call time in each leg, the display owner's registry read holds,
  * the compile and install counts (engagement), the pool leg's rebuild
  * counts, seam violations, and, on Linux, the getenv and fopen calls made on
@@ -51,9 +48,9 @@
  * rebuilds, superseded one, discarded stale results, lost a member to
  * retirement in flight (every member the display owner retired after a
  * request counted) and failed none; the environment's entry count never
- * rose above its count when the device was made (env_growths=0: every
- * name the edits set exists before the device, since glibc's setenv of a
- * new name may free the environ array a driver thread is walking); no
+ * rose above its count when the device was made (env_growths=0: an edit
+ * publishes in its slot and never writes the process environment, whose
+ * new-name setenv may free the environ array a driver thread is walking); no
  * seam violation was seen; a link
  * and unlink made off the display owner each counted one seam violation (the
  * negative control); the launcher's precompile recorded one built-in
@@ -78,6 +75,7 @@
 #if defined(__linux__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE   /* RTLD_NEXT */
 #endif
+#include "openpete_env_rows.h"
 #include "rhi.h"
 #include "rhi_embedded_shaders.h"
 #include "openpete_atomic_file.h"
@@ -952,13 +950,11 @@ static void drain_swept(void)
 
 static void env_write(unsigned cycle, const char *shader_dir);
 
-/* environ's entry count when the device exists (env_baseline), and the
- * env_edit calls after which it was higher. glibc's setenv of a name not in
- * environ reallocates the array to the new count, which frees the old array
- * when it grows, while the driver's threads may walk it through getenv. With
- * every name env_write sets present before the device (env_prepare), the
- * count never exceeds the baseline and each such realloc keeps the size the
- * array already has. */
+/* environ's entry count when the device exists, and the env_edit calls
+ * after which it was higher. glibc's setenv of a name not in environ
+ * reallocates the array to the new count, which frees the old array when it
+ * grows, while the driver's threads may walk it through getenv. An edit
+ * writes only its variable-store slot, so the count never moves. */
 static size_t   s_env_base;
 static unsigned s_env_growths;
 
@@ -974,22 +970,18 @@ static size_t env_count(void)
     return n;
 }
 
-/** @brief Write environment variables as the overlay's live env rows do, from the display owner, inside rhi_env_write_guard.
+/** @brief Edit variables as the overlay's live env rows do, from the display owner, in their variable-store slots.
  *
- * The registry's live rows write inside the same guard once the renderer
- * installs it (knob_registry_set_env_guard).
  * @param cycle Cycle number.
  * @param shader_dir Directory for OPENPETE_SHADER_DIR on odd cycles, or NULL. */
 static void env_edit(unsigned cycle, const char *shader_dir)
 {
-    rhi_env_write_guard(1);
     s_st.env_writes++;
     env_write(cycle, shader_dir);
     s_env_growths += env_count() > s_env_base;
-    rhi_env_write_guard(0);
 }
 
-/** @brief The environment writes env_edit makes.
+/** @brief The slot edits env_edit makes.
  *
  * @param cycle Cycle number.
  * @param shader_dir Directory for OPENPETE_SHADER_DIR on odd cycles, or NULL. */
@@ -997,15 +989,12 @@ static void env_write(unsigned cycle, const char *shader_dir)
 {
     char v[32];
     snprintf(v, sizeof v, "%u", cycle);
-    SDL_setenv_unsafe("OPENPETE_STRESS_ROW", v, 1);
-    if (cycle & 1u) SDL_unsetenv_unsafe("OPENPETE_STRESS_ALT");
-    else SDL_setenv_unsafe("OPENPETE_STRESS_ALT", v, 1);
-    if (!shader_dir) return;
-    if (cycle & 1u) SDL_setenv_unsafe("OPENPETE_SHADER_DIR", shader_dir, 1);
-    else SDL_unsetenv_unsafe("OPENPETE_SHADER_DIR");
+    (void)op_envrow_set("OPENPETE_STRESS_ROW", v);
+    (void)op_envrow_set("OPENPETE_STRESS_ALT", (cycle & 1u) ? NULL : v);
+    if (shader_dir) (void)op_envrow_set("OPENPETE_SHADER_DIR", (cycle & 1u) ? shader_dir : NULL);
 }
 
-/** @brief Set, before the device exists, every variable env_write sets and the pool size, so no later write adds a name to environ.
+/** @brief Set, before the device exists, the boot variables and the pool size, and seed the slots env_write edits.
  *
  * @param pool OPENPETE_COMPILE_POOL, read when the pool starts.
  * @param shader_dir See env_write. */
@@ -1016,6 +1005,9 @@ static void env_prepare(const char *pool, const char *shader_dir)
     SDL_setenv_unsafe("OPENPETE_STRESS_ROW", "0", 1);
     SDL_setenv_unsafe("OPENPETE_STRESS_ALT", "0", 1);
     if (shader_dir) SDL_setenv_unsafe("OPENPETE_SHADER_DIR", shader_dir, 1);
+    (void)op_envrow_seed("OPENPETE_STRESS_ROW");
+    (void)op_envrow_seed("OPENPETE_STRESS_ALT");
+    (void)op_envrow_seed("OPENPETE_SHADER_DIR");
 }
 
 /** @brief Print environ's growth past its entry count when the device was made, and judge it.
@@ -1173,7 +1165,7 @@ static int judge_worker_calls(const char *leg)
     return genv || gfo;
 }
 
-/** @brief Judge the pool leg's engagement: pool runs, staged installs, rebuild swaps, superseded and retired-in-flight members, guarded environment writes.
+/** @brief Judge the pool leg's engagement: pool runs, staged installs, rebuild swaps, superseded and retired-in-flight members, environment row edits.
  *
  * @param p0 The pool's counts before the leg.
  * @return 1 when a path the leg exists to drive was not engaged, else 0. */
@@ -1188,7 +1180,7 @@ static int judge_pool(const rhi_compile_pool_stats *p0)
            p1.variant_probe_hits - p0->variant_probe_hits, p1.variant_failed - p0->variant_failed,
            p1.max_queued, p1.run_ms - p0->run_ms);
     printf("leg=pool rebuild_requests=%u swaps=%u superseding_swaps=%u rebuilt=%u failed=%u "
-           "late=%u stale_results=%u retired_in_flight=%u forced_member_retires=%u guarded_env_writes=%u\n",
+           "late=%u stale_results=%u retired_in_flight=%u forced_member_retires=%u env_row_edits=%u\n",
            s_st.rb_requests, s_st.rb_swaps, s_st.rb_superseding, s_st.rb_rebuilt, s_st.rb_failed,
            s_st.rb_late, s_st.rb_stale, s_st.rb_retired, s_st.rb_forced, s_st.env_writes);
     printf("leg=pool pending_set=%u pending_requeued=%u stale_discarded=%u\n", s_st.pending_set,
@@ -1200,7 +1192,7 @@ static int judge_pool(const rhi_compile_pool_stats *p0)
         { "rebuild swaps", s_st.rb_swaps }, { "superseding swaps", s_st.rb_superseding },
         { "stale results", s_st.rb_stale }, { "members retired in flight", s_st.rb_retired },
         { "forced member retirements", s_st.rb_forced },
-        { "guarded env writes", s_st.env_writes },
+        { "env row edits", s_st.env_writes },
         { "pending slots", s_st.pending_set },
     };
     int fail = 0;
@@ -1507,7 +1499,7 @@ int main(int argc, char **argv)
     const char *legs = argc > 4 ? argv[4] : NULL;
     if (legs && strcmp(legs, "boot") == 0) return boot_main();
     env_prepare(argc > 1 ? argv[1] : "4", shader_dir);
-    op_atomic_file_set_env_guard(rhi_env_read_guard);   /* the guest's file commits read the environment */
+    rhi_set_env_source(op_envrow_get);   /* the RHI reads the edited slots, as the game's boot installs */
     /* Beside the executable (the build tree), so a run from any working
      * directory leaves the source tree untouched. */
     const char *base = SDL_GetBasePath();

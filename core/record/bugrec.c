@@ -1,6 +1,7 @@
 /* core/record/bugrec.c - the always-on bug-report recorder; see
  * openpete_bugrec.h. */
 #include "openpete_bugrec.h"
+#include "openpete_env_rows.h"
 
 #include "bk2_record.h"
 #include "game_extras.h"
@@ -186,9 +187,9 @@ static int parse_keys(const char* s, unsigned** out) {
 
 void openpete_bugrec_init(void) {
     (void)openpete_on_guest_discontinuity(bugrec_on_discontinuity);
-    s_br.extra_n = parse_keys(getenv("OPENPETE_BUGREC_ANCHOR_AT"), &s_br.extra_at);
-    const char* at = getenv("OPENPETE_BUGREC_DUMP_AT");
-    const char* dir = getenv("OPENPETE_BUGREC_DUMP_DIR");
+    s_br.extra_n = parse_keys(op_envrow_get("OPENPETE_BUGREC_ANCHOR_AT"), &s_br.extra_at);
+    const char* at = op_envrow_get("OPENPETE_BUGREC_DUMP_AT");
+    const char* dir = op_envrow_get("OPENPETE_BUGREC_DUMP_DIR");
     if (at && *at) {
         if (dir && *dir) {
             s_br.dump_at = atoi(at);

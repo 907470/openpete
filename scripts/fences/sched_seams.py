@@ -100,7 +100,7 @@ ATOMICS = {
         "re:s_lxt_\\w+": ("outside", "launch-timing log window"),
         "re:s_pxt_\\w+": ("outside", "present-timing log window; no protocol decision reads it"),
         "re:s_create_\\w+": ("outside", "pipeline-create hooks and numbering"),
-        "s_env_state": ("outside", "compile-environment guard"),
+        "s_env_source": ("once", "the variable source, installed at boot before any thread"),
         "s_order": ("outside", "compile-job ordering knob cache"),
         "s_tint": ("outside", "compile-job tint knob cache"),
         "re:s_census(\\.\\w+)?": ("outside", "pipeline census"),

@@ -9,6 +9,7 @@
 #include <SDL3/SDL_main.h>
 
 #include "openpete_disc_build.h"
+#include "openpete_env_rows.h"
 #include "game_build.h"
 #include "game_pick.h"
 #include "launcher_assets.h"
@@ -82,7 +83,7 @@ static void attach_parent_console(void) {}
  * @param path Receives the disc path.
  * @return true when the variable names the game. */
 static bool asset_disc_of(const char* id, std::string& sha, std::string& path) {
-    const char* e = std::getenv("OPENPETE_ASSET_DISCS");
+    const char* e = op_envrow_get("OPENPETE_ASSET_DISCS");
     if (!e) return false;
     const std::string all(e);
     size_t at = 0;
@@ -109,10 +110,10 @@ static bool asset_disc_of(const char* id, std::string& sha, std::string& path) {
  * results are written to.
  * @param target The game the final install makes the running game. */
 static void install_others_first(const openpete_game_build_t* target) {
-    const char* e = std::getenv("OPENPETE_INSTALL_OTHERS_FIRST");
+    const char* e = op_envrow_get("OPENPETE_INSTALL_OTHERS_FIRST");
     if (!e || !*e || *e == '0') return;
     const bool extract = std::strcmp(e, "extract") == 0;
-    const char* dump = std::getenv("OPENPETE_ASSET_DUMP");
+    const char* dump = op_envrow_get("OPENPETE_ASSET_DUMP");
     for (size_t i = 0; i < openpete_game_build_count; i++) {
         const openpete_game_build_t* b = openpete_game_builds[i];
         if (b == target) continue;
@@ -133,7 +134,7 @@ static void install_others_first(const openpete_game_build_t* target) {
 
 /** @brief Harness: write every installed global to the file OPENPETE_INSTALL_DUMP names, after the final install. */
 static void install_dump() {
-    const char* path = std::getenv("OPENPETE_INSTALL_DUMP");
+    const char* path = op_envrow_get("OPENPETE_INSTALL_DUMP");
     if (!path || !*path) return;
     FILE* f = std::fopen(path, "w");
     if (!f) return;

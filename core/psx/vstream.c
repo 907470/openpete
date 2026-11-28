@@ -1,6 +1,7 @@
 // core/psx/vstream.c - see openpete_vstream.h.
 
 #include "openpete_vstream.h"
+#include "openpete_env_rows.h"
 #include "openpete_log.h"
 #include "openpete_psx.h"    /* openpete_psx_get_ram */
 #include "psx_runtime_internal.h"     /* psx_runtime_resolve_region; hook prototypes */
@@ -36,7 +37,7 @@ static void unresolved(uint32_t masked) {
     }
     int fatal = op_once_int_get(&s_fatal);
     if (fatal < 0) {
-        const char* e = getenv("OPENPETE_VSTREAM_FATAL");
+        const char* e = op_envrow_get("OPENPETE_VSTREAM_FATAL");
         fatal = op_once_int_fill(&s_fatal, (e && *e && *e != '0') ? 1 : 0);
     }
     if (fatal) abort();

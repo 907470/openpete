@@ -29,6 +29,7 @@
 // init warns once if --record was requested). See core/CMakeLists.txt.
 
 #include "openpete_record.h"
+#include "openpete_env_rows.h"
 #include "openpete_thread_roles.h"
 #include "openpete_atomic_file.h"
 #include "openpete_crash.h"
@@ -763,7 +764,7 @@ static void rec_publish_cfr(const uint8_t* rgba, uint64_t tag) {
     /* OPENPETE_REC_LOG: one line per published image, its encoder frame
      * ordinal before the publish and its present tag, which [recq] maps to a
      * VBL. */
-    if (getenv("OPENPETE_REC_LOG"))
+    if (op_envrow_get("OPENPETE_REC_LOG"))
         fprintf(stderr, "[recpub] n=%llu pts=%llu\n", (unsigned long long)g_rec.captured,
                 (unsigned long long)tag);
     const int idx = rec_slot_claim();

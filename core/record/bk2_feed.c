@@ -1,5 +1,6 @@
 /* core/record/bk2_feed.c - see bk2_feed.h. */
 #include "bk2_feed.h"
+#include "openpete_env_rows.h"
 #include "openpete_fiber.h"
 #include "openpete_log.h"
 
@@ -141,7 +142,7 @@ void bk2_feed_open(const bk2_movie_t* m, int offset) {
             OPL_ERROR_F("bk2", "out of memory for the group instrument; it is off");
         }
     }
-    const char* path = getenv("OPENPETE_FEED_MAP");
+    const char* path = op_envrow_get("OPENPETE_FEED_MAP");
     if (path && *path) {
         s_feed.map = fopen(path, "w");
         if (s_feed.map) setvbuf(s_feed.map, NULL, _IOFBF, 1 << 16);

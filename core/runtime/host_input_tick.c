@@ -3,6 +3,7 @@
 // staging of each tick's input record, the post-tick input-log commit with
 // its census, and the bk2 replay load and record flush.
 #include "host_input_tick.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_devui.h"
 #include "openpete_fiber.h"
@@ -151,7 +152,7 @@ static int bk2_stamp_row(const bk2_movie_t* m, int row) {
 int synth_pads_enabled(void) {
     static int s_on = -1;
     if (s_on < 0) {
-        const char* v = getenv("OPENPETE_SYNTH_PADS");
+        const char* v = op_envrow_get("OPENPETE_SYNTH_PADS");
         if (!v || !*v || *v == '0')       s_on = 0;
         else if (v[0] == 'v' || v[0] == 'V') s_on = 2;
         else                              s_on = 1;

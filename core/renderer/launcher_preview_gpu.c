@@ -7,6 +7,7 @@
  * thread that presents. */
 
 #include "openpete_native_render.h"
+#include "openpete_env_rows.h"
 #include "openpete_terrain_cache.h"
 #include "openpete_log.h"
 #include "openpete_time.h"
@@ -196,7 +197,7 @@ static double lp_ms(op_time_t t0) { return (double)(op_now() - t0) / 1e6; }
 static void lp_park(void)
 {
     static int first = 1;
-    const char *e = getenv("OPENPETE_PREVIEW_PARK_MS");
+    const char *e = op_envrow_get("OPENPETE_PREVIEW_PARK_MS");
     s_lp.park_until = 0;
     if (!first || !e || !*e) return;
     first = 0;

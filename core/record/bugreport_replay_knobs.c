@@ -3,6 +3,7 @@
  * bugreport_internal.h. The member's layout is written by
  * core/runtime/host_bugknobs.c. */
 #include "bugreport_internal.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_bugreport.h"
 #include "openpete_knobs.h"
@@ -188,7 +189,7 @@ static const char* rk_parse(void)
 int br_knobs_replay_load(const char* scratch, unsigned anchor_frame)
 {
     K.loaded = 1;
-    const char* e = getenv("OPENPETE_BUGREPORT_REPLAY_KNOBS");
+    const char* e = op_envrow_get("OPENPETE_BUGREPORT_REPLAY_KNOBS");
     K.off = e && !strcmp(e, "0");
     char p[1024];
     snprintf(p, sizeof p, "%s/knobs.txt", scratch);

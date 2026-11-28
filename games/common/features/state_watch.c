@@ -2,6 +2,7 @@
 // state_watch.h.
 
 #include "state_watch.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_fiber.h"          /* openpete_speculative, openpete_feed_key_now */
 #include "psx_runtime_internal.h"    /* CPUState + its read callbacks */
@@ -48,7 +49,7 @@ static int watch_parse_one(const char* text, watch_t* w) {
 
 /** @brief Parse OPENPETE_STATE_WATCH into s_watch once; malformed entries are reported and skipped. */
 static void watch_parse(void) {
-    const char* env = getenv("OPENPETE_STATE_WATCH");
+    const char* env = op_envrow_get("OPENPETE_STATE_WATCH");
     s_count = 0;
     if (!env || !*env) return;
     char buf[1024];

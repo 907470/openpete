@@ -3,6 +3,7 @@
 // the rewind driver.
 
 #include "host_state_ops.h"
+#include "openpete_env_rows.h"
 #include "host_control.h"
 #include "run_internal.h"
 #include "host_input_tick.h"
@@ -423,7 +424,7 @@ static void rewind_stage_logged_input(const openpete_input_rec_t* r) {
 static bool rewind_fault_short(unsigned long long step) {
     static long long s_at = -1;
     if (s_at < 0) {
-        const char* e = getenv("OPENPETE_REWIND_FAULT_SHORT");
+        const char* e = op_envrow_get("OPENPETE_REWIND_FAULT_SHORT");
         s_at = e && *e ? atoll(e) : 0;
     }
     return s_at > 0 && step == (unsigned long long)s_at;

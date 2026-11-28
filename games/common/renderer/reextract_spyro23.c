@@ -13,6 +13,7 @@
  * reports "nothing captured": every producer draws under the tick-end
  * camera. */
 #include "renderer/orchestrator.h"
+#include "openpete_env_rows.h"
 #include "renderer/cyclorama.h"
 #include "renderer/moby.h"
 #include "renderer/terrain.h"
@@ -592,7 +593,7 @@ static void rx_occl_steer(const cam_bracket_t* br) {
  * @return Nonzero when the switch applies. */
 static int late_switch_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_LATE_SWITCH"); v = (e && *e) ? (*e != '0') : 1; }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_LATE_SWITCH"); v = (e && *e) ? (*e != '0') : 1; }
     return v;
 }
 
@@ -634,7 +635,7 @@ static void game_reextract_body(void* cpu_v) {
      * those records onto the interpolated one. */
     const uint8_t* tickcam = rc.br.tickcam;
     /* OPENPETE_ALPHA_LOG: the bracket verdict of each present. */
-    if (getenv("OPENPETE_ALPHA_LOG"))
+    if (op_envrow_get("OPENPETE_ALPHA_LOG"))
         fprintf(stderr, "[alpha] vbl=%u key=%u paired=%d qa=%.4f alpha=%.4f bracketed=%d cut=%d hold=%d\n",
                 openpete_frame, openpete_feed_key_now(), paired, qa, alpha, bracketed, cam_cut, hold);
     if (cam_dbg_on()) cam_dbg_present(cam, &rc, paired, prev, curr);

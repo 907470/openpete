@@ -34,6 +34,7 @@
 // native-render setters. Reads and writes no guest state.
 
 #include "openpete_native_render.h" /* openpete_hud_vert + the overlay API */
+#include "openpete_env_rows.h"
 #include "openpete_menu.h"          /* menu state/layout for the settings-menu text */
 #include "openpete_perf_stats.h"    /* the overlay's levels + line text */
 #include "openpete_overlay_anchor.h" /* per-line alignment inside an anchored block */
@@ -1004,7 +1005,7 @@ static float measure_string(const char* str, float cap_h);
 static void glyph_census(int consumer, int nverts, int glyph_verts) {
     static int s_on = -1;
     static int s_last[4] = { -1, -1, -1, -1 };
-    if (s_on < 0) { const char* e = getenv("OPENPETE_TEXT_GLYPH_CENSUS"); s_on = (e && *e && *e != '0') ? 1 : 0; }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_TEXT_GLYPH_CENSUS"); s_on = (e && *e && *e != '0') ? 1 : 0; }
     if (!s_on || s_last[consumer] == nverts) return;
     s_last[consumer] = nverts;
     static const char* const name[4] = { "perf", "menu", "osd", "version" };
@@ -1245,7 +1246,7 @@ static void glyph_light_menu(glyph_light_t* lt, const struct game_font* font, un
  * @param n The vertex count. */
 static void glyph_hash_census(const char* what, const openpete_hud_vert* v, int n) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_TEXT_GLYPH_CENSUS"); s_on = (e && atoi(e) >= 2) ? 1 : 0; }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_TEXT_GLYPH_CENSUS"); s_on = (e && atoi(e) >= 2) ? 1 : 0; }
     if (!s_on) return;
     uint64_t h = 0xcbf29ce484222325ULL;
     const uint8_t* p = (const uint8_t*)v;
@@ -1726,7 +1727,7 @@ static void osd_toast_census(uint32_t id, int len, const osd_wrap_t* w, float bo
     static int s_on = -1;
     static uint32_t s_last_id[OPENPETE_OSD_MAX];
     static int s_last_key[OPENPETE_OSD_MAX];
-    if (s_on < 0) { const char* e = getenv("OPENPETE_TEXT_GLYPH_CENSUS"); s_on = (e && *e && *e != '0') ? 1 : 0; }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_TEXT_GLYPH_CENSUS"); s_on = (e && *e && *e != '0') ? 1 : 0; }
     if (!s_on) return;
     const int key = (len << 16) ^ (w->consumed << 4) ^ (w->n << 1) ^ w->cut;
     const int k = (int)(id % OPENPETE_OSD_MAX);

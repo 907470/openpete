@@ -1759,3 +1759,22 @@ target_include_directories(mod_modset_test PRIVATE
 set_target_properties(mod_modset_test PROPERTIES C_STANDARD 11)
 add_test(NAME mod_modset_test COMMAND mod_modset_test)
 set_tests_properties(mod_modset_test PROPERTIES LABELS "mods")
+
+# Every OPENPETE_* read in core/ and games/ calls op_envrow_get, so every
+# executable defined above compiles the variable store
+# (core/host/env_rows.c) under its own flags, sanitizer builds included,
+# unless it lists the file already.
+set_source_files_properties(${CMAKE_SOURCE_DIR}/core/host/env_rows.c PROPERTIES
+    INCLUDE_DIRECTORIES ${CMAKE_SOURCE_DIR}/core/include)
+get_property(OPENPETE_UNIT_TARGETS DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(unit_target IN LISTS OPENPETE_UNIT_TARGETS)
+    get_target_property(unit_type ${unit_target} TYPE)
+    if(NOT unit_type STREQUAL "EXECUTABLE")
+        continue()
+    endif()
+    get_target_property(unit_sources ${unit_target} SOURCES)
+    list(FILTER unit_sources INCLUDE REGEX "core/host/env_rows\\.c$")
+    if(NOT unit_sources)
+        target_sources(${unit_target} PRIVATE ${CMAKE_SOURCE_DIR}/core/host/env_rows.c)
+    endif()
+endforeach()

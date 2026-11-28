@@ -2,6 +2,7 @@
  * launcher_picker.h): the folder model over std::filesystem, the command
  * map, and the panel drawn with the launcher's shape pass and imgui. */
 #include "launcher_picker.h"
+#include "openpete_env_rows.h"
 
 #include "launcher_internal.h"
 #include "launcher_shapes.h"
@@ -80,7 +81,7 @@ void read_roots() {
     pk.roots.clear();
     pk.root_labels.clear();
     std::error_code ec;
-    if (const char* e = getenv("OPENPETE_LAUNCHER_PICKER_ROOTS"); e && *e) {
+    if (const char* e = op_envrow_get("OPENPETE_LAUNCHER_PICKER_ROOTS"); e && *e) {
 #ifdef _WIN32
         const char sep = ';';
 #else

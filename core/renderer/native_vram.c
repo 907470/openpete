@@ -4,6 +4,7 @@
  * must re-pass the OPENPETE_VRAM_VERIFY memcmp census against PsyCross. */
 
 #include "openpete_native_vram.h"
+#include "openpete_env_rows.h"
 #include "texture_pack.h"   /* texture-replacement registry: fed from this op seam */
 #include "openpete_fb_snapshot.h" /* framebuffer-window copies: recorded from this op seam */
 
@@ -90,7 +91,7 @@ extern unsigned openpete_frame;
  * @return 1 when the census is on, else 0. */
 static int tp_census_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_TEXPACK_CENSUS"); s = (e && *e) ? 1 : 0; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_TEXPACK_CENSUS"); s = (e && *e) ? 1 : 0; }
     return s;
 }
 /** @brief Hash a texel rect with 64-bit FNV-1a over the 16-bit texels.

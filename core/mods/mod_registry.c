@@ -10,6 +10,7 @@
 // design (content mods), gated behind mods being loaded at all.
 
 #include "openpete_mods.h"
+#include "openpete_env_rows.h"
 #include "game_extras.h" /* game_get_id */
 #include "openpete_bugrec.h" /* openpete_bugrec_warp, openpete_bugrec_hold */
 #include "openpete_bugreport_replay.h" /* openpete_bugreport_replay_warp_take */
@@ -789,7 +790,7 @@ typedef struct {
 static const char* custom_env_due(custom_env_req_t* q, const char* var, unsigned tick_no) {
     if (!q->parsed) {
         q->parsed = 1;
-        const char* e = getenv(var);
+        const char* e = op_envrow_get(var);
         const char* c = e ? strchr(e, ':') : NULL;
         const char* t = e;
         while (c && q->n < CUSTOM_ENV_TICKS) {

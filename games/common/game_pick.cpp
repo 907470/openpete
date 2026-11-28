@@ -2,6 +2,7 @@
 // final install, and each linked game's launcher entry. See game_pick.h.
 
 #include "game_pick.h"
+#include "openpete_env_rows.h"
 
 #include "openpete.h"
 #include "openpete_fatal.h"
@@ -9,9 +10,6 @@
 #include "openpete_log.h"
 #include "openpete_paths.h"
 #include "openpete_config.h"
-extern "C" {
-#include "rhi.h"   /* rhi_loader_env_prepare; no C++ guard of its own */
-}
 #include "recomp_attach.h"
 #include "launcher_cache.h"
 #include "launcher_assets.h"
@@ -223,7 +221,7 @@ const openpete_launcher_game* neutral_desc() {
  * @param name The variable.
  * @return true when set and non-empty. */
 bool env_set(const char* name) {
-    const char* v = std::getenv(name);
+    const char* v = op_envrow_get(name);
     return v && *v;
 }
 
@@ -286,9 +284,9 @@ const openpete_game_build_t* openpete_game_pick(int argc, char** argv, int* exit
     if (neutral.help) return nullptr;
     if (entry_mode(neutral)) return mode_game;
 
-    /* The Vulkan loader's environment, written before the log file's thread
-     * and the launcher's window and device start. */
-    rhi_loader_env_prepare(openpete_config_env);
+    /* The process environment's boot values, written before the log file's
+     * thread and the launcher's window and device start. */
+    openpete_boot_environment(&neutral);
     openpete_fatal_set_interactive(!neutral.headless);
     openpete_log_init(neutral.log_format, neutral.log_level_spec
                                               ? neutral.log_level_spec

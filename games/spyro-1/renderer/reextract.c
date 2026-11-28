@@ -4,6 +4,7 @@
 #include <stdatomic.h>
 
 #include "reextract.h"
+#include "openpete_env_rows.h"
 #include "openpete_camlock.h"       /* render camera lock (G) - bracket override */
 #include "openpete_interp.h"
 #include "openpete_profile.h"          /* the re-extract's per-producer regions */
@@ -50,7 +51,7 @@ extern int openpete_ra_input_edge; /* runahead: led branch changed this tick */
  * @return 1 when enabled, else 0. */
 static int ra_rebase_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_RA_REBASE"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_RA_REBASE"); v = !(e && *e == '0'); }
     return v;
 }
 /* shown-state buffers live below the region defines (CAM_BYTES) */
@@ -239,7 +240,7 @@ static double interp_period_ns(op_time_t prev_ns, op_time_t curr_ns) {
     /* OPENPETE_INTERP_PERIOD_UNCAP=1: diagnostic only; returns the uncapped
      * span, so the sweep covers the full distinct-roll interval. */
     static int s_uncap = -1;
-    if (s_uncap < 0) { const char* e = getenv("OPENPETE_INTERP_PERIOD_UNCAP"); s_uncap = (e && *e && *e != '0'); }
+    if (s_uncap < 0) { const char* e = op_envrow_get("OPENPETE_INTERP_PERIOD_UNCAP"); s_uncap = (e && *e && *e != '0'); }
     if (s_uncap) return (double)p;
     /* Cap at one wall-time tick (g_openpete_tick_period_ns, --tick-scale
      * aware), so a sweep spans one scaled tick. */
@@ -253,7 +254,7 @@ static double interp_period_ns(op_time_t prev_ns, op_time_t curr_ns) {
  * @return 1 when pred1 is enabled, 0 for linear. */
 static int hermite_enabled(void) {
     static int e = -1;
-    if (e < 0) { const char* s = getenv("OPENPETE_INTERP_LINEAR"); e = (s && *s && *s != '0') ? 0 : 1; }
+    if (e < 0) { const char* s = op_envrow_get("OPENPETE_INTERP_LINEAR"); e = (s && *s && *s != '0') ? 0 : 1; }
     return e;
 }
 
@@ -277,7 +278,7 @@ static int hermite_enabled(void) {
  * @return 1 when enabled, else 0. */
 static int bracket_check_enabled(void) {
     static int e = -1;
-    if (e < 0) { const char* s = getenv("OPENPETE_BRACKET_CHECK"); e = (s && *s && *s != '0'); }
+    if (e < 0) { const char* s = op_envrow_get("OPENPETE_BRACKET_CHECK"); e = (s && *s && *s != '0'); }
     return e;
 }
 /** @brief FNV-1a/64 of len guest bytes at psx_addr; 0 when the span does not map. */
@@ -1215,7 +1216,7 @@ static void scratch_row_capture(scratch_region_t* r) {
     s_any_captured = 1;
     s_prod_epoch[r->producer] = s_canon_epoch_now;
     static int dbg = -1;
-    if (dbg < 0) { const char* e = getenv("OPENPETE_CANON_CAPDBG"); dbg = (e && *e && *e != '0'); }
+    if (dbg < 0) { const char* e = op_envrow_get("OPENPETE_CANON_CAPDBG"); dbg = (e && *e && *e != '0'); }
     if (dbg && (openpete_frame % 200u) == 0) {
         uint32_t w0; memcpy(&w0, r->canon, 4);
         fprintf(stderr, "[canon-cap f=%u] row=%s base=0x%08x len=0x%x word0=%08x\n",
@@ -1288,7 +1289,7 @@ static void scratch_bracket_enter(CPUState* cpu, int hold) {
     moby_native_held_scratch(hold);
     {   /* OPENPETE_LOAD_CENSUS: per-producer freshness at re-extract time. */
         static int cen = -1;
-        if (cen < 0) { const char* e = getenv("OPENPETE_LOAD_CENSUS"); cen = (e && *e && *e != '0'); }
+        if (cen < 0) { const char* e = op_envrow_get("OPENPETE_LOAD_CENSUS"); cen = (e && *e && *e != '0'); }
         static unsigned last = 0xFFFFFFFFu;
         if (cen && openpete_frame != last) { last = openpete_frame;
             fprintf(stderr, "[census f=%u BRACKET] epoch_ok=%u fresh reg=%d spy=%d shd=%d\n",
@@ -1601,7 +1602,7 @@ static int camera_cut(const openpete_interp_snapshot_t* prev2,
      * view that reads as cut every present needs its span and delta named. */
     {
         static int s_ccd = -1;
-        if (s_ccd < 0) { const char* e = getenv("OPENPETE_CAMCUT_DBG"); s_ccd = (e && *e && *e != '0'); }
+        if (s_ccd < 0) { const char* e = op_envrow_get("OPENPETE_CAMCUT_DBG"); s_ccd = (e && *e && *e != '0'); }
         if (s_ccd) {
             static uint64_t t0 = 0; static int n = 0;
             uint64_t now = openpete_phase_now_us();
@@ -1842,7 +1843,7 @@ static int particle_pools_bracket(part_save_t* save) {
      * world/4) counted separately. A moving particle that keeps snapping is
      * a 30 Hz stepper (the circling-stars class). */
     static int s_pidbg = -1;
-    if (s_pidbg < 0) { const char* e = getenv("OPENPETE_PART_INTERP_DBG"); s_pidbg = (e && *e && *e != '0'); }
+    if (s_pidbg < 0) { const char* e = op_envrow_get("OPENPETE_PART_INTERP_DBG"); s_pidbg = (e && *e && *e != '0'); }
     static long s_pi[8]; /* 0 lerp,1 noprev,2 classchg,3 lifestall,4 far,5 lerp-moving,6 classchg-moving,7 lifestall-moving */
     uint8_t* pbase = (uint8_t*)openpete_psx_to_host_span(G_PARTICLES, 4u);
     uint32_t ppool = 0; if (pbase) memcpy(&ppool, pbase, 4);
@@ -2084,7 +2085,7 @@ static void game_reextract_body(void* cpu_v) {
          * curr_tick + alpha − 1; discontinuities here ARE the on-screen judder). */
         {
             static int s_amdbg = -1;
-            if (s_amdbg < 0) { const char* e = getenv("OPENPETE_ALPHA_MAP_DBG"); s_amdbg = (e && *e && *e != '0'); }
+            if (s_amdbg < 0) { const char* e = op_envrow_get("OPENPETE_ALPHA_MAP_DBG"); s_amdbg = (e && *e && *e != '0'); }
             if (s_amdbg) {
                 extern int g_openpete_canon_lag_leg;
                 fprintf(stderr, "[alpha-map f=%u leg=%s] now=%.3fms raw=%.3fms curr_ns=%.3fms period=%.3fms alpha_raw=%.3f tick=%u\n",
@@ -2194,7 +2195,7 @@ static void game_reextract_body(void* cpu_v) {
          * monotonically - a sawtooth (jump forward then back) is the canonical-
          * vs-intermediate strobe (ghosting). */
         static int lt = -1;
-        if (lt < 0) { const char* e = getenv("OPENPETE_LAG_TRACE"); lt = (e && *e && *e != '0'); }
+        if (lt < 0) { const char* e = op_envrow_get("OPENPETE_LAG_TRACE"); lt = (e && *e && *e != '0'); }
         if (lt) {
             const int32_t* ip = (const int32_t*)(cam + CAM_OFF_POS);
             const int32_t* pp = (const int32_t*)(pcam + CAM_OFF_POS);
@@ -2489,7 +2490,7 @@ static void game_reextract_body(void* cpu_v) {
                              * trace for mobys of that class (jitter forensics). */
                             {
                                 static long s_ptcls = -2;
-                                if (s_ptcls == -2) { const char* e = getenv("OPENPETE_MOBY_POSTRACE_CLS"); s_ptcls = e ? strtol(e, NULL, 0) : -1; }
+                                if (s_ptcls == -2) { const char* e = op_envrow_get("OPENPETE_MOBY_POSTRACE_CLS"); s_ptcls = e ? strtol(e, NULL, 0) : -1; }
                                 uint16_t tcls; memcpy(&tcls, mh + 0x36, 2);
                                 if (s_ptcls >= 0 && (s_ptcls == 0xFFFF || tcls == (uint16_t)s_ptcls)) {
                                     int32_t lv2[3];
@@ -2617,7 +2618,7 @@ static void game_reextract_body(void* cpu_v) {
     {
         static long s_cl_frame = -2;
         if (s_cl_frame == -2) {
-            const char* e = getenv("OPENPETE_CAMLOCK_FRAME");
+            const char* e = op_envrow_get("OPENPETE_CAMLOCK_FRAME");
             s_cl_frame = (e && *e) ? atol(e) : -1;
         }
         if (s_cl_frame >= 0 && !openpete_camlock_active() &&
@@ -2771,7 +2772,7 @@ static void game_reextract_body(void* cpu_v) {
      * SCENE lines to attribute "mobys visible during a level transition". */
     {
         static int s_census = -1;
-        if (s_census < 0) { const char* e = getenv("OPENPETE_LOAD_CENSUS"); s_census = (e && *e && *e != '0'); }
+        if (s_census < 0) { const char* e = op_envrow_get("OPENPETE_LOAD_CENSUS"); s_census = (e && *e && *e != '0'); }
         if (s_census) {
             uint32_t m = 0;
             for (int p = 0; p < RP_COUNT; p++) if (render_path_canon_drawn((render_path_t)p)) m |= 1u << p;
@@ -2800,7 +2801,7 @@ static void game_reextract_body(void* cpu_v) {
     cut_obj_present_end();
 
     static int dbg = -1;
-    if (dbg < 0) { const char* e = getenv("OPENPETE_REEXTRACT_DBG"); dbg = (e && *e && *e != '0'); }
+    if (dbg < 0) { const char* e = op_envrow_get("OPENPETE_REEXTRACT_DBG"); dbg = (e && *e && *e != '0'); }
     if (dbg) {
         static unsigned n = 0, last_frame = 0; static double amin = 2.0, amax = -1.0;
         if (cam_bracketed) { if (alpha < amin) amin = alpha; if (alpha > amax) amax = alpha; }

@@ -11,9 +11,6 @@
 
 #include "openpete.h"
 #include "openpete_config.h"
-extern "C" {
-#include "rhi.h"   /* rhi_loader_env_prepare; no C++ guard of its own */
-}
 #include "openpete_fatal.h"
 #include "openpete_disc_build.h"
 #include "openpete_identify.h"
@@ -331,10 +328,10 @@ int openpete_game_main(int argc, char** argv) {
     if (neutral.config_report || neutral.keys_report)
         return report_mode(argc, argv, &neutral);
 
-    /* The Vulkan loader's environment, written before the log file's thread
-     * and any window or device start; a no-op when the launcher's pick
-     * already wrote it. */
-    rhi_loader_env_prepare(openpete_config_env);
+    /* The process environment's boot values, written before the log file's
+     * thread and any window or device start; a no-op when the launcher's
+     * pick already wrote them. */
+    openpete_boot_environment(&neutral);
 
     /* The logger and its file mirror come up before the module attach,
      * so a first-boot module build that fails is recorded in the file.

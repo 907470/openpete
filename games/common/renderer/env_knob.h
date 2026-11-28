@@ -15,6 +15,7 @@
 #define OPENPETE_RENDERER_ENV_KNOB_H
 
 #include <stdlib.h>
+#include "openpete_env_rows.h"
 #include <string.h>
 
 /* Boolean knob: true when the variable is set to anything but "0".
@@ -22,7 +23,7 @@
 #define ENV_FLAG_LATCH(slot, var)                                           \
     do {                                                                    \
         if ((slot) < 0) {                                                   \
-            const char* env_knob_e_ = getenv(var);                          \
+            const char* env_knob_e_ = op_envrow_get(var);                          \
             (slot) = (env_knob_e_ && *env_knob_e_ && *env_knob_e_ != '0');  \
         }                                                                   \
     } while (0)
@@ -32,7 +33,7 @@
 #define ENV_INT_LATCH(slot, var, dflt)                                      \
     do {                                                                    \
         if ((slot) == -2) {                                                 \
-            const char* env_knob_e_ = getenv(var);                          \
+            const char* env_knob_e_ = op_envrow_get(var);                          \
             (slot) = (env_knob_e_ && *env_knob_e_) ? atoi(env_knob_e_)      \
                                                    : (dflt);                \
         }                                                                   \
@@ -59,7 +60,7 @@ typedef struct { int lo, hi; } env_frame_range_t;
 static inline int env_frame_range_active(env_frame_range_t* r, const char* var,
                                          unsigned frame) {
     if (r->lo == -2) {
-        const char* e = getenv(var);
+        const char* e = op_envrow_get(var);
         r->lo = r->hi = -1;
         if (e && *e) {
             const char* dash = strchr(e, '-');

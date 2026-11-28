@@ -14,6 +14,7 @@
  * resolved id: the hash covers exactly what was uploaded, never a guessed
  * VRAM region. */
 #include "texture_pack.h"
+#include "openpete_env_rows.h"
 #include "openpete_crash.h"
 #include "openpete_discontinuity.h"
 #include "openpete_mods.h" /* asset-overlay roots */
@@ -625,7 +626,7 @@ static void tp_decode_prefetch_all(void) {
     /* OPENPETE_TEXPACK_PREFETCH=0 leaves every entry on the on-demand path -
      * a diagnostic leg for pricing the prefetch against the contention it
      * causes while it runs. */
-    const char *pf = getenv("OPENPETE_TEXPACK_PREFETCH");
+    const char *pf = op_envrow_get("OPENPETE_TEXPACK_PREFETCH");
     if (pf && *pf == '0') {
         fprintf(stderr, "%s", "[texpack] prefetch disabled; replacements "
                 "decode on first draw\n");
@@ -665,7 +666,7 @@ static void tp_repl_scan(void)
     mod_cvec_clear(&s_pack);
     tp_match_reset();
     /* Precedence: --texpack-dir override > OPENPETE_TEXPACK_DIR env > built-in dir. */
-    const char *env = getenv("OPENPETE_TEXPACK_DIR");
+    const char *env = op_envrow_get("OPENPETE_TEXPACK_DIR");
     if (s_dir_override[0]) {
         snprintf(s_repl_dir, sizeof s_repl_dir, "%s", s_dir_override);
     } else if (env && *env) {
@@ -786,7 +787,7 @@ void texture_pack_on_restore(void) { SDL_LockMutex(reg_mx()); texture_pack_on_re
 
 void texture_pack_shutdown(void)
 {
-    if (getenv("OPENPETE_TEXPACK_DUMP_REGISTRY")) texture_pack_debug_dump();
+    if (op_envrow_get("OPENPETE_TEXPACK_DUMP_REGISTRY")) texture_pack_debug_dump();
     if (s_repl_active)
         fprintf(stderr, "[texpack] served=%llu draws (symbolic=%llu hash=%llu)\n",
                 (unsigned long long)(s_served[0] + s_served[1]),
@@ -1525,7 +1526,7 @@ static void tp_census_report(void)
 void texture_pack_cat_census(const texture_pack_id *id, int category, unsigned tag)
 {
     if (s_census_on < 0) {
-        const char *e = getenv("OPENPETE_TEXPACK_CATCENSUS");
+        const char *e = op_envrow_get("OPENPETE_TEXPACK_CATCENSUS");
         s_census_on = (e && *e && *e != '0');
         if (s_census_on) {
             s_census = calloc(TP_CENSUS_SLOTS, sizeof *s_census);
@@ -1611,7 +1612,7 @@ void texture_pack_dump_draw(const texture_pack_id *id,
 {
     static const char *dir = NULL;
     static int checked = 0;
-    if (!checked) { checked = 1; dir = getenv("OPENPETE_TEXPACK_DUMP_DIR"); }
+    if (!checked) { checked = 1; dir = op_envrow_get("OPENPETE_TEXPACK_DUMP_DIR"); }
     if (!dir || !*dir || !id) return;
 
     uint64_t key = id->thash ^ (id->phash * 0x9E3779B97F4A7C15ull) ^ (uint64_t)id->bpp;

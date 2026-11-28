@@ -6,6 +6,7 @@
 // symbol's address comes from the running game's stub table.
 
 #include "psx_runtime_internal.h"
+#include "openpete_env_rows.h"
 #include "openpete_game_runtime.h"
 #include "psyq/psyq_game_hooks.h"
 
@@ -51,7 +52,7 @@ static uint32_t stub_addr(const char* name) {
 void psyq_stub_hit(const char* name, CPUState* cpu) {
     const uint32_t addr = stub_addr(name);
     if (s_continue < 0) {
-        const char* e = getenv("OPENPETE_PSYQ_STUB_CONTINUE");
+        const char* e = op_envrow_get("OPENPETE_PSYQ_STUB_CONTINUE");
         s_continue = (e && *e && *e != '0') ? 1 : 0;
     }
 

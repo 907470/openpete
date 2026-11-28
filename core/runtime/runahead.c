@@ -5,6 +5,7 @@
 // speculation that ends away from its snapshot's park site.
 
 #include "runahead.h"
+#include "openpete_env_rows.h"
 #include "host_state_ops.h"
 #include "run_internal.h"
 
@@ -44,7 +45,7 @@ extern void PsyX_SPUAL_Speculate(int on, int commit);
 int ra_pc_on(void) {
     static int v = -1;
     if (v < 0) {
-        const char* e = getenv("OPENPETE_RA_PREDICT_CHECK");
+        const char* e = op_envrow_get("OPENPETE_RA_PREDICT_CHECK");
         v = (e && *e && *e != '0') ? atoi(e) : 0;
         if (v < 0) v = 0;
     }

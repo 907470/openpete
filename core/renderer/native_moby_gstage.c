@@ -1,6 +1,7 @@
 /* native_moby_gstage.c - the moby vertex stage's readback against the CPU
  * projection (OPENPETE_MOBY_GSTAGE_AB); see openpete_moby_gstage.h. */
 #include "openpete_moby_gstage.h"
+#include "openpete_env_rows.h"
 
 #include "rhi.h"
 #include "openpete_mutex_once.h"
@@ -71,8 +72,8 @@ static struct {
 int openpete_gsab_on(void)
 {
     if (s_gs.on < 0) {
-        const char *e = getenv("OPENPETE_MOBY_GSTAGE_AB");
-        const char *c = getenv("OPENPETE_MOBY_GSTAGE_AB_NEGCTL");
+        const char *e = op_envrow_get("OPENPETE_MOBY_GSTAGE_AB");
+        const char *c = op_envrow_get("OPENPETE_MOBY_GSTAGE_AB_NEGCTL");
         s_gs.negctl = c && *c && *c != '0';
         s_gs.on = e && *e && *e != '0';
     }

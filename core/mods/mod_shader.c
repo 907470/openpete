@@ -23,6 +23,7 @@
  */
 
 #include "openpete_mods.h"
+#include "openpete_env_rows.h"
 #include "openpete_atomic_file.h"
 #include "openpete_log.h"
 #include "mod_vec.h"
@@ -200,7 +201,7 @@ static int shader_spv_contract(const uint32_t* w, size_t n) {
  * @param id The mod id, for log lines. */
 static void shader_move_tables(mod_shader_t* sh, const char* id) {
     static const char k_material_fn[] = "op_material(";
-    const char* off = getenv("OPENPETE_MOD_SPV_CDATA");
+    const char* off = op_envrow_get("OPENPETE_MOD_SPV_CDATA");
     if ((off && strcmp(off, "0") == 0) || sh->stage != OPENPETE_MOD_GLSL_STAGE_FRAG ||
         !openpete_mod_spv_has_name(sh->spv, sh->spv_words, k_material_fn, sizeof k_material_fn - 1))
         return;
@@ -480,7 +481,7 @@ static openpete_mod_link_ctx_t* link_ctx(void) {
 
 /** @brief Return whether registration decides composition members at once (OPENPETE_MATERIAL_LINK_EAGER=1), a census instrument; read on each call. */
 static int link_eager(void) {
-    const char* e = getenv("OPENPETE_MATERIAL_LINK_EAGER");
+    const char* e = op_envrow_get("OPENPETE_MATERIAL_LINK_EAGER");
     return e && *e && *e != '0';
 }
 

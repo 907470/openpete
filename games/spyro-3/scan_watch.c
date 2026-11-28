@@ -1,6 +1,7 @@
 // games/spyro-3/scan_watch.c - see scan_watch.h.
 
 #include "scan_watch.h"
+#include "openpete_env_rows.h"
 #include "openpete_fiber.h"
 #include "openpete_log.h"
 #include "openpete_mods.h"
@@ -411,7 +412,7 @@ static void exit_report(void) {
 
 void spyro3_scan_watch_boot(CPUState* cpu) {
     atexit(exit_report);
-    const char* poke = getenv("OPENPETE_S3_SCAN_POKE");
+    const char* poke = op_envrow_get("OPENPETE_S3_SCAN_POKE");
     if (poke && *poke &&
         sscanf(poke, "%u:%x:%x", &s_poke_frame, &s_poke_addr, &s_poke_value) == 3)
         s_poke_armed = 1;
@@ -419,7 +420,7 @@ void spyro3_scan_watch_boot(CPUState* cpu) {
     if (!openpete_mods_guest_guard_compares())
         OPL_INFO_F("s3-scan", "scan guard off (--scan-guard 0): a mod's stores into the "
                               "scanned code ranges persist");
-    const char* env = getenv("OPENPETE_S3_SCAN_WATCH");
+    const char* env = op_envrow_get("OPENPETE_S3_SCAN_WATCH");
     const int watch = env && *env && *env != '0';
     if (!cpu || !watch || !shadows_ready()) return;
     OPL_INFO_F("s3-scan", "store watch armed");

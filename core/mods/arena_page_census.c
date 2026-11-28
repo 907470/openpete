@@ -20,6 +20,7 @@
 // with openpete_mods_arena_owner_use, the figures the Mods panel draws.
 
 #include "openpete_mods.h"
+#include "openpete_env_rows.h"
 #include "openpete_fiber.h"
 #include "openpete_mod_api.h"
 
@@ -291,7 +292,7 @@ static void pc_report(void) {
     OP_ROLE_ASSERT(sim);
     pc_emit(stderr);
     pc_panel_check(stderr);
-    const char* e = getenv("OPENPETE_ARENA_PAGE_CENSUS");
+    const char* e = op_envrow_get("OPENPETE_ARENA_PAGE_CENSUS");
     if (e && strcmp(e, "1") != 0) {
         FILE* f = fopen(e, "a");
         if (f) { pc_emit(f); pc_panel_check(f); fclose(f); }
@@ -303,7 +304,7 @@ static void pc_report(void) {
  * @return 1 when the census is on. */
 static int pc_armed(void) {
     if (s_on >= 0) return s_on;
-    const char* e = getenv("OPENPETE_ARENA_PAGE_CENSUS");
+    const char* e = op_envrow_get("OPENPETE_ARENA_PAGE_CENSUS");
     s_on = e && *e && *e != '0' && pc_init_buffers();
     if (s_on) {
         memset(&s_own[PC_OWNERS_MAX], 0, sizeof s_own[PC_OWNERS_MAX]);

@@ -8,6 +8,7 @@
  * with nothing but tomlc99 in the link line. */
 
 #include "openpete_host_mouse.h"   /* OPENPETE_MOUSE_OWNED_* */
+#include "openpete_env_rows.h"
 #include "openpete_input_log.h"
 #include "openpete_keymap.h"
 #include "openpete_log.h"
@@ -1040,7 +1041,7 @@ static int km_hold_overlap(int a, const km_source_t* sa, int b, const km_source_
 static int km_mutate_no_v22(void) {
     static int v = -1;
     if (v < 0) {
-        const char* e = getenv("OPENPETE_REBIND_MUTATE_NO_V22");
+        const char* e = op_envrow_get("OPENPETE_REBIND_MUTATE_NO_V22");
         v = (e && *e && *e != '0') ? 1 : 0;
     }
     return v;
@@ -2191,7 +2192,7 @@ static int km_editable(int a) {
 static int km_mutate_no_capture_term(void) {
     static int v = -1;
     if (v < 0) {
-        const char* e = getenv("OPENPETE_REBIND_MUTATE_NO_CAPTURE_TERM");
+        const char* e = op_envrow_get("OPENPETE_REBIND_MUTATE_NO_CAPTURE_TERM");
         v = (e && *e && *e != '0') ? 1 : 0;
     }
     return v;

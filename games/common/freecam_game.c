@@ -29,6 +29,7 @@
 // intentional, opt-in gameplay-state divergence for inspecting a level.
 
 #include "freecam_game.h"
+#include "openpete_env_rows.h"
 #include "game_layout.h"        /* game_layout.cam: the pose bytes */
 #include "game_extras.h"        /* game_is_gameplay_live */
 #include "openpete_freecam.h"
@@ -142,7 +143,7 @@ static int matrix_check_armed(int32_t* roll) {
     static int s_armed = -1;
     static int32_t s_roll;
     if (s_armed < 0) {
-        const char* e = getenv("OPENPETE_FREECAM_MATRIX_CHECK");
+        const char* e = op_envrow_get("OPENPETE_FREECAM_MATRIX_CHECK");
         s_armed = (e && *e) ? 1 : 0;
         s_roll  = (e && strncmp(e, "roll=", 5) == 0) ? atoi(e + 5) : 0;
     }
@@ -750,7 +751,7 @@ static void freecam_path_step(CPUState* cpu, int committed) {
         st->ang[2] = angle_wrap(s_pose.roll);
     }
     /* OPENPETE_FCPATH_LOG: the committed path key and pose of each tick. */
-    if (committed && getenv("OPENPETE_FCPATH_LOG"))
+    if (committed && op_envrow_get("OPENPETE_FCPATH_LOG"))
         fprintf(stderr, "[fcpath] vbl=%lu seg=%d t=%d pose=(%d,%d,%d) yaw=%d pitch=%d roll=%d\n",
                 (unsigned long)openpete_feed_key_now(), s_path.seg, s_path.t, s_pose.x, s_pose.y, s_pose.z,
                 s_pose.yaw, s_pose.pitch, s_pose.roll);
@@ -1028,7 +1029,7 @@ static void freecam_drive(CPUState* cpu) {
     {
         static int s_have_spin = -1; static int s_spin;
         if (s_have_spin < 0) {
-            const char* e = getenv("OPENPETE_FREECAM_SPIN");
+            const char* e = op_envrow_get("OPENPETE_FREECAM_SPIN");
             s_spin = e ? atoi(e) : 0;
             s_have_spin = 1;
         }
@@ -1079,7 +1080,7 @@ static void freecam_drive(CPUState* cpu) {
     {
         static int32_t s_drift[3]; static int s_have_drift = -1;
         if (s_have_drift < 0) {
-            const char* e = getenv("OPENPETE_FREECAM_DRIFT");
+            const char* e = op_envrow_get("OPENPETE_FREECAM_DRIFT");
             s_have_drift = 0;
             if (e && *e) {
                 char* end;
@@ -1237,7 +1238,7 @@ static int player_pose_read_entry(const char* e, size_t len, int k) {
 static int player_pose_pending(void) {
     if (s_pose_n < 0) {
         s_pose_n = 0;
-        const char* pose = getenv("OPENPETE_PLAYER_POSE");
+        const char* pose = op_envrow_get("OPENPETE_PLAYER_POSE");
         for (const char* e = pose; e && *e; ) {
             const char* semi = strchr(e, ';');
             const size_t len = semi ? (size_t)(semi - e) : strlen(e);
@@ -1300,7 +1301,7 @@ int game_read_player_pose(CPUState* cpu, int32_t* out_x, int32_t* out_y, int32_t
  * @return The VBL, or -1 when unset, to engage as soon as the level is
  *         live. */
 static int freecam_engage_vbl(void) {
-    const char* at = getenv("OPENPETE_FREECAM_AT_VBL");
+    const char* at = op_envrow_get("OPENPETE_FREECAM_AT_VBL");
     return (at && *at) ? atoi(at) : -1;
 }
 
@@ -1324,8 +1325,8 @@ void freecam_maybe_autoengage(CPUState* cpu) {
     if (s_done) return;
     if (player_pose_pending()) return;   /* the placement fires first */
     const char* pose = openpete_config_env("OPENPETE_FREECAM_POSE");
-    const char* path = getenv("OPENPETE_FREECAM_PATH");
-    const char* eng  = getenv("OPENPETE_FREECAM");
+    const char* path = op_envrow_get("OPENPETE_FREECAM_PATH");
+    const char* eng  = op_envrow_get("OPENPETE_FREECAM");
     int want = (pose && *pose) || (path && *path) ||
                (eng && *eng && *eng != '0');
     if (!want || openpete_freecam_active()) { s_done = 1; return; }

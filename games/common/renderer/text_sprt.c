@@ -27,6 +27,7 @@
 // unchanged, so no gameplay-readable byte moves.
 
 #include "feature_registry.h"
+#include "openpete_env_rows.h"
 #include "psx_runtime_internal.h"
 #include "openpete_native_render.h"
 #include "openpete_recomp_module.h"
@@ -52,7 +53,7 @@ static unsigned s_chains, s_glyphs;
  *         '0', else 0. */
 static int census_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_TEXT_SPRT_CENSUS"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_TEXT_SPRT_CENSUS"); v = (e && *e && *e != '0'); }
     return v;
 }
 

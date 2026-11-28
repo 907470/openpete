@@ -31,6 +31,7 @@
 // and restores the originals within one decode (moby_frame_patch_apply).
 
 #include "openpete_fiber.h"  /* openpete_feed_key_now: instrument line labels */
+#include "openpete_env_rows.h"
 #include "feature_registry.h"
 #include "renderer/orchestrator.h"  /* the canonical-render epoch + producer-camera brackets */
 #include "renderer/moby.h"          /* this feeder's exported entries */
@@ -1557,7 +1558,7 @@ static _Thread_local double (*t_ph_dst)[3]; /* the running decode's capture targ
  * @return 1 when on, else 0. */
 static int pose_hold_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_POSE_HOLD"); s = !(e && *e == '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_POSE_HOLD"); s = !(e && *e == '0'); }
     return s;
 }
 /** @brief Whether two poses name the same keyframes at the same blend.
@@ -1658,7 +1659,7 @@ static long     s_rt_cnt[RT_N];
  * @return 1 when the variable begins with '1', else 0. */
 static int rank_time_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_TIME"); s = e && *e == '1'; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_TIME"); s = e && *e == '1'; }
     return s;
 }
 #if defined(__x86_64__) || defined(__i386__)
@@ -1895,7 +1896,7 @@ static unsigned s_msp_rleft = MSP_RSTRIDE;  /* records to the next sampled recor
  * @return 1 when on. */
 static int msp_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_SUBSTAGE"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SUBSTAGE"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -2101,7 +2102,7 @@ static void moby_mf_bound_check(const int M[3][3], const float Mf_probe[3][3], c
                                 double vx, double vy, double vz, double ofx, double ofy, const ngte_view* v,
                                 double sx, double sy, double z) {
     static int s_on = -1; static long s_n, s_over, s_overp; static double s_worst; static unsigned s_next;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_MOBY_MF_BOUND"); s_on = e && *e == '1'; }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_MF_BOUND"); s_on = e && *e == '1'; }
     if (!s_on || !(z > 0.0 && v->H_canon < 2.0 * z)) return;
     float Mu[3][3];
     ngte_mat_unit_f(M, Mu);
@@ -2235,7 +2236,7 @@ static uint32_t moby_rec_gsab_flags(int gpf, int do_blend, int blend_p) {
  * @return 1 when set. */
 static int moby_verify_negctl(void) {
     static int s_negctl = -1;
-    if (s_negctl < 0) { const char* e = getenv("OPENPETE_MOBY_VERIFY_NEGCTL");
+    if (s_negctl < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_VERIFY_NEGCTL");
                         s_negctl = (e && *e && *e != '0') ? 1 : 0; }
     return s_negctl;
 }
@@ -2268,7 +2269,7 @@ static void moby_keyframe_vertex(CPUState* cpu, vstream* A, vstream* B, double t
 static void moby_depthdbg(uint32_t header, uint32_t w0, const int TR_raw[3], const double TR_frac[3]) {
     static int s_dd = -1; static int df0, df1;
     if (s_dd < 0) {
-        const char* e = getenv("OPENPETE_DEPTHDBG");
+        const char* e = op_envrow_get("OPENPETE_DEPTHDBG");
         s_dd = (e && sscanf(e, "%d,%d", &df0, &df1) == 2) ? 1 : 0;
     }
     if (s_dd != 1 || (int)openpete_frame < df0 || (int)openpete_frame > df1) return;
@@ -2326,13 +2327,13 @@ static int s_pc_prefix;
  * @return The mode. */
 static int pc_mode(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_POSE_CACHE"); v = (e && *e) ? atoi(e) : 1; if (v < 0 || v > 2) v = 1; }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_POSE_CACHE"); v = (e && *e) ? atoi(e) : 1; if (v < 0 || v > 2) v = 1; }
     return v;
 }
 
 /** @brief Print the cache's engagement at exit: sub-tick decodes looked up, filed, hit, mismatched (mode 2), refused for room, and vertices hit. */
 static void pc_report(void) {
-    if (pc_mode() == 2 || getenv("OPENPETE_MOBY_POSE_CACHE_REPORT"))
+    if (pc_mode() == 2 || op_envrow_get("OPENPETE_MOBY_POSE_CACHE_REPORT"))
         fprintf(stderr, "[pose-cache] mode=%d decodes=%ld filed=%ld hits=%ld mismatches=%ld full=%ld verts_hit=%ld unfilled=%ld\n",
                 pc_mode(), s_pc_dec, s_pc_filed, s_pc_hit, s_pc_bad, s_pc_full, s_pc_vhit, s_pc_unfilled);
 }
@@ -2795,7 +2796,7 @@ static int s_mfc_on = -1, s_mfc_n, s_mfc_hp, s_mfc_lp, s_mfc_lpfx, s_mfc_skip;
 /** @brief Whether OPENPETE_MOBY_FADE_CENSUS counts this walk: the variable set and --no-lod on.
  * @return 1 when counting. */
 static int moby_fade_census_on(void) {
-    if (s_mfc_on < 0) { const char* e = getenv("OPENPETE_MOBY_FADE_CENSUS"); s_mfc_on = (e && *e && *e != '0') ? *e - '0' : 0; }
+    if (s_mfc_on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_FADE_CENSUS"); s_mfc_on = (e && *e && *e != '0') ? *e - '0' : 0; }
     return s_mfc_on && openpete_no_lod;
 }
 
@@ -3302,7 +3303,7 @@ static long s_tier_mirror_ok, s_tier_mirror_bad;
  *         else 0. */
 static int tier_dbg_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_TIER_DBG"); s = (e && *e && *e != '0') ? 1 : 0; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_TIER_DBG"); s = (e && *e && *e != '0') ? 1 : 0; }
     return s;
 }
 
@@ -3359,7 +3360,7 @@ static const openpete_interp_obj_t* moby_interp_find(uint32_t moby) {
  * @return The traced Moby address, or 0. */
 static uint32_t moby_trace_target(void) {
     static uint32_t t = 0xFFFFFFFFu;
-    if (t == 0xFFFFFFFFu) { const char* e = getenv("OPENPETE_MOBY_TRACE");
+    if (t == 0xFFFFFFFFu) { const char* e = op_envrow_get("OPENPETE_MOBY_TRACE");
                             t = e ? (uint32_t)strtoul(e, NULL, 0) : 0u; }
     return t;
 }
@@ -3423,7 +3424,7 @@ static long     s_cen_tint_n[CEN_TINT];
  *         else 0. */
 static int special_census_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_SPECIAL_CENSUS"); s = (e && *e && *e != '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SPECIAL_CENSUS"); s = (e && *e && *e != '0'); }
     return s;
 }
 /** @brief Print the special-face census line to stderr and restart the screen box.
@@ -3527,7 +3528,7 @@ static void moby_tint_census(const rec_meta* R) {
 static void rowscale_census(const char* src, uint32_t rec, uint32_t moby, int row, double sc) {
     static const char* s_path = NULL;
     static int s_init = 0;
-    if (!s_init) { s_init = 1; s_path = getenv("OPENPETE_ROWSCALE_CENSUS"); }
+    if (!s_init) { s_init = 1; s_path = op_envrow_get("OPENPETE_ROWSCALE_CENSUS"); }
     if (!s_path || !*s_path) return;
     FILE* fp = fopen(s_path, "a");
     if (!fp) return;
@@ -3667,14 +3668,14 @@ static moby_wface_t s_fsc_tmp[8192];   /* census face decode scratch */
  * @return 1 when on. */
 static int moby_fog_sat_on(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_FOG_SAT_CULL"); on = (e && *e && *e != '0') ? 1 : 0; }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_FOG_SAT_CULL"); on = (e && *e && *e != '0') ? 1 : 0; }
     return on;
 }
 
 /** @brief Whether OPENPETE_FOG_SAT_CENSUS is set (not "0"); latched.
  * @return 1 when counting. */
 static int moby_fog_sat_census_on(void) {
-    if (s_fsc_on < 0) { const char* e = getenv("OPENPETE_FOG_SAT_CENSUS"); s_fsc_on = (e && *e && *e != '0') ? 1 : 0; }
+    if (s_fsc_on < 0) { const char* e = op_envrow_get("OPENPETE_FOG_SAT_CENSUS"); s_fsc_on = (e && *e && *e != '0') ? 1 : 0; }
     return s_fsc_on;
 }
 
@@ -3993,7 +3994,7 @@ static void moby_centre_at(CPUState* cpu, uint32_t moby, const double woff[3], d
      * Rate-limited to a dozen lines a second. */
     {
         static int s_rm = -1;
-        if (s_rm < 0) { const char* e = getenv("OPENPETE_REG_INTERP_MISS"); s_rm = (e && *e && *e != '0'); }
+        if (s_rm < 0) { const char* e = op_envrow_get("OPENPETE_REG_INTERP_MISS"); s_rm = (e && *e && *e != '0'); }
         if (s_rm && s_view.cam_interp && !fpos_hit) {
             static uint64_t t0 = 0; static int nn = 0;
             uint64_t nowp = openpete_phase_now_us();
@@ -4021,7 +4022,7 @@ static void moby_centre_at(CPUState* cpu, uint32_t moby, const double woff[3], d
  * @param cpu The guest CPU state, read only. */
 static void moby_build_validate(CPUState* cpu) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e=getenv("OPENPETE_MOBY_BUILDDBG"); s_on = (e&&*e&&*e!='0'); }
+    if (s_on < 0) { const char* e=op_envrow_get("OPENPETE_MOBY_BUILDDBG"); s_on = (e&&*e&&*e!='0'); }
     if (!s_on) return;
     /* Sample across the demo's level loads (varied class / m_scale / blend) rather
      * than once: print on each crossing of a ~1500-frame grid, up to 12 reports. */
@@ -4345,7 +4346,7 @@ static int append_revealed_regular_inner(CPUState* cpu) OP_REQUIRES(sim) {
      * the target frame, so a missing edge moby can be attributed to its
      * skip gate without a rebuild. */
     static unsigned s_rdbg = 0xFFFFFFFFu;
-    if (s_rdbg == 0xFFFFFFFFu) { const char* e = getenv("OPENPETE_REVEAL_DBG");
+    if (s_rdbg == 0xFFFFFFFFu) { const char* e = op_envrow_get("OPENPETE_REVEAL_DBG");
                                  s_rdbg = e ? (unsigned)strtoul(e, NULL, 0) : 0xFFFFFFFEu; }
     int rdbg = (openpete_frame >= s_rdbg && openpete_frame <= s_rdbg + 1u);
     static uint32_t revlist[MAX_RECORDS];   /* this call's reveals (hysteresis publish) */
@@ -4928,7 +4929,7 @@ static void moby_reveal_census_print(const moby_reveal_census_t* c, moby_reveal_
  * @param kind The model kind the walk covered. */
 static void reveal_census_print(const moby_reveal_census_t* c, moby_reveal_kind_t kind) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_REVEAL_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_REVEAL_CENSUS"); on = (e && *e && *e != '0'); }
     if (!on || s_in_reextract) return;
     fprintf(stderr, "[reveal-census vbl=%u key=%u kind=%s] cand=%ld occl=%ld added=%d confirmed=%ld "
                     "sector_rejected=%ld sector_added=%d sector_shown=%ld\n",
@@ -5019,7 +5020,7 @@ int moby_reveal_candidates(CPUState* cpu, moby_reveal_kind_t kind) OP_REQUIRES(s
  * @param sub Nonzero for a sub-tick re-extract pass. */
 static void occl_pass_census(const char* mat, int sub) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_OCCL_LEG_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_OCCL_LEG_CENSUS"); on = (e && *e && *e != '0'); }
     if (!on) return;
     static long pc, ps;
     fprintf(stderr, "[mocc-pass key=%u leg=%s mat=%s] culled=%ld seen=%ld\n",
@@ -5042,7 +5043,7 @@ static int      s_qcand_n = -1;
  * @return 1 when on, else 0. */
 static int qmiss_census_on(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_MOBY_QMISS_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_QMISS_CENSUS"); on = (e && *e && *e != '0'); }
     return on;
 }
 
@@ -5285,7 +5286,7 @@ static void moby_trail_latch(CPUState* cpu) OP_REQUIRES(sim) {
  * @return 1 when the trailing-edge records are on. */
 static int trail_enabled(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_MOBY_TRAIL"); on = !(e && *e == '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_TRAIL"); on = !(e && *e == '0'); }
     return on;
 }
 
@@ -5583,10 +5584,10 @@ static int moby_otbias_latch(int* slot, const char* var) {
     static int s_master = -1;
     if (*slot < 0) {
         if (s_master < 0) {
-            const char* m = getenv("OPENPETE_MOBY_OTBIAS");
+            const char* m = op_envrow_get("OPENPETE_MOBY_OTBIAS");
             s_master = !(m && *m == '0');
         }
-        const char* e = getenv(var);
+        const char* e = op_envrow_get(var);
         *slot = s_master && !(e && *e == '0');
     }
     return *slot;
@@ -5859,7 +5860,7 @@ static long s_mnear_at = -1;   /* -1 unparsed, 0 off, 1 every key, else the key 
  * @return Nonzero when the census is on. */
 static int mnear_on(void) {
     if (s_mnear_at < 0) {
-        const char* e = getenv("OPENPETE_MOBY_NEAR_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_MOBY_NEAR_CENSUS");
         if (!e || !*e || *e == '0') s_mnear_at = 0;
         else if (!strcmp(e, "all")) s_mnear_at = 1;
         else { s_mnear_at = strtol(e, NULL, 10); if (s_mnear_at < 1) s_mnear_at = 1; }
@@ -6659,9 +6660,9 @@ static int moby_late_trace_on(void);
 static int sim_proj_defer_on(int* check) {
     static int on = -1, chk = 0;
     if (on < 0) {
-        const char* e = getenv("OPENPETE_MOBY_SIM_PROJ_DEFER");
+        const char* e = op_envrow_get("OPENPETE_MOBY_SIM_PROJ_DEFER");
         on = !(e && *e == '0');
-        const char* c = getenv("OPENPETE_MOBY_SIM_PROJ_DEFER_CHECK");
+        const char* c = op_envrow_get("OPENPETE_MOBY_SIM_PROJ_DEFER_CHECK");
         chk = c && *c && *c != '0';
     }
     *check = chk;
@@ -7551,7 +7552,7 @@ static struct {
 /** @brief Whether OPENPETE_FCACHE_CHECK is set (latched on first use).
  * @return Nonzero when the rewrite check runs. */
 static int fcache_check_on(void) {
-    if (s_fck.on < 0) { const char* e = getenv("OPENPETE_FCACHE_CHECK"); s_fck.on = (e && *e && *e != '0') ? 1 : 0; }
+    if (s_fck.on < 0) { const char* e = op_envrow_get("OPENPETE_FCACHE_CHECK"); s_fck.on = (e && *e && *e != '0') ? 1 : 0; }
     return s_fck.on;
 }
 
@@ -7864,7 +7865,7 @@ static void moby_clerp_report(void) {
 static void moby_clerp_census(const rec_meta* R) {
     static int s = -1;
     if (s < 0) {
-        const char* e = getenv("OPENPETE_MOBY_CLERP_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_MOBY_CLERP_CENSUS");
         s = (e && *e && *e != '0');
         if (s) atexit(moby_clerp_report);
     }
@@ -7965,7 +7966,7 @@ static void moby_record_world_buckets(CPUState* cpu, const rec_meta* R,
 static int moby_world_key_on(void) {
     static int s_on = -1;
     if (s_on < 0) {
-        const char* e = getenv("OPENPETE_MOBY_WORLD_KEY");
+        const char* e = op_envrow_get("OPENPETE_MOBY_WORLD_KEY");
         s_on = game_layout.terrain.slot_ot_contest && !(e && *e == '0');
     }
     return s_on;
@@ -8134,7 +8135,7 @@ static uint8_t rec_single_bucket(const rec_meta* R) {
  * @param cls Its class. */
 static void moby_classdbg_line(CPUState* cpu, uint32_t mob, uint16_t cls) {
     static int clsdbg = -1;
-    if (clsdbg < 0) { const char* e = getenv("OPENPETE_MOBY_CLASSDBG"); clsdbg = (e && *e && *e != '0'); }
+    if (clsdbg < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_CLASSDBG"); clsdbg = (e && *e && *e != '0'); }
     if (!clsdbg || !mob) return;
     static unsigned last_f = 0xFFFFFFFFu; static int printed;
     if (openpete_frame != last_f) { last_f = openpete_frame; printed = 0; }
@@ -8158,7 +8159,7 @@ static void moby_classdbg_line(CPUState* cpu, uint32_t mob, uint16_t cls) {
 static void moby_fadedbg_record(CPUState* cpu, const rec_meta* R, int r, uint32_t cbase,
                                 uint32_t farbase, const moby_fade_t* fd) {
     static int s_fd0 = -2;
-    if (s_fd0 == -2) { const char* e = getenv("OPENPETE_MOBY_FADEDBG"); s_fd0 = (e && *e) ? atoi(e) : -1; }
+    if (s_fd0 == -2) { const char* e = op_envrow_get("OPENPETE_MOBY_FADEDBG"); s_fd0 = (e && *e) ? atoi(e) : -1; }
     if (s_fd0 >= 0 && (int)openpete_frame >= s_fd0 && (int)openpete_frame < s_fd0 + 4) {
         uint32_t c0 = cpu->read_word(cbase), c1 = cpu->read_word(cbase + 4);
         uint32_t f0 = farbase ? cpu->read_word(farbase) : 0, f1 = farbase ? cpu->read_word(farbase + 4) : 0;
@@ -8212,7 +8213,7 @@ static void moby_fade_census_rec(CPUState* cpu, const rec_meta* R, uint32_t farb
 static int moby_record_face_sign(CPUState* cpu, const rec_meta* R) {
     const int sign = moby_game.record_face_sign ? moby_game.record_face_sign(R->mscol) : 1;
     static int s_cen = -1;
-    if (s_cen < 0) { const char* e = getenv("OPENPETE_MOBY_MIRROR_CENSUS"); s_cen = (e && *e && *e != '0'); }
+    if (s_cen < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_MIRROR_CENSUS"); s_cen = (e && *e && *e != '0'); }
     if (s_cen && sign < 0)
         fprintf(stderr, "[moby-mirror vbl=%u key=%u] moby=%08X cls=%03X mat=%08X host=%d\n",
                 openpete_frame, openpete_feed_key_now(), R->moby,
@@ -8403,7 +8404,7 @@ static void walk_records(mn_emit* E, CPUState* cpu, int is_spec, int r0, int r1)
                 c3 = moby_color_at_host(cb_host, fb_host, fcc, &fd, F->c3);
                 { /* FADEDBG face-level dump for the fog-band record */
                     static int s_ff0 = -2;
-                    if (s_ff0 == -2) { const char* e = getenv("OPENPETE_MOBY_FADEDBG"); s_ff0 = (e && *e) ? atoi(e) : -1; }
+                    if (s_ff0 == -2) { const char* e = op_envrow_get("OPENPETE_MOBY_FADEDBG"); s_ff0 = (e && *e) ? atoi(e) : -1; }
                     if (s_ff0 >= 0 && dpcs_ir0 > 0 && farbase &&
                         (int)openpete_frame >= s_ff0 && (int)openpete_frame < s_ff0 + 2)
                         fprintf(stderr, "  [fface] v0=(%.0f,%.0f) tex=%d ci=%d,%d,%d nr=%06X fr=%06X out=%06X,%06X,%06X clut=%d,%d tp=%d,%d\n",
@@ -8440,7 +8441,7 @@ static void walk_records(mn_emit* E, CPUState* cpu, int is_spec, int r0, int r1)
                 /* OPENPETE_MOBY_CLERP_DBG=1: face-0 ramp per present - must run
                  * monotonically prev->curr within each keyframe hold */
                 { static int s_cd = -1;
-                  if (s_cd < 0) { const char* e = getenv("OPENPETE_MOBY_CLERP_DBG"); s_cd = (e && *e && *e != '0'); }
+                  if (s_cd < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_CLERP_DBG"); s_cd = (e && *e && *e != '0'); }
                   if (s_cd && fi == 0)
                       fprintf(stderr, "[clerp] vbl=%u m=%08X a=%.3f p=%06X c=%06X out=%06X\n",
                               openpete_frame, R->moby, (double)clr_a,
@@ -8659,7 +8660,7 @@ static void walk_records(mn_emit* E, CPUState* cpu, int is_spec, int r0, int r1)
              * captured prims by the same index triple the emit keys on. */
             {
                 static long s_fd = -1;
-                if (s_fd < 0) { const char* e = getenv("OPENPETE_MOBY_FACEDUMP");
+                if (s_fd < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_FACEDUMP");
                     s_fd = e ? strtol(e, NULL, 16) : 0; }
                 if (s_fd && (uint32_t)s_fd == E->moby)
                     fprintf(stderr, "  [fdump vbl=%u] m=%08X mat=%08X i=%u,%u,%u,%u fresh=%d hl=%d "
@@ -8708,8 +8709,8 @@ static int walk_dbg_env(void) {
      * whole-walk statics with serial semantics, and several latch mid-walk. */
     static int v = -1;
     if (v < 0)
-        v = (getenv("OPENPETE_MOBY_CLASSDBG") || getenv("OPENPETE_MOBY_FADEDBG") ||
-             getenv("OPENPETE_MOBY_CLERP_DBG") || mnear_on()) ? 1 : 0;
+        v = (op_envrow_get("OPENPETE_MOBY_CLASSDBG") || op_envrow_get("OPENPETE_MOBY_FADEDBG") ||
+             op_envrow_get("OPENPETE_MOBY_CLERP_DBG") || mnear_on()) ? 1 : 0;
     return v;
 }
 
@@ -8723,7 +8724,7 @@ static int walk_dbg_env(void) {
  * @return 1 when forced serial, else 0. */
 static int walk_serial_forced(void) {
     static int s_ser = -1;
-    if (s_ser < 0) { const char* e = getenv("OPENPETE_MOBY_WALK_SERIAL");
+    if (s_ser < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_WALK_SERIAL");
                      s_ser = (e && *e && *e != '0'); }
     return s_ser;
 }
@@ -8762,7 +8763,7 @@ static int walk_fanout_small(long faces, long min, int nrecs, int nw) {
  * @return The bound, faces. */
 static long walk_fanout_min(void) {
     static int s_min = -1;
-    if (s_min < 0) { const char* e = getenv("OPENPETE_MOBY_FANOUT_MIN");
+    if (s_min < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_FANOUT_MIN");
                      s_min = (e && *e) ? atoi(e) : MN_FANOUT_MIN_FACES; }
     return s_min;
 }
@@ -8771,7 +8772,7 @@ static long walk_fanout_min(void) {
  * @return The bound, faces. */
 static long simple_fanout_min(void) {
     static int s_min = -1;
-    if (s_min < 0) { const char* e = getenv("OPENPETE_MOBY_SIMPLE_FANOUT_MIN");
+    if (s_min < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SIMPLE_FANOUT_MIN");
                      s_min = (e && *e) ? atoi(e) : MN_SIMPLE_FANOUT_MIN_FACES; }
     return s_min;
 }
@@ -9010,7 +9011,7 @@ static long s_simchk_decodes[2], s_simchk_recs[2], s_simchk_bad[2];
  * @return 1 when on. */
 static int simple_fanout_check_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_SIMPLE_FANOUT_CHECK"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SIMPLE_FANOUT_CHECK"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -9255,7 +9256,7 @@ typedef struct {
  * @param t The tally, zeroed; cls -1 when the variable is unset or empty. */
 static void class_colour_tally_begin(class_colour_tally_t* t) {
     static int s_cls = -2;
-    if (s_cls == -2) { const char* e = getenv("OPENPETE_MOBY_VERIFY_CLASS");
+    if (s_cls == -2) { const char* e = op_envrow_get("OPENPETE_MOBY_VERIFY_CLASS");
                        s_cls = (e && *e) ? (int)strtol(e, NULL, 16) : -1; }
     memset(t, 0, sizeof *t);
     t->cls = s_cls;
@@ -9298,7 +9299,7 @@ typedef struct { uint32_t moby; long n, matched, unheld; } moby_prec_tally_t;
  * @param t The tally, zeroed; moby 0 when the variable is unset or empty. */
 static void moby_prec_tally_begin(moby_prec_tally_t* t) {
     static int s_set = 0; static uint32_t s_moby = 0u;
-    if (!s_set) { const char* e = getenv("OPENPETE_MOBY_VERIFY_MOBY");
+    if (!s_set) { const char* e = op_envrow_get("OPENPETE_MOBY_VERIFY_MOBY");
                   s_moby = (e && *e) ? (uint32_t)strtoul(e, NULL, 16) : 0u; s_set = 1; }
     memset(t, 0, sizeof *t);
     t->moby = s_moby;
@@ -9433,7 +9434,7 @@ static const int* compare_walk_vs_prims(void) {
        * vertex in the PSX-screen box (per-vertex xy+rgb) - the position-matched
        * ground truth for the [fface] walk dump. One frame only. */
         static int s_pb = -1; static int px0,py0,px1,py1;
-        if (s_pb < 0) { const char* e = getenv("OPENPETE_MOBY_PRIMBOX");
+        if (s_pb < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_PRIMBOX");
             s_pb = 0;
             if (e && sscanf(e, "%d,%d,%d,%d", &px0,&py0,&px1,&py1) == 4) s_pb = 1; }
         int s_pb_done = box_pass_latched(s_pb_mats, &s_pb_nmat);
@@ -9462,7 +9463,7 @@ static const int* compare_walk_vs_prims(void) {
        * positions moves pairs across the 4 px cost bound. Latched per pass,
        * like [pbox]. */
         static int s_wb = -1; static int wx0,wy0,wx1,wy1;
-        if (s_wb < 0) { const char* e = getenv("OPENPETE_MOBY_WALKBOX");
+        if (s_wb < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_WALKBOX");
             s_wb = 0;
             if (e && sscanf(e, "%d,%d,%d,%d", &wx0,&wy0,&wx1,&wy1) == 4) s_wb = 1; }
         int wb_done = box_pass_latched(s_wb_mats, &s_wb_nmat);
@@ -9588,7 +9589,7 @@ static const int* compare_walk_vs_prims(void) {
                 else if (paired < 3) { colmatch++; /* geometric pairing failed - not colour evidence */ }
                 else { /* colour-mismatch forensics: identity + values, cap via env */
                     static int ncd=0; static int cap=-1;
-                    if (cap < 0) { const char* e = getenv("OPENPETE_MOBY_COLMISS_DBG"); cap = (e && *e) ? atoi(e) : 16; }
+                    if (cap < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_COLMISS_DBG"); cap = (e && *e) ? atoi(e) : 16; }
                     if (ncd++ < cap) fprintf(stderr,
                         "  [col-miss vbl=%u] m=%08X k=%08X w(%.0f,%.0f) tex=%d walk=%06X prim=%06X\n",
                         openpete_frame, s_wtri_moby[wi], s_wtri_fkey[wi],
@@ -10013,7 +10014,7 @@ static float wrap128(float x) { x = fmodf(x, 128.0f); return x < 0 ? x + 128.0f 
  * @return The term in texels. */
 static float env_c2(void) {   /* calibration constant (temp env override) */
     static float c = -1e9f;
-    if (c < -1e8f) { const char* e = getenv("OPENPETE_ENV_C2"); c = (e && *e) ? (float)atof(e) : 14.5f; }
+    if (c < -1e8f) { const char* e = op_envrow_get("OPENPETE_ENV_C2"); c = (e && *e) ? (float)atof(e) : 14.5f; }
     return c;
 }
 /** @brief The sign on the record azimuth in the environment-reflection U term, latched on first use.
@@ -10023,7 +10024,7 @@ static float env_c2(void) {   /* calibration constant (temp env override) */
  * @return The factor. */
 static float env_azsign(void) {
     static float c = -1e9f;
-    if (c < -1e8f) { const char* e = getenv("OPENPETE_ENV_AZSIGN"); c = (e && *e) ? (float)atof(e) : 1.0f; }
+    if (c < -1e8f) { const char* e = op_envrow_get("OPENPETE_ENV_AZSIGN"); c = (e && *e) ? (float)atof(e) : 1.0f; }
     return c;
 }
 /** @brief The environment-reflection texture coordinate of a vertex, in float texels.
@@ -10203,7 +10204,7 @@ static int s_ip_a[ISECT_PAIRS_MAX], s_ip_b[ISECT_PAIRS_MAX], s_ip_n;
  * @return 1 when on, else 0. */
 static int isect_log_on(void) {
     static int s = -1;
-    if (s < 0) { const char* l = getenv("OPENPETE_MOBY_ISECT_LOG");
+    if (s < 0) { const char* l = op_envrow_get("OPENPETE_MOBY_ISECT_LOG");
                  s = (l && *l && *l != '0'); }
     return s;
 }
@@ -10425,7 +10426,7 @@ static int isect_shared(const ntri_t* a, const ntri_t* b, int m[3]) {
  * @return 1 when on, else 0. */
 static int isect_stacked_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_STACKED"); s = !(e && *e == '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_STACKED"); s = !(e && *e == '0'); }
     return s;
 }
 /** @brief A walk vertex in view space scaled by the projection's H.
@@ -10909,7 +10910,7 @@ static int s_rr_rank_at;                /* native_rank_build's cursor into s_rr_
 static int rr_mode(void) {
     static int s = -1;
     if (s < 0) {
-        const char* e = getenv("OPENPETE_MOBY_RANK_REUSE");
+        const char* e = op_envrow_get("OPENPETE_MOBY_RANK_REUSE");
         s = (e && *e == '0') ? 0 : (e && strcmp(e, "count") == 0) ? 2 : 1;
     }
     return s;
@@ -10918,14 +10919,14 @@ static int rr_mode(void) {
  * @return 1 when on, else 0. */
 static int rr_verify_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_REUSE_VERIFY"); s = e && *e == '1'; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_REUSE_VERIFY"); s = e && *e == '1'; }
     return s;
 }
 /** @brief Whether OPENPETE_MOBY_RANK_REUSE_NEGCTL=1 skips the input compare, latched on first use.
  * @return 1 when on, else 0. */
 static int rr_negctl_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_REUSE_NEGCTL"); s = e && *e == '1'; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_REUSE_NEGCTL"); s = e && *e == '1'; }
     return s;
 }
 /** @brief The monotonic clock in nanoseconds while the count mode is on, else 0.
@@ -11174,7 +11175,7 @@ static void isect_census(void) {
  * @return 1 when reversed, else 0. */
 static int native_rank_negctl(void) {
     static int s_neg = -1;
-    if (s_neg < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_NEGCTL"); s_neg = e && *e == '1'; }
+    if (s_neg < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_NEGCTL"); s_neg = e && *e == '1'; }
     return s_neg;
 }
 /** @brief Write s_nrank for one moby's walk triangles i0..i1-1 from their ordering-table keys.
@@ -11257,21 +11258,21 @@ static void native_rank_build(void) {
  * @return 1 when they may. */
 static int rkf_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_FANOUT"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_FANOUT"); v = !(e && *e == '0'); }
     return v;
 }
 /** @brief The fan-out's face bound: OPENPETE_MOBY_RANK_FANOUT_MIN, else RKF_MIN_FACES, read once.
  * @return The bound. */
 static long rkf_min(void) {
     static long v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_FANOUT_MIN"); v = (e && *e) ? atol(e) : RKF_MIN_FACES; }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_FANOUT_MIN"); v = (e && *e) ? atol(e) : RKF_MIN_FACES; }
     return v;
 }
 /** @brief Whether OPENPETE_MOBY_RANK_FANOUT_CHECK is set nonzero: each fanned-out set of runs also runs serially and the two are compared, read once.
  * @return 1 when on. */
 static int rkf_check_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_FANOUT_CHECK"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_FANOUT_CHECK"); v = (e && *e && *e != '0'); }
     return v;
 }
 /** @brief The sub-tick absent-face skip mode from OPENPETE_MOBY_RANK_ABSENT_SKIP, read once.
@@ -11282,7 +11283,7 @@ static int rkf_check_on(void) {
  * @return 0 off, 'c' check, 1 on. */
 static int rank_absent_skip_mode(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_ABSENT_SKIP");
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_ABSENT_SKIP");
                  v = (e && *e == '0') ? 0 : (e && *e == 'c') ? 'c' : 1; }
     return v;
 }
@@ -11562,7 +11563,7 @@ static long     s_rc_rebuilds;         /* tables emptied by a second build withi
  * @return 0 when the variable begins with '0', else 1. */
 static int rank_carry_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_CARRY"); s = !(e && *e == '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_CARRY"); s = !(e && *e == '0'); }
     return s;
 }
 /** @brief The endpoint census mode (OPENPETE_RANK_EP), read once.
@@ -11575,7 +11576,7 @@ static int rank_carry_on(void) {
  * @return The mode. */
 static int rank_ep_mode(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_RANK_EP");
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_RANK_EP");
                  s = (e && *e && *e != '0') ? (*e == 'f' || *e == 'o' ? *e : 'c') : 0; }
     return s;
 }
@@ -12423,7 +12424,7 @@ static double moby_tri_contest_key(int i, int true_depth);
 static void moby_tri_debug(void) {
     static int s_td = -1; static int tx0, ty0, tx1, ty1, tfa, tfb;
     if (s_td < 0) {
-        const char* e = getenv("OPENPETE_MOBY_TRIDBG");
+        const char* e = op_envrow_get("OPENPETE_MOBY_TRIDBG");
         s_td = (e && sscanf(e, "%d,%d,%d,%d,%d,%d", &tx0, &ty0, &tx1, &ty1, &tfa, &tfb) == 6);
     }
     if (!s_td || (int)openpete_frame < tfa || (int)openpete_frame > tfb) return;
@@ -12483,7 +12484,7 @@ static void moby_prop_scene_latch(CPUState* cpu) {
  * @return 1 for a prop class, 0 otherwise. */
 static int moby_class_is_prop(uint16_t cls) {
     static int s_legacy = -1;
-    if (s_legacy < 0) { const char* e = getenv("OPENPETE_MOBY_PROP_LEGACY"); s_legacy = e && *e == '1'; }
+    if (s_legacy < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_PROP_LEGACY"); s_legacy = e && *e == '1'; }
     if (s_legacy) return cls == 250u || cls == 332u;
     for (int k = 0; k < game_layout.moby.prop_n; k++) {
         if (game_layout.moby.props[k].cls != cls) continue;
@@ -12580,7 +12581,7 @@ static int moby_class_terrain_order(uint32_t mob, uint16_t cls, uint32_t stbit, 
  * @return 1 when the selected mobys' faces carry the terrain-order sentinel. */
 static int moby_terrain_order_on(void) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_MOBY_TERRAIN_ORDER"); s_on = !(e && *e == '0'); }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_TERRAIN_ORDER"); s_on = !(e && *e == '0'); }
     return s_on;
 }
 
@@ -12768,7 +12769,7 @@ static double moby_tri_contest_key(int i, int true_depth) {
  * @return 1 when on. */
 static int moby_td_census_on(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_MOBY_TD_CENSUS"); on = e && *e && *e != '0'; }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_TD_CENSUS"); on = e && *e && *e != '0'; }
     return on;
 }
 
@@ -13257,7 +13258,7 @@ static void moby_tri_fog_cue(openpete_scene_tri* t, const ntri_t* w, const mn_cu
  * is on screen (tests/harness/check_material_fog.sh). Read once per walk.
  * @return The colour, 0x00BBGGRR, or -1. */
 static int64_t moby_hfog_flat(void) {
-    const char* e = getenv("OPENPETE_HFOG_FLAT_RGB");
+    const char* e = op_envrow_get("OPENPETE_HFOG_FLAT_RGB");
     return (e && *e) ? (int64_t)(strtoul(e, NULL, 0) & 0xFFFFFFu) : -1;
 }
 
@@ -13573,7 +13574,7 @@ static void moby_emit_job(int item, int worker, void* arg) OP_REQUIRES_SHARED(si
  * @return 1 when it may. */
 static int push_fanout_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_PUSH_FANOUT"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_PUSH_FANOUT"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -13581,7 +13582,7 @@ static int push_fanout_on(void) {
  * @return The bound, faces. */
 static long push_fanout_min(void) {
     static int s_min = -1;
-    if (s_min < 0) { const char* e = getenv("OPENPETE_MOBY_PUSH_FANOUT_MIN");
+    if (s_min < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_PUSH_FANOUT_MIN");
                      s_min = (e && *e) ? atoi(e) : MN_PUSH_FANOUT_MIN_FACES; }
     return s_min;
 }
@@ -13692,7 +13693,7 @@ static int moby_emit_fanout(CPUState* cpu, const moby_emit_env_t* E, moby_rank_o
  * @return 1 when on. */
 static int push_fanout_check_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_PUSH_FANOUT_CHECK"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_PUSH_FANOUT_CHECK"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -14067,7 +14068,7 @@ static int      s_verify_sparse = 1;
 static int moby_verify_enabled(void) {
     static int s = -1;
     if (s >= 0) return s;
-    const char* v = getenv("OPENPETE_MOBY_VERIFY");
+    const char* v = op_envrow_get("OPENPETE_MOBY_VERIFY");
     if (!(v && v[0] && v[0] != '0')) { s = 0; return s; }
     s = 1;
     char* end = NULL;
@@ -14078,7 +14079,7 @@ static int moby_verify_enabled(void) {
         if (s_verify_hi < s_verify_lo) s_verify_hi = s_verify_lo;
         s_verify_sparse = 0;
     } else {
-        const char* f = getenv("OPENPETE_MOBY_VERIFY_FRAME");
+        const char* f = op_envrow_get("OPENPETE_MOBY_VERIFY_FRAME");
         s_verify_lo = f ? (unsigned)strtoul(f, NULL, 10) : 2000u;
         s_verify_hi = s_verify_lo + 12u;
         s_verify_sparse = 1;
@@ -14094,7 +14095,7 @@ int moby_verify_vbl(void) {
 
 void moby_kind_census(const char* leg, const char* kind, long recs, long occl, long verts, long tris) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_MOBY_KIND_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_KIND_CENSUS"); on = (e && *e && *e != '0'); }
     if (on)
         fprintf(stderr, "[moby-kind vbl=%u leg=%s kind=%s] recs=%ld occl=%ld verts=%ld tris=%ld\n",
                 openpete_frame, leg, kind, recs, occl, verts, tris);
@@ -14171,7 +14172,7 @@ static struct {
  * @return 1 when the overlay rebuild A/B is on, else 0. */
 static int ovl_ab_on(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_OVERLAY_REBUILD_AB"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_OVERLAY_REBUILD_AB"); on = (e && *e && *e != '0'); }
     return on;
 }
 
@@ -14627,7 +14628,7 @@ static void moby_native_pass(CPUState* cpu, uint32_t draw_addr, const char* mat)
  * @param cpu The guest CPU state, read only. */
 static void moby_reveal_dbg(CPUState* cpu) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_MOBY_REVEALDBG"); s_on = (e && *e && *e != '0'); }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_REVEALDBG"); s_on = (e && *e && *e != '0'); }
     if (!s_on) return;
     static int s_done = 0;
     if (s_done || openpete_frame < 1850u) return;
@@ -15087,7 +15088,7 @@ static int mat3_inverse(const int M[3][3], double out[3][3]) {
  * @return The threshold. */
 static int moby_mirror_thresh(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_MIRROR_HOLD");
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_MIRROR_HOLD");
                  s = (e && *e) ? (int)strtol(e, NULL, 0) : MOBY_MIRROR_HOLD_DEFAULT; }
     return s;
 }
@@ -15210,7 +15211,7 @@ static double moby_colour_alpha(const openpete_interp_obj_t* o) {
  * @return Nonzero when the hold applies. */
 static int moby_jump_hold_enabled(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_JUMP_HOLD"); s = (e && *e) ? (*e != '0') : 1; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_JUMP_HOLD"); s = (e && *e) ? (*e != '0') : 1; }
     return s;
 }
 
@@ -15508,7 +15509,7 @@ static int record_euler12_at_present(CPUState* cpu, uint32_t moby, ngte_euler_sc
  * @return Nonzero when the stale test applies. */
 static int moby_interp_stale_snap_enabled(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_SNAP_STALE"); s = (e && *e) ? (*e != '0') : 1; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SNAP_STALE"); s = (e && *e) ? (*e != '0') : 1; }
     return s;
 }
 
@@ -15561,7 +15562,7 @@ static int moby_interp_pair_stale(op_time_t prev_ns, op_time_t curr_ns) {
  * @return Nonzero when the wobble is enabled. */
 static int moby_idle_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_IDLE"); s = (e && *e && *e != '0') ? 1 : 0; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_IDLE"); s = (e && *e && *e != '0') ? 1 : 0; }
     return s;
 }
 
@@ -16124,7 +16125,7 @@ static int shaded_band_cull(CPUState* cpu, uint32_t m, int32_t cx, int32_t cy, i
     const int32_t mac3 = tr[2] / 2;
     const int cull = !moby_lift_tier() && (box || mac3 - a0 >= 0);
     static int s_dbg = -2;
-    if (s_dbg == -2) { const char* e = getenv("OPENPETE_SHADED_BAND_DBG"); s_dbg = (e && *e) ? atoi(e) : -1; }
+    if (s_dbg == -2) { const char* e = op_envrow_get("OPENPETE_SHADED_BAND_DBG"); s_dbg = (e && *e) ? atoi(e) : -1; }
     if (s_dbg >= 0 && (int)openpete_frame >= s_dbg && (int)openpete_frame < s_dbg + 4)
         fprintf(stderr, "[shband vbl=%u] moby=%08x cls=%03x mac3=%d eff=%d box=%d cull=%d\n", openpete_frame, m,
                 cpu->read_half(m + game_layout.moby.class_off) & 0xFFFu, mac3, a0, box, cull);
@@ -16171,7 +16172,7 @@ static void shaded_model_read(CPUState* cpu, uint32_t m, shaded_model* o) {
  * @param name The variable.
  * @return The value. */
 static int shaded_env_frame(int* latch, const char* name) {
-    if (*latch == -2) { const char* e = getenv(name); *latch = (e && *e) ? atoi(e) : -1; }
+    if (*latch == -2) { const char* e = op_envrow_get(name); *latch = (e && *e) ? atoi(e) : -1; }
     return *latch;
 }
 
@@ -16253,7 +16254,7 @@ static double shaded_actor_tr(CPUState* cpu, uint32_t m, uint32_t cls, const int
     const int fpos_hit = openpete_native_interp_pos(m, fp);
     if (fpos_hit) { mf[0] = fp[0]; mf[1] = fp[1]; mf[2] = fp[2]; }
     static int s_smiss = -1;
-    if (s_smiss < 0) { const char* e = getenv("OPENPETE_SHADED_INTERP_MISS"); s_smiss = (e && *e && *e != '0'); }
+    if (s_smiss < 0) { const char* e = op_envrow_get("OPENPETE_SHADED_INTERP_MISS"); s_smiss = (e && *e && *e != '0'); }
     if (s_smiss && !fpos_hit) {
         static uint64_t t0 = 0; static int nn = 0;
         const uint64_t nowp = openpete_phase_now_us();
@@ -16288,7 +16289,7 @@ typedef struct {
  * @return 1 when on. */
 static int shaded_tie_pull_on(void) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_SHADED_OTBIAS"); s_on = (e && *e) ? (*e != '0') : 1; }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_SHADED_OTBIAS"); s_on = (e && *e) ? (*e != '0') : 1; }
     return s_on;
 }
 
@@ -16565,7 +16566,7 @@ static void shaded_face_dbg(const shaded_rec* R, int f, int i0, int i1, int i2, 
                             double ncl1, double ncl2, int emitted, uint16_t cls) {
     static long s_fd_cls = -2, s_fd_f0 = -1;
     if (s_fd_cls == -2) {
-        const char* e = getenv("OPENPETE_SHADED_FACEDBG");
+        const char* e = op_envrow_get("OPENPETE_SHADED_FACEDBG");
         s_fd_cls = -1;
         if (e && *e) { char* c = NULL; s_fd_cls = strtol(e, &c, 0);
                        if (c && *c == ',') s_fd_f0 = strtol(c+1, NULL, 0); }
@@ -16912,7 +16913,7 @@ static int build_shaded_walk_tris(CPUState* cpu) {
     proj_xy* const sv = s_proj_shd;
     project_all_shaded(cpu, sv, MOBY_SHD_PROJ_CAP);   /* fills sv[] + s_shrecs[] */
     moby_gsab_arm_shaded();
-    if (s_sh_nohl < 0) { const char* e=getenv("OPENPETE_SHADED_NOHL"); s_sh_nohl = (e&&*e!='0'); }
+    if (s_sh_nohl < 0) { const char* e=op_envrow_get("OPENPETE_SHADED_NOHL"); s_sh_nohl = (e&&*e!='0'); }
     s_shmode[0]=s_shmode[1]=s_shmode[2]=0;
     memset(s_metal_cnt, 0, sizeof s_metal_cnt);
     s_gout.n = 0;
@@ -16941,7 +16942,7 @@ static int build_shaded_walk_tris(CPUState* cpu) {
         int model_3d = (R->vzspread >= 96);   /* >~3× a text glyph's thickness */
         { /* OPENPETE_SHADED_HUDDBG=frameLo: per-record HUD routing forensics. */
             static int s_hd0 = -2;
-            if (s_hd0 == -2) { const char* e = getenv("OPENPETE_SHADED_HUDDBG"); s_hd0 = (e && *e) ? atoi(e) : -1; }
+            if (s_hd0 == -2) { const char* e = op_envrow_get("OPENPETE_SHADED_HUDDBG"); s_hd0 = (e && *e) ? atoi(e) : -1; }
             if (s_hd0 >= 0 && (int)openpete_frame >= s_hd0 && (int)openpete_frame < s_hd0 + 4)
                 fprintf(stderr, "[hud-route vbl=%u] moby=%08x cls=%03x near_ot=%d static=%d ui=%d "
                         "vzspread=%d pvzspread=%.1f -> %s\n",
@@ -17100,7 +17101,7 @@ static void shaded_pcol_scratch_check(CPUState* cpu) {
  * @param cpu The guest CPU state, read only. */
 static void moby_native_set_actor_front(CPUState* cpu) OP_REQUIRES(sim) {
     static int s_en = -1;
-    if (s_en < 0) { const char* e = getenv("OPENPETE_ACTOR_FRONT"); s_en = (e && *e) ? (*e != '0') : 1; }
+    if (s_en < 0) { const char* e = op_envrow_get("OPENPETE_ACTOR_FRONT"); s_en = (e && *e) ? (*e != '0') : 1; }
     openpete_native_scene_set_actor_front(s_en && moby_cutscene_owns_draw(cpu));
 }
 
@@ -17338,7 +17339,7 @@ static moby_clip_t moby_clip_switch_kind(CPUState* cpu,
  * @param moby The record's moby; an address below KSEG0 is ignored. */
 static void moby_animsw_census(CPUState* cpu, uint32_t moby) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_MOBY_ANIMSW_CENSUS");
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_ANIMSW_CENSUS");
                     s_on = (e && *e && *e != '0'); }
     if (!s_on || moby < 0x80000000u) return;
     /* Engagement tally: a census that reports no switch is only evidence once
@@ -17563,7 +17564,7 @@ static double moby_gpf_subtick(uint32_t moby, int gnow, double frac) {
         frac = (double)gprev + ((double)gnow - (double)gprev) * t;
     }
     static int s_gd = -1;
-    if (s_gd < 0) { const char* e = getenv("OPENPETE_MOBY_GPF_DBG"); s_gd = (e && *e && *e != '0'); }
+    if (s_gd < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_GPF_DBG"); s_gd = (e && *e && *e != '0'); }
     if (s_gd) fprintf(stderr, "[gpf] vbl=%u m=%08x prev=%d now=%d frac=%.3f\n",
                       openpete_frame, moby, gprev, gnow, frac);
     return frac;
@@ -17839,7 +17840,7 @@ static char s_oic_ids[192]; static int s_oic_idn;
  * @return Nonzero when on. */
 static int oic_on(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_OCCL_IDENT_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_OCCL_IDENT_CENSUS"); on = (e && *e && *e != '0'); }
     return on;
 }
 
@@ -17950,7 +17951,7 @@ static void occl_hold_put(occl_hold_t* t, uint32_t moby, uint32_t epoch, int cul
  * @return 0 off, 'l' log, 1 on. */
 static int occl_held_confirm_mode(void) {
     static int m = -1;
-    if (m < 0) { const char* e = getenv("OPENPETE_OCCL_HELD_CONFIRM");
+    if (m < 0) { const char* e = op_envrow_get("OPENPETE_OCCL_HELD_CONFIRM");
                  m = (e && *e == '0') ? 0 : (e && *e == 'l') ? 'l' : 1; }
     return m;
 }
@@ -18038,7 +18039,7 @@ static int occl_record_culled(CPUState* cpu, uint32_t moby) OP_REQUIRES(sim) {
  * @return Nonzero when on. */
 static int occl_confirm_on(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_OCCL_CONFIRM"); on = !(e && e[0] == '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_OCCL_CONFIRM"); on = !(e && e[0] == '0'); }
     return on;
 }
 
@@ -18105,7 +18106,7 @@ static void occl_held_report(void) {
  * @return Nonzero when on. */
 static int moby_simple_occl_on(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_MOBY_SIMPLE_OCCL"); on = !(e && e[0] == '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SIMPLE_OCCL"); on = !(e && e[0] == '0'); }
     return on;
 }
 
@@ -18144,7 +18145,7 @@ static void occl_sphere_box(const double o[3], double r, occl_box_t* b) {
 /** @brief Print one line per re-extract leg with that leg's occlusion verdict counts since its previous line (OPENPETE_REEXTRACT_FEEDDBG). */
 static void occl_leg_census_report(void) OP_REQUIRES(sim) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_REEXTRACT_FEEDDBG"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_REEXTRACT_FEEDDBG"); on = (e && *e && *e != '0'); }
     if (!on) return;
     int leg = g_openpete_canon_lag_leg ? 1 : 0;
     fprintf(stderr, "[moby-occl-leg vbl=%u epoch=%u leg=%s] culled=%ld seen=%ld\n",
@@ -18172,7 +18173,7 @@ static void occl_leg_census_report(void) OP_REQUIRES(sim) {
  * @return Nonzero when the mode is on. */
 static int occl_verify_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_OCCL_VERIFY"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_OCCL_VERIFY"); v = (e && *e && *e != '0'); }
     return v;
 }
 static long s_ver_would = 0;       /* stale-cache verdicts said CULL */
@@ -18567,7 +18568,7 @@ static struct { long replaced, sized, wrapped, resized; } s_ctr_census;
  * @param pass The pass name; NULL prints "rex". */
 static void moby_centre_census(const char* pass) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_CENSUS"); s = (e && *e && *e != '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_CENSUS"); s = (e && *e && *e != '0'); }
     if (s && (s_ctr_census.replaced || s_ctr_census.wrapped || s_ctr_census.resized))
         fprintf(stderr, "[moby-centre-census vbl=%u] pass=%s replaced=%ld sized=%ld wrapped=%ld resized=%ld\n",
                 openpete_frame, pass ? pass : "rex", s_ctr_census.replaced, s_ctr_census.sized,
@@ -18641,7 +18642,7 @@ static int moby_class_sphere_shell(uint16_t cls, uint32_t stbit) {
  * @return The level. */
 static int moby_shell_census_level(void) {
     static int s_cen = -1;
-    if (s_cen < 0) { const char* e = getenv("OPENPETE_SHELL_CENSUS"); s_cen = (e && *e) ? atoi(e) : 0; }
+    if (s_cen < 0) { const char* e = op_envrow_get("OPENPETE_SHELL_CENSUS"); s_cen = (e && *e) ? atoi(e) : 0; }
     return s_cen;
 }
 
@@ -19030,7 +19031,7 @@ static int record_rotation_to_present(CPUState* cpu, moby_fields* f, uint32_t mo
  * @param bins The rotation outcome counts, indexed by REC_ROT_*. */
 static void moby_rot_census(const char* pass, const long bins[REC_ROT_N]) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_CENSUS"); s = (e && *e && *e != '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_CENSUS"); s = (e && *e && *e != '0'); }
     if (!s || bins[REC_ROT_NOPAIR] + bins[REC_ROT_SAME] + bins[REC_ROT_SWAPPED]
               + bins[REC_ROT_SWAPPED_FINE] == 0) return;
     fprintf(stderr, "[moby-rot-census vbl=%u] pass=%s swapped=%ld same=%ld nopair=%ld swapped_fine=%ld\n",
@@ -19186,7 +19187,7 @@ static struct { long applied, differ, held_skip; } s_pose_snap;
  * the reveal walk's records per previous-pose verdict (s_reveal_verdict). */
 static void moby_pose_snap_census(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_CENSUS"); s = (e && *e && *e != '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_CENSUS"); s = (e && *e && *e != '0'); }
     if (s)
         fprintf(stderr, "[moby-census vbl=%u] pose_snap applied=%ld differ=%ld held_skip=%ld"
                 " reveal_snap=%ld reveal_lerp=%ld reveal_hold=%ld\n",
@@ -19292,7 +19293,7 @@ static long s_mf_bins[3], s_mf_dh[6];
  * @param mir 1 when the mirrored form matched. */
 static void moby_mf_census(int d, int mir) {
     static int s_on = -1; static unsigned s_next;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_MOBY_MF_CENSUS"); s_on = e && *e == '1'; }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_MF_CENSUS"); s_on = e && *e == '1'; }
     if (!s_on) return;
     s_mf_bins[d > MOBY_MF_TOL ? 2 : mir]++;
     s_mf_dh[d == 0 ? 0 : d == 1 ? 1 : d == 2 ? 2 : d <= 8 ? 3 : d <= 64 ? 4 : 5]++;
@@ -19548,7 +19549,7 @@ static int moby_present_wbase(CPUState* cpu, uint32_t moby) {
  * @param wbase_p1 moby_present_wbase's value for the moby. */
 static void moby_wbase_trace(CPUState* cpu, uint32_t rec, uint32_t moby, int wbase_p1) {
     static long s_cls = -2;
-    if (s_cls == -2) { const char* e = getenv("OPENPETE_MOBY_POSTRACE_CLS"); s_cls = e ? strtol(e, NULL, 0) : -1; }
+    if (s_cls == -2) { const char* e = op_envrow_get("OPENPETE_MOBY_POSTRACE_CLS"); s_cls = e ? strtol(e, NULL, 0) : -1; }
     if (s_cls < 0 || !moby_game.otkey_splice) return;
     const uint16_t cls = (uint16_t)cpu->read_half(moby + game_layout.moby.class_off);
     if (s_cls != 0xFFFF && cls != (uint16_t)s_cls) return;
@@ -19617,7 +19618,7 @@ static void moby_late_report(void) {
 static int moby_late_census_on(void) {
     static int s = -1;
     if (s < 0) {
-        const char* e = getenv("OPENPETE_LATE_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_LATE_CENSUS");
         s = (e && *e && *e != '0');
         if (s) atexit(moby_late_report);
     }
@@ -19718,7 +19719,7 @@ static int moby_late_trace_on(void) {
     static int parsed;
     if (!parsed) {
         parsed = 1;
-        const char* e = getenv("OPENPETE_LATE_TRACE");
+        const char* e = op_envrow_get("OPENPETE_LATE_TRACE");
         unsigned a = 0, b = 0;
         if (e && sscanf(e, "%u:%u", &a, &b) == 2 && a <= b) { lo = a; hi = b; }
     }
@@ -20050,7 +20051,7 @@ typedef struct { uint64_t tr; int part; } rex_split;
  * @param moby The Moby address. */
 static void rex_interp_miss_note(CPUState* cpu, uint32_t moby) {
     static int s_imiss = -1;
-    if (s_imiss < 0) { const char* e = getenv("OPENPETE_MOBY_INTERP_MISS"); s_imiss = (e && *e && *e != '0'); }
+    if (s_imiss < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_INTERP_MISS"); s_imiss = (e && *e && *e != '0'); }
     if (!s_imiss) return;
     static uint64_t t0 = 0; static int n = 0;
     uint64_t nowp = openpete_phase_now_us();
@@ -20070,7 +20071,7 @@ static void rex_interp_miss_note(CPUState* cpu, uint32_t moby) {
  * @return The class, or -1. */
 static long rex_postrace_cls(void) {
     static long s_cls = -2;
-    if (s_cls == -2) { const char* e = getenv("OPENPETE_MOBY_POSTRACE_CLS"); s_cls = e ? strtol(e, NULL, 0) : -1; }
+    if (s_cls == -2) { const char* e = op_envrow_get("OPENPETE_MOBY_POSTRACE_CLS"); s_cls = e ? strtol(e, NULL, 0) : -1; }
     return s_cls;
 }
 
@@ -20350,7 +20351,7 @@ static int rex_rec_serial(CPUState* cpu, int is_spec, uint32_t rec, uint32_t mob
  * @return 1 when it may. */
 static int rex_fanout_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_REC_FANOUT"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_REC_FANOUT"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -20358,7 +20359,7 @@ static int rex_fanout_on(void) {
  * @return The bound. */
 static long rex_fanout_min(void) {
     static long v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_REC_FANOUT_MIN"); v = (e && *e) ? atol(e) : REX_FANOUT_MIN_VERTS; }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_REC_FANOUT_MIN"); v = (e && *e) ? atol(e) : REX_FANOUT_MIN_VERTS; }
     return v;
 }
 
@@ -20366,7 +20367,7 @@ static long rex_fanout_min(void) {
  * @return 1 when on. */
 static int rex_fanout_check_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_REC_FANOUT_CHECK"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_REC_FANOUT_CHECK"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -20391,8 +20392,8 @@ static int rex_fanout_allowed(void) {
         return 0;
     }
     static int s_traces = -1;   /* the interp-miss note, the Mf bound check or the depth trace is set */
-    if (s_traces < 0) s_traces = getenv("OPENPETE_MOBY_INTERP_MISS") || getenv("OPENPETE_MOBY_MF_BOUND") ||
-                                 getenv("OPENPETE_DEPTHDBG");
+    if (s_traces < 0) s_traces = op_envrow_get("OPENPETE_MOBY_INTERP_MISS") || op_envrow_get("OPENPETE_MOBY_MF_BOUND") ||
+                                 op_envrow_get("OPENPETE_DEPTHDBG");
     if (!rex_fanout_on() || openpete_workpool_threads() <= 1) return 0;
     return !(s_traces || msp_enabled() || tier_dbg_on() || rex_postrace_cls() >= 0 || occl_verify_on() ||
              openpete_gsab_on() || moby_fog_sat_on() || moby_late_trace_on() || moby_shell_census_level());
@@ -20670,7 +20671,7 @@ static void moby_ovl_reextract(CPUState* cpu) OP_REQUIRES(sim) {
  * @return Nonzero when on. */
 static int moby_census_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_LOAD_CENSUS"); s = (e && *e && *e != '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_LOAD_CENSUS"); s = (e && *e && *e != '0'); }
     return s;
 }
 
@@ -20806,7 +20807,7 @@ static void moby_reextract_body(CPUState* cpu) OP_REQUIRES(sim) {
         openpete_phase_set_count(OPPC_CULLED, (int)(s_occl_culled - prev_culled));
         prev_culled = s_occl_culled;
         static int occl_dbg = -1;
-        if (occl_dbg < 0) { const char* e = getenv("OPENPETE_MOBY_OCCL_DBG"); occl_dbg = (e && *e && *e != '0'); }
+        if (occl_dbg < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_OCCL_DBG"); occl_dbg = (e && *e && *e != '0'); }
         if (occl_dbg) {
             static uint64_t win0 = 0; static long wc = 0, ws = 0;
             uint64_t now = openpete_phase_now_us();
@@ -20840,7 +20841,7 @@ static void moby_reextract_body(CPUState* cpu) OP_REQUIRES(sim) {
     }
 
     static int feeddbg = -1;
-    if (feeddbg < 0) { const char* e = getenv("OPENPETE_REEXTRACT_FEEDDBG");
+    if (feeddbg < 0) { const char* e = op_envrow_get("OPENPETE_REEXTRACT_FEEDDBG");
                        feeddbg = (e && *e && *e != '0') || moby_census_on(); }
     if (feeddbg) {
         static unsigned last = 0xFFFFFFFFu;
@@ -20853,7 +20854,7 @@ static void moby_reextract_body(CPUState* cpu) OP_REQUIRES(sim) {
     oic_report();
     occl_held_report();
     static int animswdbg = -1;
-    if (animswdbg < 0) { const char* e = getenv("OPENPETE_MOBY_ANIMSW_DBG"); animswdbg = (e && *e && *e != '0'); }
+    if (animswdbg < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_ANIMSW_DBG"); animswdbg = (e && *e && *e != '0'); }
     if (animswdbg) {
         static long last_cross = -1, last_snap = -1;
         static long last_guard = -1;
@@ -20898,7 +20899,7 @@ static void moby_apply_options(const openpete_options_t* opts) {
      * why once. */
     int have = moby_game.vstream_init && moby_game.vstream_next &&
                moby_game.decode_faces && moby_game.read_record;
-    if (!have && getenv("OPENPETE_MOBY_CENSUS"))
+    if (!have && op_envrow_get("OPENPETE_MOBY_CENSUS"))
         fprintf(stderr, "[moby-native] feeder inert: no moby_game decoder slots\n");
     const feature_dispatch_entry_t passes[] = {
         /* The cull runs first and owns the record list every draw pass reads. */

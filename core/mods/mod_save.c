@@ -24,6 +24,7 @@
 #define _CRT_RAND_S
 #endif
 #include "openpete_modsave.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_atomic_file.h"
 #include "openpete_log.h"
@@ -601,7 +602,7 @@ static int sidecar_read(const char* path, uint8_t** out, size_t* len) {
     errno = 0;
     FILE* f = fopen(path, "rb");
     if (!f) return errno == ENOENT || errno == ENOTDIR ? 0 : -1;
-    const char* fault = getenv("OPENPETE_MODSAVE_FAULT_READ");
+    const char* fault = op_envrow_get("OPENPETE_MODSAVE_FAULT_READ");
     uint8_t* p = NULL;
     const long n = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
     const int ok = !(fault && *fault == '1') && n >= 0 && fseek(f, 0, SEEK_SET) == 0 &&
@@ -730,7 +731,7 @@ static void sidecar_write(int slot) {
     t->warned = 0;
     ms_buf_t b = { 0 };
     sidecar_serialise(t, &b);
-    const char* fault = getenv("OPENPETE_MODSAVE_FAULT_WRITE");
+    const char* fault = op_envrow_get("OPENPETE_MODSAVE_FAULT_WRITE");
     const int rc = b.bad ? -1 : (fault && *fault == '1') ? -1 : op_atomic_write_file(t->path, b.p, b.len);
     free(b.p);
     openpete_paths_unlock(lk);
@@ -835,7 +836,7 @@ void openpete_modsave_block_save(void* dst) {
     if (s_n_rows) memcpy(p + sizeof s_blk, s_rows, s_n_rows * sizeof(ms_row_t));
     /* OPENPETE_MODSAVE_FAULT_NO_TRAILER=1 writes no magic, so a load reads
      * the section as a blob that predates the block. */
-    const char* nt = getenv("OPENPETE_MODSAVE_FAULT_NO_TRAILER");
+    const char* nt = op_envrow_get("OPENPETE_MODSAVE_FAULT_NO_TRAILER");
     const uint32_t magic = nt && *nt == '1' ? 0u : MS_BLOCK_MAGIC;
     memcpy(p + len, &len, 4);
     memcpy(p + len + 4, &magic, 4);

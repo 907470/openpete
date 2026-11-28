@@ -3,8 +3,8 @@
 
 A variable reaches the program from the process environment or from the
 config file's [env] tables. The game-neutral stage keeps its [env] winners
-in memory (core/config/config.c), so before the full stage writes them with
-setenv only the config path sees them:
+in memory (core/config/config.c), so before the full stage publishes them
+in the variable store (op_envrow_publish) only the config path sees them:
 
   config  openpete_config_env, openpete_config_device_value, rhi_knob (the
           RHI's device-creation source, set to openpete_config_device_value),
@@ -12,6 +12,7 @@ setenv only the config path sees them:
           of them
   raw     getenv, secure_getenv, SDL_getenv, SDL_getenv_unsafe, and every
           function or macro that passes its name parameter to one of them
+          (op_envrow_get, the variable store's reader, and rhi_env)
 
 A variable read by a raw reader and a config reader has two sources of
 truth: the two agree only while every raw read happens after the full

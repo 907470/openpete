@@ -1,6 +1,7 @@
 /* core/record/bugreport_replay.c - --bug-report-replay; see
  * openpete_bugreport_replay.h. */
 #include "openpete_bugreport_replay.h"
+#include "openpete_env_rows.h"
 
 #include "bugreport_internal.h"
 #include "../host/sha256.h"
@@ -963,7 +964,7 @@ static int rp_replay_args(rp_argv_t* a)
     /* A windowed replay reaches the live present, which a headless run never
      * builds: occlusion readback and eager production differ there. */
     int rc = rp_arg(a, "--vibration") | rp_arg(a, "0");
-    if (!getenv("OPENPETE_BUGREPORT_REPLAY_WINDOWED")) rc |= rp_arg(a, "--headless");
+    if (!op_envrow_get("OPENPETE_BUGREPORT_REPLAY_WINDOWED")) rc |= rp_arg(a, "--headless");
     /* No host input reaches the game: before the anchor load the pad is
      * neutral, and past the movie's last row (--bug-report-replay-beyond)
      * input_bk2_stamp stamps no row, so the pad stays neutral there too. */
@@ -1137,7 +1138,7 @@ static int s_allow_n;
  * @return 0, or -1 (refused). */
 static int rp_env_allow_read(void)
 {
-    const char* e = getenv("OPENPETE_BUGREPORT_REPLAY_ENV");
+    const char* e = op_envrow_get("OPENPETE_BUGREPORT_REPLAY_ENV");
     char list[2048];
     snprintf(list, sizeof list, "%s", e ? e : "");
     s_allow_n = 0;
@@ -1377,7 +1378,7 @@ static int rp_read_manifest(void)
 /** @brief Choose the scratch directory: OPENPETE_BUGREPORT_REPLAY_DIR, else the bundle's path without `.zip` plus `.replay`. */
 static void rp_scratch_name(void)
 {
-    const char* e = getenv("OPENPETE_BUGREPORT_REPLAY_DIR");
+    const char* e = op_envrow_get("OPENPETE_BUGREPORT_REPLAY_DIR");
     if (e && *e) { snprintf(R.scratch, sizeof R.scratch, "%s", e); return; }
     char b[RP_PATH];
     snprintf(b, sizeof b, "%s", R.bundle);
@@ -1631,7 +1632,7 @@ int openpete_bugreport_replay_admit(const openpete_options_t* opts)
     /* The anchor was admitted on an empty CD queue; the fresh process
      * loads it on one too. A cold boot reaches an in-level park site in
      * the attract demo after about 3500 waits (Spyro the Dragon). */
-    const char* w = getenv("OPENPETE_BUGREPORT_REPLAY_SITE_WAIT");
+    const char* w = op_envrow_get("OPENPETE_BUGREPORT_REPLAY_SITE_WAIT");
     openpete_handoff_resume_policy(w && *w ? (unsigned)strtoul(w, NULL, 0) : 9000u, 1);
     bk2_feed_hold(1);
     OPL_INFO_F("bugreport", "replay: admitted %s (labels: %s); anchor frame %u, press frame %u, %zu hash "

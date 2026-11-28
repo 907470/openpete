@@ -2,6 +2,7 @@
 // their exit-time census. See mod_vec.h for the contract.
 
 #include "mod_vec.h"
+#include "openpete_env_rows.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -281,7 +282,7 @@ void mod_fvec_free(mod_fvec* v) {
  *
  * @return 1 when enabled, else 0. */
 static int census_enabled(void) {
-    const char* e = getenv("OPENPETE_MOD_TABLE_CENSUS");
+    const char* e = op_envrow_get("OPENPETE_MOD_TABLE_CENSUS");
     return e && *e && strcmp(e, "0") != 0;
 }
 
@@ -295,7 +296,7 @@ static int census_enabled(void) {
  * @param needs_close Receives 1 when the caller must fclose the stream.
  * @return The output stream. */
 static FILE* census_open(int* needs_close) {
-    const char* e = getenv("OPENPETE_MOD_TABLE_CENSUS");
+    const char* e = op_envrow_get("OPENPETE_MOD_TABLE_CENSUS");
     *needs_close = 0;
     if (!e || !*e || strcmp(e, "1") == 0) return stderr;
     FILE* f = fopen(e, "wb");

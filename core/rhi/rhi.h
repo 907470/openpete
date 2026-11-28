@@ -92,6 +92,22 @@ void rhi_set_present_mode_name(rhi_device *dev, const char *mode);
  * @param fn Returns a knob's value or NULL when unset; NULL restores getenv. */
 void rhi_set_knob_source(const char *(*fn)(const char *name));
 
+/** @brief Install the function the RHI reads its OPENPETE_* variables through.
+ *
+ * The program installs op_envrow_get (openpete_env_rows.h), which answers
+ * from the variable store where the config stage and the live registry
+ * rows publish values the process environment does not hold. Without a
+ * source the variables are read with getenv. Process-global; call at boot,
+ * before any thread and before rhi_create.
+ * @param fn Returns a variable's value or NULL when unset; NULL restores getenv. */
+void rhi_set_env_source(const char *(*fn)(const char *name));
+
+/** @brief Read an OPENPETE_* variable through the installed source, else the process environment.
+ *
+ * @param name The variable.
+ * @return Its value, or NULL when unset. */
+const char *rhi_env(const char *name);
+
 /** @brief On Windows, write the Vulkan loader's environment before anything loads the loader; elsewhere do nothing.
  *
  * Sets DISABLE_LAYER_AMD_SWITCHABLE_GRAPHICS_1: on laptops pairing an AMD
@@ -1589,29 +1605,6 @@ void          rhi_set_moby_truescope(int on);
  * @param on Nonzero to compare slot indices; 0 compares world distances. */
 void          rhi_set_slot_contest(int on);
 
-/** @brief Serialize an environment write against compile runs: 1 waits until no compile runs and holds new runs off, 0 releases.
- *
- * Vulkan drivers call getenv inside vkCreateGraphicsPipelines, on whichever
- * thread compiles (rhi_compile_job_run holds the guard's read side for the
- * create), and the pipeline-cache save worker's file commit reads the
- * environment (rhi_env_read_guard); setenv on another thread may move the
- * environment under them. The program writes the environment only at boot,
- * before any compile; a process that writes it while compiles may run (a
- * stress test) brackets the write with guard(1) and guard(0). A waiting
- * write holds off new compile runs. Global; any thread.
- * @param begin 1 before the write, 0 after it. */
-void          rhi_env_write_guard(int begin);
-
-/** @brief Hold off environment writes around an environment read on a thread other than the writer's: 1 before the read, 0 after.
- *
- * The short read side of rhi_env_write_guard: it waits only while a write
- * is in progress, never behind a waiting write, so it never waits for a
- * compile run. A thread that reads the environment while a writer may run
- * (a file commit's fault-injection lookup, op_atomic_file_set_env_guard)
- * brackets the read with it. Global; any thread.
- * @param begin 1 before the read, 0 after it. */
-void          rhi_env_read_guard(int begin);
-
 /* Site classes of the pipeline-create instruments (rhi_pipe_census.h): the
  * class a create is counted in, and the lazy sites whose visits are each
  * class's engagement count. */
@@ -2037,8 +2030,7 @@ void          rhi_compile_job_set_slot_contest(rhi_compile_job *job, int on);
  * Any thread; the device must outlive the call. A job that already holds a
  * result keeps it and returns 0. The create is counted by the pipeline
  * census, the creation-feedback tally and the first-use hitch metric, and
- * runs inside the read side of rhi_env_write_guard. Not called by a thread
- * inside rhi_env_write_guard or rhi_env_read_guard.
+ * runs on the calling thread.
  * @param dev Device the job was made for.
  * @param job The job.
  * @param flags RHI_COMPILE_* bits.
@@ -2129,8 +2121,7 @@ void          rhi_pcache_autosave_stats_get(const rhi_device *dev, rhi_pcache_au
  * installs or discards the result. A job submitted with no callback is a
  * precompile variant: the worker runs it (a probe first with
  * RHI_COMPILE_PROBE), destroys the result and counts the outcome, so its
- * objects never leave the worker. Each run holds off environment writes
- * (rhi_env_write_guard). The steady worker count is OPENPETE_COMPILE_POOL
+ * objects never leave the worker. The steady worker count is OPENPETE_COMPILE_POOL
  * when set (0 runs every job on the display owner at submit), else half the
  * logical core count, at least one; it is read when the pool starts, at
  * the first submit. Without OPENPETE_COMPILE_POOL a pool started before the

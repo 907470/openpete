@@ -1,6 +1,7 @@
 /* core/record/rewind.c - see openpete_rewind.h. */
 
 #include "openpete_rewind.h"
+#include "openpete_env_rows.h"
 #include "openpete_discontinuity.h"
 #include "openpete_input_log.h"
 #include "openpete_log.h"
@@ -146,7 +147,7 @@ unsigned openpete_rewind_intervention_epoch(const char** what) {
 int openpete_rewind_hold_phase_ready(unsigned frame) {
     static int phase = -2;   /* -2 unread, -1 unset */
     if (phase == -2) {
-        const char* e = getenv("OPENPETE_REWIND_HOLD_PHASE");
+        const char* e = op_envrow_get("OPENPETE_REWIND_HOLD_PHASE");
         phase = e && *e ? atoi(e) : -1;
         if (phase >= 0)
             OPL_INFO_F("rewind", "OPENPETE_REWIND_HOLD_PHASE: the hold starts %d VBL(s) after a keyframe", phase);
@@ -163,7 +164,7 @@ static void off_at_harness(unsigned frame) {
     static int state = -1;   /* -1 unread, 0 off or done, 1 armed */
     static unsigned at;
     if (state < 0) {
-        const char* e = getenv("OPENPETE_REWIND_OFF_AT");
+        const char* e = op_envrow_get("OPENPETE_REWIND_OFF_AT");
         state = e && *e ? 1 : 0;
         if (state) at = (unsigned)strtoul(e, NULL, 10);
     }

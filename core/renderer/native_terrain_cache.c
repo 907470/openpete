@@ -2,6 +2,7 @@
  * core side. See openpete_terrain_cache.h for the contract. */
 
 #include "rhi.h"
+#include "openpete_env_rows.h"
 #include "openpete_terrain_cache.h"
 #include "openpete_mods.h"   /* terrain material buckets + their pipelines */
 #include "openpete_native_render.h"   /* scene ring: is a build stamp still referenced */
@@ -548,7 +549,7 @@ static long tc_initial_cap_env(void)
 {
     static long ov = -1;
     if (ov < 0) {
-        const char *e = getenv("OPENPETE_TC_INITIAL_CAP");
+        const char *e = op_envrow_get("OPENPETE_TC_INITIAL_CAP");
         ov = (e && *e) ? strtol(e, NULL, 10) : 0;
         if (ov < 0) ov = 0;
     }
@@ -588,7 +589,7 @@ static int tc_buf_max(void)
 {
     static int v;
     if (!v) {
-        const char *e = getenv("OPENPETE_TC_BUF_MAX");
+        const char *e = op_envrow_get("OPENPETE_TC_BUF_MAX");
         long x = (e && *e) ? strtol(e, NULL, 10) : TC_BUF_MAX;
         if (x < 1) x = 1;
         if (x > TC_BUF_MAX) x = TC_BUF_MAX;
@@ -607,7 +608,7 @@ static uint32_t tc_prev_cap_env(void)
     static uint32_t v;
     if (!read) {
         read = 1;
-        const char *e = getenv("OPENPETE_TC_PREV_CAP");
+        const char *e = op_envrow_get("OPENPETE_TC_PREV_CAP");
         const long x = (e && *e) ? strtol(e, NULL, 10) : 0;
         v = x >= 1 ? (uint32_t)x : 0u;
     }
@@ -667,7 +668,7 @@ static int tc_refuse(int site)
     long *const cnt = s_refuse_cnt, *const skip = s_refuse_skip;
     if (!parsed) {
         parsed = 1;
-        const char *p = getenv("OPENPETE_TC_REFUSE");
+        const char *p = op_envrow_get("OPENPETE_TC_REFUSE");
         while (p && *p) {
             tc_refuse_item(p);
             p = strchr(p, ',');
@@ -1036,7 +1037,7 @@ int openpete_tercache_faceid(void)
 {
     static int s_on = -1;
     if (s_on < 0) {
-        const char *e = getenv("OPENPETE_TERRAIN_FACEID");
+        const char *e = op_envrow_get("OPENPETE_TERRAIN_FACEID");
         s_on = (e && *e && *e != '0');
     }
     return s_on;
@@ -1311,7 +1312,7 @@ static int tc_range_draw_on(void)
 {
     static int on = -1;
     if (on < 0) {
-        const char *e = getenv("OPENPETE_TC_RANGE_DRAW");
+        const char *e = op_envrow_get("OPENPETE_TC_RANGE_DRAW");
         on = !(e && *e == '0');
     }
     return on;
@@ -1348,7 +1349,7 @@ void openpete_tercache_shutdown(rhi_device *dev)
                 "%u overwrite(s) of a live state, %u duplicate-stamp select(s) of an older build\n",
                 s_tc.ring_builds, s_tc.ring_reuses, s_tc.ring_overwrites, s_tc.ring_dup_selects);
     {
-        const char *e = getenv("OPENPETE_TC_SUBMIT_CENSUS");
+        const char *e = op_envrow_get("OPENPETE_TC_SUBMIT_CENSUS");
         if (e && *e && *e != '0' && s_tc.cen_presents)
             fprintf(stderr, "[tercache] submit census: presents=%llu "
                     "verts_per_present=%.0f whole_range_verts_per_present=%.0f "
@@ -2730,7 +2731,7 @@ static int tc_env_switch(OP_ONCE_INT *cache, const char *name, int dflt)
 {
     int v = op_once_int_get(cache);
     if (v < 0) {
-        const char *e = getenv(name);
+        const char *e = op_envrow_get(name);
         v = op_once_int_fill(cache, (e && *e) ? *e != '0' : dflt);
     }
     return v;
@@ -3239,7 +3240,7 @@ static void tc_est_frame(void)
 static int tc_dbg(void)
 {
     static int on = -1;
-    if (on < 0) { const char *e = getenv("OPENPETE_TC_DBG"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char *e = op_envrow_get("OPENPETE_TC_DBG"); on = (e && *e && *e != '0'); }
     return on;
 }
 /** @brief Pick the eager ring state a scene-id build writes.
@@ -3647,7 +3648,7 @@ static int tc_dup_draw(void)
 {
     static int n = -1;
     if (n < 0) {
-        const char *e = getenv("OPENPETE_TERRAIN_DUP_DRAW");
+        const char *e = op_envrow_get("OPENPETE_TERRAIN_DUP_DRAW");
         n = (e && *e) ? atoi(e) : 1;
         if (n < 1) n = 1;
         if (n > 8) n = 8;
@@ -4464,7 +4465,7 @@ static int tc_rb_target(tc_rb_rec *r, uint64_t need)
 static int tc_rb_row(void)
 {
     if (s_tc_rb.on < 0) {
-        const char *e = getenv("OPENPETE_TERRAIN_READBACK");
+        const char *e = op_envrow_get("OPENPETE_TERRAIN_READBACK");
         s_tc_rb.on = e && *e && *e != '0';
     }
     return s_tc_rb.on ? tc_stage_row() : -1;

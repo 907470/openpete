@@ -1,5 +1,6 @@
 /* games/common/write_census.c - see write_census.h. */
 #include "write_census.h"
+#include "openpete_env_rows.h"
 #include "openpete_fiber.h"
 #include "spyro_overlay_table.h"
 
@@ -133,13 +134,13 @@ static int parse_ranges(const char* spec, census_range_t** out_ranges) {
 }
 
 void write_census_install(CPUState* cpu) {
-    const char* spec = getenv("OPENPETE_WRITE_CENSUS");
+    const char* spec = op_envrow_get("OPENPETE_WRITE_CENSUS");
     if (!spec || !*spec || !cpu) return;
     /* A non-empty spec parses to at least one range or is refused. */
     int n = parse_ranges(spec, &s_ranges);
     if (n <= 0) return;
     s_nranges = n;
-    const char* path = getenv("OPENPETE_WRITE_CENSUS_OUT");
+    const char* path = op_envrow_get("OPENPETE_WRITE_CENSUS_OUT");
     if (!path || !*path) path = "write-census.csv";
     s_out = fopen(path, "w");
     if (!s_out) {
@@ -158,7 +159,7 @@ void write_census_install(CPUState* cpu) {
     cpu->write_byte = wc_write_byte;
     cpu->swl        = wc_swl;
     cpu->swr        = wc_swr;
-    const char* ph = getenv("OPENPETE_WRITE_CENSUS_PHASE");
+    const char* ph = op_envrow_get("OPENPETE_WRITE_CENSUS_PHASE");
     if (ph && *ph) s_phase_entry = (uint32_t)strtoul(ph, NULL, 16);
     s_active = 1;
     atexit(census_close);

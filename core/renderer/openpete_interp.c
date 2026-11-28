@@ -14,6 +14,7 @@
  */
 
 #include "openpete_interp.h"
+#include "openpete_env_rows.h"
 #include "openpete_interp_objs.h"     /* reset on guest discontinuity */
 #include "openpete_discontinuity.h"
 #include "openpete_psx.h"
@@ -358,7 +359,7 @@ static int interp_capture_verdict(uint32_t tick, const openpete_interp_snapshot_
  * @param curr The head snapshot the roll follows. */
 static void interp_cap_roll_dbg(uint32_t tick, const openpete_interp_snapshot_t* curr) OP_REQUIRES(sim) {
     static int s_crd OP_GUARDED_BY(sim) = -1;   /* thread-roles: written by the first roll's capture, on sim */
-    if (s_crd < 0) { const char* e = getenv("OPENPETE_CAP_ROLL_DBG"); s_crd = (e && *e && *e != '0'); }
+    if (s_crd < 0) { const char* e = op_envrow_get("OPENPETE_CAP_ROLL_DBG"); s_crd = (e && *e && *e != '0'); }
     if (!s_crd) return;
     uint32_t oldw = 0, neww = 0;
     memcpy(&oldw, curr->data + 0x28, 4);      /* region0 + CAM pos.x (Spyro 1) */
@@ -414,7 +415,7 @@ void openpete_interp_capture(uint32_t tick, op_time_t tick_ns, int drew) OP_REQU
  * @return 1 when enabled, else 0. */
 static int ra_commit_env_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_RA_CAM_COMMIT"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_RA_CAM_COMMIT"); v = !(e && *e == '0'); }
     return v;
 }
 

@@ -4,6 +4,7 @@
  * it was seen at, and knobs.txt, the member that carries both. See
  * openpete_bugreport.h. */
 #include "openpete_bugreport.h"
+#include "openpete_env_rows.h"
 #include "openpete_thread_roles.h"
 
 #include "openpete.h"
@@ -91,7 +92,7 @@ static double bk_read(const knob_desc_t* k, char* buf, size_t cap)
 /** @brief Read the harness schedule OPENPETE_BUGREPORT_KNOB_AT: comma-separated KEY:id=value entries. */
 static void bk_sched_read(void)
 {
-    const char* e = getenv("OPENPETE_BUGREPORT_KNOB_AT");
+    const char* e = op_envrow_get("OPENPETE_BUGREPORT_KNOB_AT");
     char list[1024];
     snprintf(list, sizeof list, "%s", e ? e : "");
     for (char* tok = strtok(list, ","); tok && s_bk.sched_n < BK_SCHED_MAX; tok = strtok(NULL, ",")) {

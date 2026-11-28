@@ -11,6 +11,7 @@
 // pool stays paused through the end of a stopped job); the window hides at
 // once and the process ends once the work stops.
 #include "launcher_quit.h"
+#include "openpete_env_rows.h"
 #include "launcher_internal.h"
 
 #include <SDL3/SDL.h>
@@ -91,7 +92,7 @@ const char* point_of_stage(const char* stage) {
 bool script_parse() {
     if (s_script.parsed) return s_script.active;
     s_script.parsed = true;
-    const char* e = getenv("OPENPETE_LAUNCHER_QUIT_AT");
+    const char* e = op_envrow_get("OPENPETE_LAUNCHER_QUIT_AT");
     const char* colon = e ? strchr(e, ':') : nullptr;
     if (!colon) return false;
     std::string point(e, (size_t)(colon - e));

@@ -2,6 +2,7 @@
 // launcher_pace.h): one present per display refresh while the window can
 // show, none while it cannot.
 #include "launcher_pace.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_log.h"
 #include "openpete_native_render.h"
@@ -52,7 +53,7 @@ Uint64 period_ns() {
 /** @brief Return whether OPENPETE_LAUNCHER_PRESENT_LOG is set to a value not starting with 0 (read once; 2 also logs every present's interval). */
 bool log_on() {
     if (s_pace.log < 0) {
-        const char* e = getenv("OPENPETE_LAUNCHER_PRESENT_LOG");
+        const char* e = op_envrow_get("OPENPETE_LAUNCHER_PRESENT_LOG");
         s_pace.log = (e && *e && *e != '0') ? (*e == '2' ? 2 : 1) : 0;
     }
     return s_pace.log > 0;

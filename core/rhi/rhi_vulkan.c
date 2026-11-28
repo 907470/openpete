@@ -129,6 +129,22 @@ void rhi_set_knob_source(const char *(*fn)(const char *name))
     s_knob_source = fn;
 }
 
+/* Where an OPENPETE_* variable's value comes from (rhi_set_env_source);
+ * NULL reads the process environment. Set at boot, before any thread. */
+typedef const char *(*rhi_env_fn)(const char *name);
+static _Atomic(rhi_env_fn) s_env_source;
+
+void rhi_set_env_source(const char *(*fn)(const char *name))
+{
+    atomic_store(&s_env_source, fn);
+}
+
+const char *rhi_env(const char *name)
+{
+    const rhi_env_fn fn = atomic_load(&s_env_source);
+    return fn ? fn(name) : getenv(name);
+}
+
 void rhi_loader_env_prepare(const char *(*user_value)(const char *name))
 {
 #ifdef _WIN32
@@ -147,7 +163,7 @@ void rhi_loader_env_prepare(const char *(*user_value)(const char *name))
  * @return Its value, or NULL when unset. */
 static const char *rhi_knob(const char *name)
 {
-    return s_knob_source ? s_knob_source(name) : getenv(name);
+    return s_knob_source ? s_knob_source(name) : rhi_env(name);
 }
 
 /* Heap-balloon block size, the per-spec block cap (32 GiB of blocks) and the
@@ -187,7 +203,7 @@ static void seam_check(const char *where)
     const SDL_ThreadID me = SDL_GetCurrentThreadID();
     if (me == owner) return;
     static int fatal = -1;
-    if (fatal < 0) { const char *e = getenv("OPENPETE_SEAM_GUARD_FATAL"); fatal = (e && *e && *e != '0'); }
+    if (fatal < 0) { const char *e = rhi_env("OPENPETE_SEAM_GUARD_FATAL"); fatal = (e && *e && *e != '0'); }
     if (s_seam_violations < 8)
         RHI_LOG("SEAM: %s on thread %" PRIu64 " but the display is owned by %" PRIu64 "\n",
                 where, (uint64_t)me, (uint64_t)owner);
@@ -263,7 +279,7 @@ static struct {
 static int census_on(void)
 {
     if (s_census.on < 0) {
-        const char *e = getenv("OPENPETE_RHI_CENSUS");
+        const char *e = rhi_env("OPENPETE_RHI_CENSUS");
         s_census.on = (e && *e && *e != '0');
     }
     return s_census.on;
@@ -308,7 +324,7 @@ static int fault_submit_due(void)
 {
     static long long at = -1, n = 0;
     if (at < 0) {
-        const char *e = getenv("OPENPETE_VK_FAULT");
+        const char *e = rhi_env("OPENPETE_VK_FAULT");
         at = 0;
         if (e && !strncmp(e, "submit", 6)) at = (e[6] == ':') ? atoll(e + 7) : 1;
         if (at > 0) RHI_LOG("fault injection: queue submit %lld fails\n", at);
@@ -325,7 +341,7 @@ static int fault_enumerate_due(void)
 {
     static int armed = -1;
     if (armed < 0) {
-        const char *e = getenv("OPENPETE_VK_FAULT");
+        const char *e = rhi_env("OPENPETE_VK_FAULT");
         armed = (e && !strcmp(e, "enumerate")) ? 1 : 0;
         if (armed) RHI_LOG("fault injection: physical-device enumeration lists no device\n");
     }
@@ -1006,7 +1022,7 @@ void rhi_boot_stats_get(rhi_boot_stats *out)
 static bool ring_gen_dbg(void)
 {
     static int v = -1;
-    if (v < 0) { const char *e = getenv("OPENPETE_RING_GEN_DBG"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char *e = rhi_env("OPENPETE_RING_GEN_DBG"); v = (e && *e && *e != '0'); }
     return v;
 }
 /** @brief Return the slot index for the next write of a ring buffer inside the active frame.
@@ -1945,7 +1961,7 @@ static bool pick_physical_and_device(rhi_device *dev)
      * (OPENPETE_TERRAIN_FACEID), whose fragment stage reads gl_PrimitiveID
      * and so declares the Geometry capability. No other stage needs it. */
     {
-        const char *fid = getenv("OPENPETE_TERRAIN_FACEID");
+        const char *fid = rhi_env("OPENPETE_TERRAIN_FACEID");
         if (fid && *fid && *fid != '0') enable.geometryShader = supported.geometryShader;
     }
     /* fillModeNonSolid: VK_POLYGON_MODE_LINE for the wireframe view
@@ -2294,7 +2310,7 @@ static int fault_window_held_mode(void)
     static OP_ONCE_INT cache = -1;
     int mode = op_once_int_get(&cache);
     if (mode >= 0) return mode;
-    const char *e = getenv("OPENPETE_VK_FAULT");
+    const char *e = rhi_env("OPENPETE_VK_FAULT");
     mode = 0;
     if (e && !strcmp(e, "window-held")) mode = 1;
     if (e && !strcmp(e, "window-held-surface")) mode = 2;
@@ -3467,7 +3483,7 @@ static long pxt_nonblack(rhi_device *dev, VkImage img, int thresh);
 static bool pxt_enabled(void)
 {
     if (s_pxt_on < 0) {
-        const char *e = getenv("OPENPETE_PRESENT_EXTENT_TRACE");
+        const char *e = rhi_env("OPENPETE_PRESENT_EXTENT_TRACE");
         s_pxt_on = (e && *e && *e != '0');
     }
     return s_pxt_on > 0;
@@ -3535,7 +3551,7 @@ static bool lxt_enabled(void)
 {
     int on = atomic_load(&s_lxt_on);
     if (on < 0) {
-        const char *e = getenv("OPENPETE_LAUNCHER_TRACE");
+        const char *e = rhi_env("OPENPETE_LAUNCHER_TRACE");
         on = (e && *e && *e != '0');
         atomic_store(&s_lxt_on, on);
     }
@@ -4300,8 +4316,7 @@ struct pcache_save_job {
 /** @brief Seal and write one save snapshot: the save worker's body.
  *
  * Reads and writes only its job; the file writer replaces the file in one
- * step, and its one environment read runs inside the guard installed with
- * op_atomic_file_set_env_guard (rhi_env_read_guard).
+ * step.
  * @param arg The pcache_save_job.
  * @return 0. */
 static int SDLCALL pcache_save_worker(void *arg)
@@ -4915,7 +4930,7 @@ static int acquire_fault(rhi_device *dev, Uint64 budget)
 {
     if (!dev->fault_read) {
         dev->fault_read = true;
-        const char *e = getenv("OPENPETE_ACQUIRE_FAULT");
+        const char *e = rhi_env("OPENPETE_ACQUIRE_FAULT");
         unsigned off = 0, period = 0;
         if (e && sscanf(e, "%u,%u", &off, &period) == 2 && off > 0 && period > off) {
             dev->fault_off_ns = (Uint64)off * 1000000ull;
@@ -6136,7 +6151,7 @@ static uint32_t tc_fail_mask(void)
     static bool parsed;
     if (!parsed) {
         parsed = true;
-        const char *s = getenv("OPENPETE_RHI_FAIL_MEMTYPE");
+        const char *s = rhi_env("OPENPETE_RHI_FAIL_MEMTYPE");
         while (s && *s) {
             char *end = NULL;
             long v = strtol(s, &end, 10);
@@ -6284,7 +6299,7 @@ static int ring_grow_full_copy(void)
     static OP_ONCE_INT v = -1;
     int r = op_once_int_get(&v);
     if (r < 0) {
-        const char *e = getenv("OPENPETE_RING_GROW_FULL_COPY");
+        const char *e = rhi_env("OPENPETE_RING_GROW_FULL_COPY");
         r = op_once_int_fill(&v, (e && *e && *e != '0') ? 1 : 0);
     }
     return r;
@@ -8213,7 +8228,7 @@ static const void *stage_bytes(const uint32_t *words, size_t nw, const char *nam
      * next launch without relinking. Unset in shipping builds, where the
      * embedded SPIR-V baked in at build time is used and the binary needs no
      * shaders/ dir. */
-    const char *dir = getenv("OPENPETE_SHADER_DIR");
+    const char *dir = rhi_env("OPENPETE_SHADER_DIR");
     if (dir && dir[0]) {
         char path[1024];
         snprintf(path, sizeof(path), "%s/%s", dir, name);
@@ -8835,7 +8850,7 @@ static int32_t key_tier_order(void)
     static _Atomic int32_t s_order = -1;   /* any compile thread reads it */
     int32_t v = s_order;
     if (v < 0) {
-        const char *e = getenv("OPENPETE_KEY_TIER_ORDER");
+        const char *e = rhi_env("OPENPETE_KEY_TIER_ORDER");
         v = (e && (*e == '0' || *e == '2') && e[1] == '\0') ? *e - '0' : 1;
         int32_t unset = -1;
         if (atomic_compare_exchange_strong(&s_order, &unset, v) && v != 1)
@@ -8859,7 +8874,7 @@ static int32_t key_blend_census(void)
     static _Atomic int32_t s_census = -1;  /* any compile thread reads it */
     int32_t v = s_census;
     if (v < 0) {
-        const char *e = getenv("OPENPETE_KEY_BLEND_CENSUS");
+        const char *e = rhi_env("OPENPETE_KEY_BLEND_CENSUS");
         v = (e && (e[0] == '1' || e[0] == '2') && e[1] == '\0') ? e[0] - '0' : 0;
         int32_t unset = -1;
         if (atomic_compare_exchange_strong(&s_census, &unset, v) && v)
@@ -8876,10 +8891,10 @@ int32_t rhi_terrain_source_tint(void)
     static _Atomic int32_t s_tint = -1;    /* any compile thread reads it */
     int32_t v = s_tint;
     if (v < 0) {
-        const char *e = getenv("OPENPETE_TERRAIN_SOURCE_TINT");
+        const char *e = rhi_env("OPENPETE_TERRAIN_SOURCE_TINT");
         v = 0;
         if (e && *e && *e != '0') {
-            const char *a = getenv("OPENPETE_TERRAIN_SOURCE_TINT_ALPHA");
+            const char *a = rhi_env("OPENPETE_TERRAIN_SOURCE_TINT_ALPHA");
             double al = (a && *a) ? atof(a) : 0.4;
             al = al < 0.0 ? 0.0 : (al > 1.0 ? 1.0 : al);
             v = (int32_t)(al * 1000.0 + 0.5);
@@ -8897,7 +8912,7 @@ int32_t rhi_terrain_gpu_tint(void)
     static _Atomic int32_t s_tint = -1;    /* any compile thread reads it */
     int32_t v = s_tint;
     if (v < 0) {
-        const char *e = getenv("OPENPETE_TERRAIN_GPU_TINT");
+        const char *e = rhi_env("OPENPETE_TERRAIN_GPU_TINT");
         v = 0;
         if (e && *e && *e != '0') {
             const int m = atoi(e);
@@ -10247,19 +10262,13 @@ rhi_compile_job *rhi_compile_job_of(rhi_device *dev, const rhi_pipeline *pipe,
     return job;
 }
 
-static void env_read_begin(void);
-static void env_read_end(void);
-
 int rhi_compile_job_run(rhi_device *dev, rhi_compile_job *job, unsigned flags)
 {
     if (!dev || !job) return -1;
     if (job->out.pipeline) return 0;
     const VkPipelineCreateFlags vf = (flags & RHI_COMPILE_PROBE)
         ? VK_PIPELINE_CREATE_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT_EXT : 0;
-    env_read_begin();   /* the driver reads the environment inside the create */
-    const int rc = pipeline_compile(dev, job, vf, (flags & RHI_COMPILE_VARIANT) != 0);
-    env_read_end();
-    return rc;
+    return pipeline_compile(dev, job, vf, (flags & RHI_COMPILE_VARIANT) != 0);
 }
 
 uint32_t rhi_compile_job_generation(const rhi_compile_job *job) { return job ? job->generation : 0u; }
@@ -10479,92 +10488,6 @@ static void rebuild_swap(rhi_device *dev, rhi_pipeline *p, const pipe_compiled *
     lto_note_install(dev, p, c->link);
     p->swap_serial = s_frame_serial;
     p->swap_idle = !dev->frame_active;
-}
-
-/* ---- environment write guard ---------------------------------------------
- * A compile run (rhi_compile_job_run, on any thread) holds the read side
- * for its create; an environment write holds the write side. A waiting
- * writer stops new compile runs, so a write waits for at most the runs
- * already in progress. A short read (rhi_env_read_guard) waits only while a
- * write is in progress, never behind a waiting writer, so it never waits
- * for a compile. */
-static _Atomic int    s_env_state;   /* 0 none, 1 being created, 2 ready (env_guard_ready) */
-static SDL_Mutex     *s_env_mx;
-static SDL_Condition *s_env_cv;
-static unsigned       s_env_readers, s_env_writers_waiting;
-static bool           s_env_writing;
-
-/** @brief Create the environment guard's lock on first use.
- *
- * The first caller creates it; a concurrent caller waits until it is
- * published. The state is a C11 atomic with acquire and release ordering,
- * so the lock's creation happens before any use on another thread.
- * @return true when the lock exists. */
-static bool env_guard_ready(void)
-{
-    int st = atomic_load_explicit(&s_env_state, memory_order_acquire);
-    if (st != 2) {
-        int expect = 0;
-        if (atomic_compare_exchange_strong(&s_env_state, &expect, 1)) {
-            s_env_mx = SDL_CreateMutex();
-            s_env_cv = SDL_CreateCondition();
-            atomic_store_explicit(&s_env_state, 2, memory_order_release);
-        } else {
-            while (atomic_load_explicit(&s_env_state, memory_order_acquire) != 2) SDL_Delay(0);
-        }
-    }
-    return s_env_mx && s_env_cv;
-}
-
-/** @brief Take the environment guard's read side for a compile run: wait while a write is in progress or waiting. */
-static void env_read_begin(void)
-{
-    if (!env_guard_ready()) return;
-    SDL_LockMutex(s_env_mx);
-    while (s_env_writing || s_env_writers_waiting) SDL_WaitCondition(s_env_cv, s_env_mx);
-    s_env_readers++;
-    SDL_UnlockMutex(s_env_mx);
-}
-
-/** @brief Take the environment guard's read side for a short read: wait only while a write is in progress. */
-static void env_short_read_begin(void)
-{
-    if (!env_guard_ready()) return;
-    SDL_LockMutex(s_env_mx);
-    while (s_env_writing) SDL_WaitCondition(s_env_cv, s_env_mx);
-    s_env_readers++;
-    SDL_UnlockMutex(s_env_mx);
-}
-
-/** @brief Release the environment guard's read side. */
-static void env_read_end(void)
-{
-    if (!env_guard_ready()) return;
-    SDL_LockMutex(s_env_mx);
-    if (--s_env_readers == 0) SDL_BroadcastCondition(s_env_cv);
-    SDL_UnlockMutex(s_env_mx);
-}
-
-void rhi_env_read_guard(int begin)
-{
-    if (begin) env_short_read_begin();
-    else env_read_end();
-}
-
-void rhi_env_write_guard(int begin)
-{
-    if (!env_guard_ready()) return;
-    SDL_LockMutex(s_env_mx);
-    if (begin) {
-        s_env_writers_waiting++;
-        while (s_env_writing || s_env_readers) SDL_WaitCondition(s_env_cv, s_env_mx);
-        s_env_writers_waiting--;
-        s_env_writing = true;
-    } else {
-        s_env_writing = false;
-        SDL_BroadcastCondition(s_env_cv);
-    }
-    SDL_UnlockMutex(s_env_mx);
 }
 
 /* ---- compile pool (rhi.h) ------------------------------------------------ */
@@ -11039,7 +10962,7 @@ static int SDLCALL pool_worker_low(void *arg)
  * @return The count, 0 to POOL_MAX_WORKERS. */
 static int pool_size_wanted(void)
 {
-    const char *e = getenv("OPENPETE_COMPILE_POOL");
+    const char *e = rhi_env("OPENPETE_COMPILE_POOL");
     int n;
     if (e && *e) {
         n = atoi(e);
@@ -11057,7 +10980,7 @@ static int pool_size_wanted(void)
  * @return The count, @p steady to POOL_MAX_WORKERS. */
 static int pool_size_boot(int steady)
 {
-    const char *e = getenv("OPENPETE_COMPILE_POOL");
+    const char *e = rhi_env("OPENPETE_COMPILE_POOL");
     if ((e && *e) || atomic_load(&s_pool_first_tick)) return steady;
     const int n = SDL_GetNumLogicalCPUCores();
     return n < steady ? steady : n > POOL_MAX_WORKERS ? POOL_MAX_WORKERS : n;
@@ -11123,7 +11046,6 @@ static struct compile_pool *pool_get(rhi_device *dev)
     pl->lo_work = SDL_CreateCondition();
     pl->done = SDL_CreateCondition();
     if (!pl->mx || !pl->work || !pl->lo_work || !pl->done) { pool_free(pl); return NULL; }
-    (void)env_guard_ready();   /* created here, before any worker runs */
     pl->paused = dev->cpool_paused;
     dev->cpool = pl;
     const int steady = pool_size_wanted();

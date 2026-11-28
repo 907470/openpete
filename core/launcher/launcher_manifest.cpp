@@ -5,6 +5,7 @@
 // layout's manifest (tests/launcher/layout-reference.json), which a script
 // compares the file with.
 #include "launcher_internal.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_atomic_file.h"
 #include "openpete_log.h"
@@ -61,7 +62,7 @@ bool launcher_manifest_find(const char* id, float r[4]) {
 }
 
 void launcher_manifest_write(unsigned tag, const char* screen, float w, float h) {
-    const char* base = getenv("OPENPETE_LAUNCHER_MANIFEST");
+    const char* base = op_envrow_get("OPENPETE_LAUNCHER_MANIFEST");
     const unsigned bit = 1u << tag;
     if (!base || !*base || (s_written & bit)) return;
     s_written |= bit;

@@ -96,6 +96,7 @@
 // decrements in each record; this feeder only reads them afterwards.
 
 #include "openpete_fiber.h"  /* openpete_feed_key_now: instrument line labels */
+#include "openpete_env_rows.h"
 #include "glint.h"
 #include "feature_registry.h"
 #include "renderer/native_gte.h"
@@ -455,7 +456,7 @@ static void glint_owner_add(CPUState* cpu, const uint32_t* set, int n) {
  * @return 1 when enabled, else 0. */
 static int glint_own_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_GLINT_OWN"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_GLINT_OWN"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -840,7 +841,7 @@ static void glint_pair_depths(CPUState* cpu, const ngte_view* v) {
 static int glint_feed_mode(void) {
     static int v = -1;
     if (v < 0) {
-        const char* e = getenv("OPENPETE_GLINT");
+        const char* e = op_envrow_get("OPENPETE_GLINT");
         v = (e && *e) ? atoi(e) : 2;
         if (v < 0) v = 0;
     }
@@ -1256,7 +1257,7 @@ static void glint_star_far(CPUState* cpu, const ngte_view* v) {
  * @return 1 when enabled, else 0. */
 static int glint_extent_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_GLINT_EXTENT"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_GLINT_EXTENT"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -1268,7 +1269,7 @@ static int glint_extent_enabled(void) {
  * @return 1 when enabled, else 0. */
 static int glint_spin_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_GLINT_SPIN"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_GLINT_SPIN"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -1353,7 +1354,7 @@ static void glint_rebase_all(CPUState* cpu, double alpha) {
     if (s_item_n <= 0) return;
     static int dbg = -1;
     if (dbg < 0) {
-        const char* e = getenv("OPENPETE_GLINT_REBASE_DBG");
+        const char* e = op_envrow_get("OPENPETE_GLINT_REBASE_DBG");
         dbg = (e && *e && *e != '0');
         if (dbg) atexit(glint_rebase_report);
     }
@@ -1549,7 +1550,7 @@ static double glint_drawn_orientation(const glint_ext_acc* a) {
  * @param alpha The present's position in the tick interval, printed. */
 static void glint_trace(const char* leg, double alpha) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_GLINT_TRACE"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_GLINT_TRACE"); on = (e && *e && *e != '0'); }
     if (!on) return;
     glint_ext_acc acc[GLINT_MAX_PRIMS];
     int nrec = 0;
@@ -1872,7 +1873,7 @@ static int         s_shape_prev_n;
  * @return The level. */
 static int glint_vtx_level(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_GLINT_VTX"); v = (e && *e) ? atoi(e) : 0; }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_GLINT_VTX"); v = (e && *e) ? atoi(e) : 0; }
     return v;
 }
 

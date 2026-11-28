@@ -3,6 +3,7 @@
  */
 
 #include "openpete_mutex_once.h"
+#include "openpete_env_rows.h"
 #include "openpete_pace_log.h"
 #include "openpete_present_thread.h"
 #include "openpete_time.h"
@@ -328,7 +329,7 @@ static void pace_header_fill(uint8_t hdr[OP_PACE_HEADER_FIXED], unsigned env_byt
 int openpete_pace_ring_arm(const char* env)
 {
     if (atomic_load_explicit(&s_ring_on, memory_order_acquire)) return 0;
-    const char* off = getenv("OPENPETE_PACE_RING");
+    const char* off = op_envrow_get("OPENPETE_PACE_RING");
     if (off && *off == '0') {
         OPL_INFO_F("pace", "%s", "OPENPETE_PACE_RING=0: no pace ring");
         return -1;
@@ -1479,7 +1480,7 @@ void openpete_pace_census_format(char* buf, unsigned buf_bytes)
  * @return The values parsed, 0 when the variable is unset or empty. */
 static int pace_env_ints(const char* name, int64_t* v, int n)
 {
-    const char* e = getenv(name);
+    const char* e = op_envrow_get(name);
     if (!e || !*e) return 0;
     char* end = NULL;
     int got = 0;

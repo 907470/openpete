@@ -25,6 +25,7 @@
 
 #include <errno.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -131,11 +132,14 @@ static char s_scope_game[64];
 static char s_scope_serial[64];
 static char s_scope_sha[80];
 
-/* The game-neutral stage (openpete_config_apply_neutral) resolves the
- * tiers that hold no [game.*] or [disc.*] scope and writes nothing to the
- * process: its [env] winners are kept here and read through
- * openpete_config_env. The full stage (openpete_config_apply) runs once,
- * after the game is identified, and is the only one that calls setenv. */
+/* Both stages keep their [env] winners here and write nothing to the
+ * process environment. The game-neutral stage (openpete_config_apply_neutral)
+ * resolves the tiers that hold no [game.*] or [disc.*] scope; its winners
+ * are read through openpete_config_env, and its winners outside OPENPETE_*
+ * are exported once, at boot (openpete_config_export_env). The full stage
+ * (openpete_config_apply) runs after the game is identified, when the
+ * launcher's window, device and threads may exist, and publishes its
+ * winners in the variable store (op_envrow_publish). */
 static int  s_neutral;
 #define CFG_MAX_PENDING_ENV 128
 typedef struct { char key[CFG_KEY_MAX]; char value[CFG_VALUE_MAX]; } pending_env_t;
@@ -149,8 +153,9 @@ static char s_ident_source[32];
 static int  s_materializations;
 
 /* Contributions the full stage refused: a device-creation knob of class
- * CFG_DEVICE_FIXED or the `disc` identification input, set in a game or
- * disc scope. Listed by --config-report as not applied. */
+ * CFG_DEVICE_FIXED, the `disc` identification input or an [env] variable
+ * outside OPENPETE_*, set in a game or disc scope. Listed by
+ * --config-report as not applied. */
 #define CFG_MAX_NOT_APPLIED 32
 typedef struct {
     char key[CFG_KEY_MAX];
@@ -1284,28 +1289,14 @@ static void scan_real_env(void) {
 /* materialization                                                    */
 /* ------------------------------------------------------------------ */
 
-/** @brief Set env var `k` to `v` (NULL as "") only when `k` is unset.
+/** @brief Keep one env winner in the pending table unless the process environment already carries it.
  *
- * The real environment wins over a config-file value. Returns the
- * setenv/_putenv_s result, or 0 when `k` was already set on Windows. */
-static int portable_setenv_soft(const char *k, const char *v) {
-#ifdef _WIN32
-    if (getenv(k)) return 0;              /* the real environment wins */
-    return _putenv_s(k, v ? v : "");
-#else
-    return setenv(k, v ? v : "", 0);
-#endif
-}
-
-/** @brief Materialize one env winner: setenv in the full stage, the pending table in the game-neutral stage.
- *
- * Both keep the soft rule: a variable the environment already carries is
- * not replaced. A full pending table drops the variable with a diagnostic.
+ * The real environment wins over a config-file value. A full pending
+ * table drops the variable with a diagnostic.
  * @param k The variable.
  * @param v Its value. */
 static void cfg_setenv(const char *k, const char *v) {
-    if (!s_neutral) { (void)portable_setenv_soft(k, v); return; }
-    if (getenv(k)) return;
+    if (getenv(k)) return;                 /* the real environment wins */
     for (int i = 0; i < s_pending_env_n; i++)
         if (!strcmp(s_pending_env[i].key, k)) {
             snprintf(s_pending_env[i].value, sizeof s_pending_env[i].value, "%s", v ? v : "");
@@ -1318,6 +1309,39 @@ static void cfg_setenv(const char *k, const char *v) {
     pending_env_t *e = &s_pending_env[s_pending_env_n++];
     snprintf(e->key, sizeof e->key, "%s", k);
     snprintf(e->value, sizeof e->value, "%s", v ? v : "");
+}
+
+/** @brief Report whether the pending table holds a variable.
+ * @param k The variable.
+ * @return 1 when it does, else 0. */
+static int pending_has(const char *k) {
+    for (int i = 0; i < s_pending_env_n; i++)
+        if (!strcmp(s_pending_env[i].key, k)) return 1;
+    return 0;
+}
+
+/** @brief Release one variable-store slot the full stage does not set (op_envrow_each callback).
+ * @param name The slot's variable.
+ * @param value Its value (unused).
+ * @param ctx Unused. */
+static void release_unset_slot(const char *name, const char *value, void *ctx) {
+    (void)value;
+    (void)ctx;
+    if (!pending_has(name)) op_envrow_release(name);
+}
+
+/** @brief Publish the full stage's winners in the variable store, releasing every slot it does not set.
+ *
+ * The full stage runs before openpete_run seeds the live registry rows, so
+ * every slot that exists when it runs came from an earlier full stage or
+ * the option parse after it, which publishes its flag variables again.
+ * The store (op_envrow_publish) is read on every thread through
+ * op_envrow_get; the process environment is not written. */
+static void publish_env(void) {
+    op_envrow_each(release_unset_slot, NULL);
+    for (int i = 0; i < s_pending_env_n; i++)
+        if (op_envrow_publish(s_pending_env[i].key, s_pending_env[i].value) != 0)
+            cfg_diag("openpete: config: %s: no room to hold the value\n", s_pending_env[i].key);
 }
 
 /** @brief Copy `s` into a new malloc block, or return NULL when the allocation fails.
@@ -1434,7 +1458,7 @@ static void record_decision(const contrib_t *win) {
 
 /** @brief The flattening pass: materialize each unshadowed contribution in its own spelling.
  *
- * An [env] winner becomes a setenv, a bare key or an [args] winner becomes
+ * An [env] winner becomes a variable, a bare key or an [args] winner becomes
  * argv tokens, because the two vocabularies are not interchangeable
  * (OPENPETE_PRESENT_MODE says "immediate", --vsync says 0). Exactly one
  * spelling per setting reaches the parser, so no consumer's own
@@ -1443,9 +1467,10 @@ static void record_decision(const contrib_t *win) {
  * argv or the environment and emit nothing, nor do suppressed and
  * mutex-blocked flags. A bare key of an env-only knob is set as its
  * variable, and a false bool is left unset because some consumers test
- * presence only. setenv never replaces a variable the environment already
- * carries. In the game-neutral stage the variables go to the pending table
- * (cfg_setenv) and the process environment is not written. */
+ * presence only. A variable the environment already carries is never
+ * replaced. The variables go to the pending table (cfg_setenv); the full
+ * stage then publishes them (publish_env), and the process environment is
+ * not written. */
 static void materialize(void) {
     for (int i = 0; i < s_contrib_n; i++) {
         contrib_t *c = &s_contrib[i];
@@ -1536,10 +1561,13 @@ static cfg_device_t contrib_device_class(const contrib_t *c) {
 
 /** @brief Move every game or disc scope contribution the full stage may not apply to the not-applied list.
  *
- * Two kinds: a CFG_DEVICE_FIXED knob, which the device was created without,
- * and the `disc` knob, an identification input that a scope selected by
- * the identified game or disc cannot name. CFG_DEVICE_LIVE contributions
- * stay and win as usual; the consumer applies them after creation. */
+ * Three kinds: a CFG_DEVICE_FIXED knob, which the device was created
+ * without; the `disc` knob, an identification input that a scope selected
+ * by the identified game or disc cannot name; and an [env] variable outside
+ * OPENPETE_*, which only the process environment carries to the libraries
+ * that read it, and which is written only at boot (openpete_config_export_env),
+ * before the game is known. CFG_DEVICE_LIVE contributions stay and win as
+ * usual; the consumer applies them after creation. */
 static void drop_scoped_unapplied(void) {
     const int disc_knob = cfg_schema_find_id("disc");
     int o = 0;
@@ -1551,6 +1579,8 @@ static void drop_scoped_unapplied(void) {
                 why = "device-creation knob";
             else if (disc_knob >= 0 && c->knob == disc_knob)
                 why = "identification input";
+            else if (c->spelling == SP_ENV && strncmp(c->key, "OPENPETE_", 9) != 0)
+                why = "process environment variable";
         }
         if (!why) {
             if (o != i) s_contrib[o] = s_contrib[i];
@@ -1701,7 +1731,7 @@ static int harvest_launch_and_global(int argc, char **argv, int typed_argc) {
         else if (!strcmp(argv[i], "--config") && i + 1 < argc) explicit_path = argv[i + 1];
     }
     if (!explicit_path) {
-        const char *e = getenv("OPENPETE_CONFIG");
+        const char *e = op_envrow_get("OPENPETE_CONFIG");
         if (e && *e) explicit_path = e;
     }
     if (explicit_path && !strcmp(explicit_path, "none")) {
@@ -1812,7 +1842,10 @@ static int resolve_stage(int argc, char **argv, int typed_argc,
     }
 
     materialize();
-    if (!s_neutral) s_materializations++;
+    if (!s_neutral) {
+        publish_env();
+        s_materializations++;
+    }
 
     if (s_token_n == 0) return 0;
 
@@ -1845,6 +1878,22 @@ int openpete_config_apply(int argc, char **argv, int typed_argc,
 }
 
 int openpete_config_materializations(void) { return s_materializations; }
+
+int openpete_config_export_env(void) {
+    static atomic_int s_exported;
+    if (atomic_exchange(&s_exported, 1)) return 0;
+    int n = 0;
+    for (int i = 0; i < s_pending_env_n; i++) {
+        const pending_env_t *e = &s_pending_env[i];
+        if (!strncmp(e->key, "OPENPETE_", 9) || getenv(e->key)) continue;
+#ifdef _WIN32
+        if (_putenv_s(e->key, e->value) == 0) n++;
+#else
+        if (setenv(e->key, e->value, 0) == 0) n++;
+#endif
+    }
+    return n;
+}
 
 const char *openpete_config_env(const char *name) {
     if (!name) return NULL;

@@ -5,10 +5,12 @@
 // opens a window that only clears and presents.
 
 #include "openpete_disc_build.h"
+#include "openpete_env_rows.h"
 #include "openpete_audio_feed_report.h"
 #include "openpete_bugreport.h"
 #include "openpete_bugreport_replay.h"
 #include "openpete.h"
+#include "openpete_config.h"     /* openpete_config_export_env, openpete_config_env */
 #include "openpete_crash.h"
 #include "openpete_launcher.h"   /* openpete_launcher_return_cancel */
 #include "openpete_fatal.h"
@@ -303,7 +305,7 @@ static int openpete_thread_split_enabled(void)
 {
     static int v = -1;
     if (v < 0) {
-        const char* e = getenv("OPENPETE_THREAD_SPLIT");
+        const char* e = op_envrow_get("OPENPETE_THREAD_SPLIT");
         v = (e && *e) ? (*e != '0') : 1;   /* default ON */
     }
     return v;
@@ -373,7 +375,7 @@ static bool capture_owns_key_event(const SDL_Event* ev) {
 /* Documented at the declaration in run_internal.h. */
 void sim_teardown_injected_stall(void)
 {
-    const char* e = getenv("OPENPETE_TEARDOWN_STALL_MS");
+    const char* e = op_envrow_get("OPENPETE_TEARDOWN_STALL_MS");
     const int ms = (e && *e) ? atoi(e) : 0;
     if (ms <= 0) return;
     OPL_WARN_F("host", "OPENPETE_TEARDOWN_STALL_MS: stalling teardown %d ms", ms);
@@ -424,7 +426,7 @@ static int pump_probe_enabled(void)
 {
     static int v = -1;
     if (v < 0) {
-        const char* e = getenv("OPENPETE_PUMP_PROBE");
+        const char* e = op_envrow_get("OPENPETE_PUMP_PROBE");
         v = (e && *e && *e != '0') ? 1 : 0;
     }
     return v;
@@ -933,7 +935,7 @@ static void apply_psyx_dither_env(const openpete_options_t* opts)
 {
     const bool og_written = !opts->screenshot_native_only
         && (opts->screenshot_frame_count > 0 || opts->screenshot_presents_start >= 0);
-    const char* v = getenv("OPENPETE_PSYX_DITHER");
+    const char* v = op_envrow_get("OPENPETE_PSYX_DITHER");
     int on = !og_written;
     if (v && (strcmp(v, "0") == 0 || strcmp(v, "1") == 0)) on = v[0] == '1';
     PsyX_SetDithering(on);
@@ -1513,7 +1515,7 @@ void tick_scale_schedule_poll(void) {
     static int s_init = 0;
     if (!s_init) {
         s_init = 1;
-        const char* e = getenv("OPENPETE_TICK_SCALE_AT");
+        const char* e = op_envrow_get("OPENPETE_TICK_SCALE_AT");
         s_next = (e && *e) ? e : NULL;
     }
     while (s_next) {
@@ -1615,7 +1617,7 @@ static const char* const s_feed_phase_names[] = { "boot", "skip", "unlocked", "p
 static void audio_sinks_setup(const openpete_options_t* opts) {
     const int record_audio = opts->record_path && !opts->record_no_audio && opts->record_cfr <= 0.0;
     PsyX_SPUAL_SetCapture(record_audio);
-    const char* dump = getenv("OPENPETE_AUDIO_DUMP");
+    const char* dump = op_envrow_get("OPENPETE_AUDIO_DUMP");
     if (dump && *dump && record_audio) {
         OPL_WARN_F("audio", "OPENPETE_AUDIO_DUMP ignored: --record owns the capture ring");
     } else if (dump && *dump) {
@@ -1623,11 +1625,11 @@ static void audio_sinks_setup(const openpete_options_t* opts) {
         openpete_audio_dump_armed = 1;
         PsyX_SPUAL_SetCapture(1);
     }
-    const char* feed_log = getenv("OPENPETE_AUDIO_FEED_LOG");
+    const char* feed_log = op_envrow_get("OPENPETE_AUDIO_FEED_LOG");
     if (feed_log && *feed_log)
         PsyX_SPUFeed_SetLog(feed_log);
     PsyX_SPUFeed_SetPhase(PH_BOOT, s_feed_phase_names[PH_BOOT], 0);
-    const char* sim = getenv("OPENPETE_AUDIO_FEED_SIM");
+    const char* sim = op_envrow_get("OPENPETE_AUDIO_FEED_SIM");
     if (sim && *sim) {
         const char* comma = strchr(sim, ',');
         const unsigned seed = comma ? (unsigned)strtoul(comma + 1, NULL, 10) : 1u;
@@ -1639,10 +1641,10 @@ static void audio_sinks_setup(const openpete_options_t* opts) {
         OPL_INFO_F("audio", "feed: synthetic device on the virtual clock, drift %+.4f seed %u start stall %.3f s",
                    atof(sim), seed, stall);
     }
-    const char* tap = getenv("OPENPETE_AUDIO_FEED_TAP");
+    const char* tap = op_envrow_get("OPENPETE_AUDIO_FEED_TAP");
     if (tap && *tap)
         PsyX_SPUFeed_SetTap(tap);
-    const char* tone = getenv("OPENPETE_AUDIO_FEED_TONE");
+    const char* tone = op_envrow_get("OPENPETE_AUDIO_FEED_TONE");
     if (tone && *tone)
         PsyX_SPUFeed_SetTone(atof(tone));
     atexit(audio_feed_exit_summary);
@@ -1834,7 +1836,7 @@ static void osd_demo_seed(void) {
         "DISPLAY: FULLSCREEN", "FPS: UNLIMITED", "TEXTURES: AFFINE",
         "DITHER: 15 BIT", "FREECAM: ON",
     };
-    const char *e = getenv("OPENPETE_OSD_DEMO");
+    const char *e = op_envrow_get("OPENPETE_OSD_DEMO");
     int demo_n = (e && *e) ? atoi(e) : 0;
     if (demo_n > (int)(sizeof demo / sizeof demo[0]))
         demo_n = (int)(sizeof demo / sizeof demo[0]);
@@ -1843,7 +1845,7 @@ static void osd_demo_seed(void) {
         snprintf(src, sizeof src, "demo%d", i);
         openpete_osd_notify(src, NULL, OPENPETE_OSD_TIMEOUT_MAX_MS, "%s", demo[i]);
     }
-    const char *t = getenv("OPENPETE_OSD_DEMO_TEXT");
+    const char *t = op_envrow_get("OPENPETE_OSD_DEMO_TEXT");
     for (int i = 0; t && *t; i++) {
         const char *bar = strchr(t, '|');
         const int len = bar ? (int)(bar - t) : (int)strlen(t);
@@ -1914,7 +1916,7 @@ static int run_host_init(const openpete_options_t* opts) {
          * also moves pumping and decode back to PsyCross, which changes
          * several things at once. An A/B that moves more than one variable
          * cannot attribute what it measures. */
-        const char* e = getenv("OPENPETE_RUMBLE_LEGACY");
+        const char* e = op_envrow_get("OPENPETE_RUMBLE_LEGACY");
         const int rumble_legacy = (e && *e && *e != '0');
         if (!openpete_host_input_legacy() && !rumble_legacy)
             g_PsyX_Pad_ActuatorRegister = openpete_rumble_register;
@@ -2149,7 +2151,7 @@ static int run_host_init(const openpete_options_t* opts) {
      * needs no pad input of its own (--skip-to-level, not a movie).
      * Diagnostic only. */
     {
-        const char *e = getenv("OPENPETE_MENU_DEMO");
+        const char *e = op_envrow_get("OPENPETE_MENU_DEMO");
         if (e && *e && *e != '0' && !openpete_menu_is_open()) openpete_menu_toggle();
     }
     openpete_native_set_fps_in_record(opts->record_fps_overlay);  /* --record-fps-overlay */
@@ -2229,7 +2231,7 @@ static int run_host_init(const openpete_options_t* opts) {
          * probe is falsified - pointed at an address the game never calls,
          * the census must report NEVER - and how a second game's read site is
          * found before it is written down. */
-        const char* pad_pc_env = getenv("OPENPETE_PAD_READ_PC");
+        const char* pad_pc_env = op_envrow_get("OPENPETE_PAD_READ_PC");
         openpete_pad_read_pc = (pad_pc_env && *pad_pc_env)
             ? (uint32_t)strtoul(pad_pc_env, NULL, 0)
             : game_get_pad_read_pc();
@@ -2359,7 +2361,7 @@ static int run_host_init(const openpete_options_t* opts) {
         /* The pacing measurement harness needs the ticker active even under
          * --headless to capture a paced baseline; OPENPETE_FORCE_PACING=1
          * opts in. */
-        const char* fp = getenv("OPENPETE_FORCE_PACING");
+        const char* fp = op_envrow_get("OPENPETE_FORCE_PACING");
         bool force_pacing = (fp && *fp && *fp != '0');
         if (!opts->headless || force_pacing) {
             openpete_ticker_start();
@@ -2753,6 +2755,13 @@ static void headless_disable_session_bus_autolaunch(bool headless) {
         SDL_setenv_unsafe("DBUS_SESSION_BUS_ADDRESS", "disabled:", 0);
 }
 
+void openpete_boot_environment(const openpete_options_t* neutral) {
+    rhi_set_env_source(op_envrow_get);
+    (void)openpete_config_export_env();
+    rhi_loader_env_prepare(openpete_config_env);
+    headless_disable_session_bus_autolaunch(neutral && neutral->headless);
+}
+
 /** @brief Name the SDL video driver a headless run uses, or NULL for SDL's own pick.
  *
  * A headless run that opens no GL context (null-GPU PsyCross; the native
@@ -2853,7 +2862,6 @@ static int run_on_sim(const openpete_options_t* opts) OP_REQUIRES(sim) {
     OPL_INFO_F("boot", "starting %s (frame_limit=%d max_seconds=%d headless=%d)",
                opts->display_name, opts->frame_limit, opts->max_runtime_seconds,
                (int)opts->headless);
-    headless_disable_session_bus_autolaunch(opts->headless);
 
     /* Extraction worker pool size (--extract-threads), before any consumer
      * can resolve it. Threads themselves spawn lazily on first parallel run. */
@@ -2895,7 +2903,7 @@ static int run_on_sim(const openpete_options_t* opts) OP_REQUIRES(sim) {
         if (opts->headless) {
             OPL_WARN_F("boot", "SDL_Init under '%s' failed (%s); retrying with dummy",
                        SDL_getenv("SDL_VIDEODRIVER"), SDL_GetError());
-            SDL_setenv_unsafe("SDL_VIDEODRIVER", "dummy", 1);
+            SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
             if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
                 OPL_ERROR_F("boot", "SDL_Init dummy fallback also failed: %s", SDL_GetError());
                 return OPENPETE_EXIT_PANIC;

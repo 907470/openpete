@@ -1,5 +1,6 @@
 /* Target captures of the host loop; see openpete_run_capture.h. */
 #include "openpete_run_capture.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_fiber.h"
 #include "openpete_log.h"
@@ -275,9 +276,9 @@ static void og_leg(const openpete_options_t *opts, int shot_key) OP_REQUIRES(sim
  * @param shot_key The present's capture key. */
 static void vram_dump_leg(const openpete_options_t *opts, int shot_key)
 {
-    if (!s_cap.vd_read) { s_cap.vd = getenv("OPENPETE_VRAM_DUMP"); s_cap.vd_read = 1; }
+    if (!s_cap.vd_read) { s_cap.vd = op_envrow_get("OPENPETE_VRAM_DUMP"); s_cap.vd_read = 1; }
     if (!s_cap.vd || !*s_cap.vd || s_cap.vram_dumped) return;
-    const char *vf = getenv("OPENPETE_VRAM_DUMP_FRAME");
+    const char *vf = op_envrow_get("OPENPETE_VRAM_DUMP_FRAME");
     int want = vf && *vf ? atoi(vf)
              : (opts->screenshot_frame_count > 0 ? opts->screenshot_frames[0] : -1);
     if (want < 0 || shot_key < want) return;
@@ -445,7 +446,7 @@ void openpete_capture_canon_native(const openpete_options_t *opts, int shot_key,
 static double intermediate_alpha(void)
 {
     if (s_cap.int_alpha < -1.0) {
-        const char* e = getenv("OPENPETE_INTERMEDIATE_ALPHA");
+        const char* e = op_envrow_get("OPENPETE_INTERMEDIATE_ALPHA");
         s_cap.int_alpha = (e && *e) ? atof(e) : 0.5;
         if (s_cap.int_alpha < -1.0) s_cap.int_alpha = -1.0; else if (s_cap.int_alpha > 1.0) s_cap.int_alpha = 1.0;
     }
@@ -465,7 +466,7 @@ static const double *intermediate_pre_alphas(int *n)
 {
     if (s_cap.int_pre_n < 0) {
         s_cap.int_pre_n = 0;
-        const char *e = getenv("OPENPETE_INTERMEDIATE_PRE_ALPHA");
+        const char *e = op_envrow_get("OPENPETE_INTERMEDIATE_PRE_ALPHA");
         while (e && *e && s_cap.int_pre_n < OPENPETE_MAX_SCREENSHOT_FRAMES) {
             char *end = NULL;
             double a = strtod(e, &end);

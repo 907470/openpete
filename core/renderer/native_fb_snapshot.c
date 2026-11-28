@@ -1,6 +1,7 @@
 /* native_fb_snapshot.c - see openpete_fb_snapshot.h. */
 
 #include "openpete_fb_snapshot.h"
+#include "openpete_env_rows.h"
 #include "openpete_native_vram.h"
 #include "openpete_native_render.h"   /* openpete_native_widescreen_factor */
 
@@ -192,7 +193,7 @@ static void fb_image_stats(const unsigned char *px, int pw, int ph,
 static int fbsnap_census(void)
 {
     static int s = -1;
-    if (s < 0) { const char *e = getenv("OPENPETE_FBSNAP_CENSUS"); s = (e && *e && *e != '0'); }
+    if (s < 0) { const char *e = op_envrow_get("OPENPETE_FBSNAP_CENSUS"); s = (e && *e && *e != '0'); }
     return s;
 }
 
@@ -308,7 +309,7 @@ int openpete_fb_snapshot_area_holds(int x, int y, int w, int h)
 int openpete_fb_snapshot_enabled(void)
 {
     static int s_en = -1;
-    if (s_en < 0) { const char *e = getenv("OPENPETE_FBSNAP"); s_en = !(e && *e == '0'); }
+    if (s_en < 0) { const char *e = op_envrow_get("OPENPETE_FBSNAP"); s_en = !(e && *e == '0'); }
     return s_en;
 }
 

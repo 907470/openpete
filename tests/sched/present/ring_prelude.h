@@ -13,6 +13,7 @@
 #include "openpete_mutex_once.h"
 #include "openpete_native_render.h"
 #include "openpete_log.h"
+#include "openpete_env_rows.h"
 #include "fakevk.h"
 #include "pt_harness.h"
 

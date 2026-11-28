@@ -10,6 +10,7 @@
 // Disc BIN SHA256: fc866b2a02e010a6658f8af2de28bb3001eb33513e5924af014e35643c6dee37
 
 #include "openpete_disc_build.h"
+#include "openpete_env_rows.h"
 #include "game_extras.h"
 #include "game_host_desc.h"
 #include "launcher_assets.h"
@@ -77,11 +78,11 @@ void openpete_envvert_probe(void* cpu_v, uint32_t w0, uint32_t w1,
                     s_ev_frames = 0;
     if (!s_ev_init) {
         s_ev_init = 1;
-        const char* p = getenv("OPENPETE_ENVVERT_LOG");
+        const char* p = op_envrow_get("OPENPETE_ENVVERT_LOG");
         if (p && *p) {
-            const char* sk = getenv("OPENPETE_ENVVERT_LOG_SKIP");
+            const char* sk = op_envrow_get("OPENPETE_ENVVERT_LOG_SKIP");
             if (sk && *sk) s_ev_skip = (uint32_t)atoi(sk);
-            const char* fl = getenv("OPENPETE_ENVVERT_LOG_FRAMES");
+            const char* fl = op_envrow_get("OPENPETE_ENVVERT_LOG_FRAMES");
             if (fl && *fl) s_ev_cap = (uint32_t)atoi(fl);
             s_ev_fp = fopen(p, "wb");
             if (s_ev_fp) {
@@ -394,9 +395,9 @@ static void spyro1_on_frame_pre(CPUState* cpu, uint32_t frame_counter) {
         static int s_fp_done = 0;
         if (!s_fp_done && (int32_t)cpu->read_word(0x80075864u) < 0) {   /* g_LoadStage */
             s_fp_done = 1;
-            const char* e = getenv("OPENPETE_FILLPICK");
+            const char* e = op_envrow_get("OPENPETE_FILLPICK");
             if (e && *e && *e != '0') openpete_fillpick_set_active(1);
-            e = getenv("OPENPETE_FILLPICK_PREVIEW");
+            e = op_envrow_get("OPENPETE_FILLPICK_PREVIEW");
             if (e && *e && *e != '0') openpete_fillpick_set_preview(1);
         }
     }
@@ -590,7 +591,7 @@ extern void openpete_trace_writes_end(CPUState* cpu);
 static int srend_noop_hit(uint32_t addr) {
     static int s_mask = -1;
     if (s_mask < 0) {
-        const char* e = getenv("OPENPETE_NOOP_SREND");
+        const char* e = op_envrow_get("OPENPETE_NOOP_SREND");
         s_mask = e ? (int)strtol(e, NULL, 0) : 0;
         if (s_mask) {
             fprintf(stderr, "[noop-srend] mask=%d - renderers suppressed; "
@@ -691,7 +692,7 @@ static int spyro1_override_dispatch(CPUState* cpu, uint32_t addr) {
      * with OPENPETE_GEM_TRACE=1 to debug widescreen gem visibility. */
     static int s_in_a2c = 0;
     if (addr == 0x80022A2Cu && !s_in_a2c
-        && getenv("OPENPETE_GEM_TRACE")
+        && op_envrow_get("OPENPETE_GEM_TRACE")
         && (openpete_frame == 3000u || openpete_frame == 2999u)) {
         s_in_a2c = 1;
         const uint32_t D = 0x8006FCF4u;

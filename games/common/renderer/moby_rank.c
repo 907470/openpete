@@ -2,6 +2,7 @@
  * the integer RTPS / NCLIP mirror the rows read. */
 
 #include "renderer/moby_rank.h"
+#include "openpete_env_rows.h"
 #include "renderer/native_gte.h"   /* ngte_rtps_int */
 
 #include <limits.h>
@@ -14,7 +15,7 @@
 int openpete_mobyrank_on(void) {
     static int s_on = -1;
     if (s_on < 0) {
-        const char* e = getenv("OPENPETE_MOBY_RANK");
+        const char* e = op_envrow_get("OPENPETE_MOBY_RANK");
         /* 0: the faces of one moby order by true depth alone. */
         s_on = (e && *e) ? (*e != '0') : 1;
     }
@@ -24,7 +25,7 @@ int openpete_mobyrank_on(void) {
 int moby_rank_tie_mode(void) {
     static int s_mode = -1;
     if (s_mode < 0) {
-        const char* e = getenv("OPENPETE_RANK_TIE");
+        const char* e = op_envrow_get("OPENPETE_RANK_TIE");
         s_mode = !e || !*e || *e == '0'     ? 0
                : strcmp(e, "order") == 0   ? MOBY_RANK_TIE_ORDER
                : strcmp(e, "contest") == 0 ? MOBY_RANK_TIE_CONTEST

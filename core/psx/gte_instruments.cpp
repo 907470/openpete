@@ -33,6 +33,7 @@
 #include <cstring>
 
 #include "openpete_fiber.h"
+#include "openpete_env_rows.h"
 #include "openpete_gte.h"
 #include "psx_runtime_internal.h"
 
@@ -64,7 +65,7 @@ int is_rtp(uint32_t fn) { return fn == kFnRtps || fn == kFnRtpt; }
 
 /** @brief Return 1 when the environment variable is set to a nonempty value. */
 int env_set(const char* name) {
-    const char* e = std::getenv(name);
+    const char* e = op_envrow_get(name);
     return e && *e;
 }
 
@@ -118,11 +119,11 @@ uint64_t parse_op_mask(const char* s) {
 
 /** @brief Open the trace CSV from OPENPETE_GTE_TRACE and its window knobs, writing the header; return 1 when armed. */
 int trace_init() {
-    const char* path = std::getenv("OPENPETE_GTE_TRACE");
+    const char* path = op_envrow_get("OPENPETE_GTE_TRACE");
     if (!path || !*path) return 0;
-    if (const char* lo = std::getenv("OPENPETE_GTE_TRACE_LO")) g_trace.lo = (unsigned)std::strtoul(lo, nullptr, 0);
-    if (const char* hi = std::getenv("OPENPETE_GTE_TRACE_HI")) g_trace.hi = (unsigned)std::strtoul(hi, nullptr, 0);
-    g_trace.ops = parse_op_mask(std::getenv("OPENPETE_GTE_TRACE_OPS"));
+    if (const char* lo = op_envrow_get("OPENPETE_GTE_TRACE_LO")) g_trace.lo = (unsigned)std::strtoul(lo, nullptr, 0);
+    if (const char* hi = op_envrow_get("OPENPETE_GTE_TRACE_HI")) g_trace.hi = (unsigned)std::strtoul(hi, nullptr, 0);
+    g_trace.ops = parse_op_mask(op_envrow_get("OPENPETE_GTE_TRACE_OPS"));
     if (!g_trace.ops) g_trace.ops = (1ull << 0x01) | (1ull << 0x06) | (1ull << 0x30) | (1ull << 0x2D) | (1ull << 0x2E);
     g_trace.fp = std::fopen(path, "w");
     if (!g_trace.fp) return 0;
@@ -431,7 +432,7 @@ void record_close() {
 
 /** @brief Open the OPENPETE_GTE_RECORD file and parse its op list; return 1 when armed. */
 int record_init() {
-    const char* e = std::getenv("OPENPETE_GTE_RECORD");
+    const char* e = op_envrow_get("OPENPETE_GTE_RECORD");
     if (!e || !*e) return 0;
     char path[1024];
     std::snprintf(path, sizeof(path), "%s", e);
@@ -451,11 +452,11 @@ int instruments_init() {
     g_census.on = env_set("OPENPETE_GTE_CENSUS");
     if (g_census.on) std::atexit(census_dump);
     if (g_openpete_render_probe_active < 0) {
-        const char* e = std::getenv("OPENPETE_RENDER_PROBE");
+        const char* e = op_envrow_get("OPENPETE_RENDER_PROBE");
         g_openpete_render_probe_active = (e && *e == '1') ? 1 : 0;
     }
-    if (const char* e = std::getenv("OPENPETE_GTE_PCHIST")) g_hist.vbl = *e ? std::atoi(e) : -1;
-    if (const char* e = std::getenv("OPENPETE_RTPS_BOXLOG"))
+    if (const char* e = op_envrow_get("OPENPETE_GTE_PCHIST")) g_hist.vbl = *e ? std::atoi(e) : -1;
+    if (const char* e = op_envrow_get("OPENPETE_RTPS_BOXLOG"))
         g_box.on = std::sscanf(e, "%d,%d,%d,%d,%d", &g_box.x0, &g_box.y0, &g_box.x1, &g_box.y1, &g_box.vbl) == 5;
     g_ofx.on = env_set("OPENPETE_OFX_CENSUS");
     if (g_ofx.on) std::atexit(ofx_dump);

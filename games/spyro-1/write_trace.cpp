@@ -17,6 +17,7 @@
 #include <cstring>
 
 #include "psx_runtime_internal.h"
+#include "openpete_env_rows.h"
 
 extern "C" {
 extern unsigned openpete_frame;
@@ -59,7 +60,7 @@ void trace_write_word(uint32_t addr, uint32_t value) {
  * return without reading the environment. */
 void init_window_once() {
     if (g_trace_lo != -2) return;
-    const char* env = std::getenv("OPENPETE_WRITE_TRACE_FRAMES");
+    const char* env = op_envrow_get("OPENPETE_WRITE_TRACE_FRAMES");
     if (!env || !*env) { g_trace_lo = -1; g_trace_hi = -1; return; }
     int a = -1, b = -1;
     if (std::sscanf(env, "%d-%d", &a, &b) == 2 && b >= a) {
@@ -87,7 +88,7 @@ bool in_window() {
  * and is retried on the next call. */
 void open_file_once() {
     if (g_trace_fp) return;
-    const char* path = std::getenv("OPENPETE_WRITE_TRACE_PATH");
+    const char* path = op_envrow_get("OPENPETE_WRITE_TRACE_PATH");
     if (!path || !*path) path = "/tmp/write-trace.csv";
     g_trace_fp = std::fopen(path, "w");
     if (g_trace_fp) {

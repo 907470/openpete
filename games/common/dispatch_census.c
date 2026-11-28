@@ -1,5 +1,6 @@
 /* games/common/dispatch_census.c - see dispatch_census.h. */
 #include "dispatch_census.h"
+#include "openpete_env_rows.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,7 +8,7 @@
 static FILE* s_out = NULL;
 
 int dispatch_census_open(void) {
-    const char* path = getenv("OPENPETE_DISPATCH_CENSUS");
+    const char* path = op_envrow_get("OPENPETE_DISPATCH_CENSUS");
     if (!s_out && path && path[0]) s_out = fopen(path, "w");
     return s_out != NULL;
 }

@@ -6,6 +6,7 @@
 // top of the generated dispatch table.
 
 #include "openpete_crash.h"
+#include "openpete_env_rows.h"
 #include "openpete_fiber.h"
 #include "openpete_fatal.h"
 #include "openpete_log.h"
@@ -205,7 +206,7 @@ static int   s_anchor_vbl_log_checked = 0;
 static void anchor_vbl_log(uint32_t hit) {
     if (!s_anchor_vbl_log_checked) {
         s_anchor_vbl_log_checked = 1;
-        const char* p = getenv("OPENPETE_ANCHOR_VBL_LOG");
+        const char* p = op_envrow_get("OPENPETE_ANCHOR_VBL_LOG");
         if (p && *p) {
             s_anchor_vbl_log = fopen(p, "w");
             if (s_anchor_vbl_log) fprintf(s_anchor_vbl_log, "# hit vbl\n");
@@ -529,8 +530,8 @@ const char* openpete_hang_trip(uint32_t* addr) {
 }
 
 void openpete_hang_output_path(const char* leaf, char* out, size_t cap) {
-    const char* env = strcmp(leaf, "hang-trace.bin") == 0 ? getenv("OPENPETE_HANG_TRACE")
-                      : strcmp(leaf, "hang-ram.bin") == 0 ? getenv("OPENPETE_HANG_RAM") : NULL;
+    const char* env = strcmp(leaf, "hang-trace.bin") == 0 ? op_envrow_get("OPENPETE_HANG_TRACE")
+                      : strcmp(leaf, "hang-ram.bin") == 0 ? op_envrow_get("OPENPETE_HANG_RAM") : NULL;
     if (env && *env) snprintf(out, cap, "%s", env);
     else hang_output_path(leaf, out, cap);
 }
@@ -875,7 +876,7 @@ static void stall_monitor_stop_atexit(void) { openpete_stall_monitor_stop(); }
  * guest entry starts the monitor), whose SDL_Quit the monitor's
  * SDL_GetTicksNS must not overlap. */
 static void stall_monitor_start(void) {
-    const char* env = getenv("OPENPETE_HANG_STALL_SECONDS");
+    const char* env = op_envrow_get("OPENPETE_HANG_STALL_SECONDS");
     if (env && *env) s_stall_ms_limit = (uint32_t)strtoul(env, NULL, 0) * 1000u;
     SDL_Thread* th = SDL_CreateThread(stall_monitor_main, "openpete-stall", NULL);
     if (!th) {
@@ -889,7 +890,7 @@ static void stall_monitor_start(void) {
 /** @brief Read OPENPETE_HANG_THRESHOLD on the first call and start the stall monitor; 0 disarms every watchdog trip. */
 static void hang_threshold_init(void) {
     if (s_hang_threshold_inited) return;
-    const char* env = getenv("OPENPETE_HANG_THRESHOLD");
+    const char* env = op_envrow_get("OPENPETE_HANG_THRESHOLD");
     if (env && *env) s_hang_threshold = (uint32_t)strtoul(env, NULL, 0);
     s_hang_threshold_inited = 1;
     if (s_hang_threshold) stall_monitor_start();
@@ -1072,7 +1073,7 @@ static int      s_loop_delivery = -1;       /* OPENPETE_LOOP_DELIVERY, read once
 /** @brief Return whether loop delivery is on, reading OPENPETE_LOOP_DELIVERY on the first call (unset or empty means on). */
 static int loop_delivery_enabled(void) {
     if (s_loop_delivery < 0) {
-        const char* env = getenv("OPENPETE_LOOP_DELIVERY");
+        const char* env = op_envrow_get("OPENPETE_LOOP_DELIVERY");
         s_loop_delivery = (env && *env) ? (atoi(env) != 0) : 1;
     }
     return s_loop_delivery;
@@ -1195,7 +1196,7 @@ static void pure_snapshot(const CPUState* cpu, uint32_t* out) {
  * @param header The loop's header address. */
 static void loop_pure_check(const CPUState* cpu, uint32_t header) {
     if (s_pure_check < 0) {
-        const char* env = getenv("OPENPETE_LOOP_PURE_CHECK");
+        const char* env = op_envrow_get("OPENPETE_LOOP_PURE_CHECK");
         s_pure_check = (env && *env && *env != '0');
     }
     if (!s_pure_check) return;
@@ -1287,7 +1288,7 @@ static uint32_t s_leaf_rows = 0u;
  * @return 1 when on. */
 static int leaf_check_on(void) {
     if (s_leaf_check < 0) {
-        const char* env = getenv("OPENPETE_VBL_LEAF_CHECK");
+        const char* env = op_envrow_get("OPENPETE_VBL_LEAF_CHECK");
         s_leaf_check = (env && *env && *env != '0');
         if (s_leaf_check) {
             s_leaf_ram = (uint8_t*)malloc(OPENPETE_PSX_RAM_SIZE);

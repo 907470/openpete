@@ -1,6 +1,7 @@
 /* core/record/bugrec_subtick.c - the bug-report recorder's sub-tick present
  * ring; see openpete_bugrec_subtick.h. */
 #include "openpete_bugrec_subtick.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_fiber.h"
 #include "openpete_interp.h"
@@ -37,7 +38,7 @@ static int sub_alloc(void)
 {
     if (s_pres) return 1;
     if (s_alloc_failed) return 0;
-    const char* e = getenv("OPENPETE_BUGREPORT_SUBTICK");
+    const char* e = op_envrow_get("OPENPETE_BUGREPORT_SUBTICK");
     if (e && *e == '0') { s_alloc_failed = 1; return 0; }
     s_pres = (openpete_bugrec_sub_present_t*)calloc(OPENPETE_BUGREC_SUB_PRESENTS, sizeof *s_pres);
     s_obj = (openpete_bugrec_sub_obj_t*)calloc(OPENPETE_BUGREC_SUB_OBJS, sizeof *s_obj);

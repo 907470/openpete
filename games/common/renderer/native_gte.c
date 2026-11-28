@@ -3,6 +3,7 @@
 // change here moves every feeder.
 
 #include "renderer/native_gte.h"
+#include "openpete_env_rows.h"
 #include "game_layout.h"           /* cam.base, sin_table */
 #include "openpete_native_render.h"
 #include "renderer/orchestrator.h" /* openpete_native_interp_pos */
@@ -35,7 +36,7 @@ static void ngte_census_arm(void) {
     static int armed = 0;
     if (armed) return;
     armed = 1;
-    const char* e = getenv("OPENPETE_FOV_CENSUS");
+    const char* e = op_envrow_get("OPENPETE_FOV_CENSUS");
     ngte_census_on = (e && *e && *e != '0') ? 1 : 0;
     if (ngte_census_on) atexit(ngte_census_print);
 }

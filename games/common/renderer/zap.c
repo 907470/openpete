@@ -1,4 +1,5 @@
 #include "openpete_thread_roles.h"
+#include "openpete_env_rows.h"
 // games/common/renderer/zap.c, the feeder for Zoe's zap: a handwritten routine
 // (Spyro 2 func_8004B194 / mobyfunc.s:2548-2905, Spyro 3 func_8002F5B4 /
 // mobyfunc.s:2548-2936) that draws one ragged textured ribbon per live record
@@ -510,7 +511,7 @@ static double zap_half_width(const ngte_view* v, const double oh[3], const doubl
  * @return 1 when enabled, else 0. */
 static int zap_width_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_ZAP_WIDTH"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_ZAP_WIDTH"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -812,7 +813,7 @@ static void zap_pair_depths(CPUState* cpu, const ngte_view* v) OP_REQUIRES(sim) 
  * @return 0 when OPENPETE_ZAP starts with '0', else 1. */
 static int zap_feed_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_ZAP"); v = !(e && *e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_ZAP"); v = !(e && *e && *e == '0'); }
     return v;
 }
 
@@ -973,7 +974,7 @@ static void zap_feed_set(const zap_held* set, int n) OP_REQUIRES(sim) {
  * @param alpha The present's sub-tick alpha. */
 static void zap_trace(const char* leg, double alpha) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_ZAP_TRACE"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_ZAP_TRACE"); on = (e && *e && *e != '0'); }
     if (!on) return;
     fprintf(stderr, "[zap-screen vbl=%u leg=%s alpha=%.3f] live=%d rec=%08X "
                     "head=(%.2f,%.2f) tail=(%.2f,%.2f) width=%.3f wn=%d\n",

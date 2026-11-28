@@ -12,6 +12,7 @@
  * options.c, the config resolver and the keymap compile straight in; the
  * game hooks the parser calls and the knob registry are stubbed below. */
 
+#include "openpete_env_rows.h"
 #include "openpete.h"
 #include "openpete_config.h"
 #include "game_extras.h"
@@ -518,7 +519,7 @@ static void config_flag_beats_env(void) {
     remove(other);
 }
 
-/** @brief --freecam-pose and OPENPETE_FREECAM_POSE: a malformed pose fails when typed, falls back from the config file, and is warned and unset from the env; strict mode fails the env. */
+/** @brief --freecam-pose and OPENPETE_FREECAM_POSE: a malformed pose fails when typed, falls back from the config file, and is warned and unset in the store; strict mode fails the env. */
 static void freecam_pose_values(void) {
     openpete_options_t o;
     static const char* const good[] = { "--no-config", "--freecam-pose",
@@ -535,32 +536,32 @@ static void freecam_pose_values(void) {
 
     g_case = "typed freecam-pose";
     CHECK(parse(&o, 3, good) == OPENPETE_EXIT_OK, "a well-formed --freecam-pose failed the parse");
-    const char* e = getenv("OPENPETE_FREECAM_POSE");
+    const char* e = op_envrow_get("OPENPETE_FREECAM_POSE");
     CHECK(e && !strcmp(e, good[2]), "OPENPETE_FREECAM_POSE = \"%s\", want the typed pose", e ? e : "");
     unsetenv_portable("OPENPETE_FREECAM_POSE");
     for (size_t k = 0; k < sizeof bad / sizeof bad[0]; k++) {
         g_case = bad[k][2];
         CHECK(parse(&o, 3, bad[k]) == OPENPETE_EXIT_SETUP_ERROR, "typed --freecam-pose \"%s\" parsed",
               bad[k][2]);
-        e = getenv("OPENPETE_FREECAM_POSE");
+        e = op_envrow_get("OPENPETE_FREECAM_POSE");
         CHECK(!e || !*e, "a refused --freecam-pose set OPENPETE_FREECAM_POSE = \"%s\"", e ? e : "");
     }
 
     g_case = "config freecam_pose";
     CHECK(parse_cfg(&o, "freecam_pose = \"pos=(bogus\"\n", 0, NULL) == OPENPETE_EXIT_OK,
           "a refused config freecam_pose failed the boot parse");
-    e = getenv("OPENPETE_FREECAM_POSE");
+    e = op_envrow_get("OPENPETE_FREECAM_POSE");
     CHECK(!e || !*e, "a refused config freecam_pose set OPENPETE_FREECAM_POSE = \"%s\"", e ? e : "");
 
     static const char* const none[] = { "--no-config" };
     g_case = "env freecam pose";
     setenv_portable("OPENPETE_FREECAM_POSE", "pos=(bogus");
     CHECK(parse(&o, 1, none) == OPENPETE_EXIT_OK, "a refused OPENPETE_FREECAM_POSE failed the parse");
-    e = getenv("OPENPETE_FREECAM_POSE");
+    e = op_envrow_get("OPENPETE_FREECAM_POSE");
     CHECK(!e || !*e, "a refused OPENPETE_FREECAM_POSE stayed set: \"%s\"", e ? e : "");
     setenv_portable("OPENPETE_FREECAM_POSE", "1,2,3");
     CHECK(parse(&o, 1, none) == OPENPETE_EXIT_OK, "a well-formed OPENPETE_FREECAM_POSE failed the parse");
-    e = getenv("OPENPETE_FREECAM_POSE");
+    e = op_envrow_get("OPENPETE_FREECAM_POSE");
     CHECK(e && !strcmp(e, "1,2,3"), "a well-formed OPENPETE_FREECAM_POSE was dropped");
 
     g_case = "strict env freecam pose";

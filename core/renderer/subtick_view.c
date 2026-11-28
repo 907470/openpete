@@ -14,6 +14,7 @@
  */
 
 #include "openpete_subtick_view.h"
+#include "openpete_env_rows.h"
 
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -484,7 +485,7 @@ void openpete_subtick_view_begin(CPUState* cpu)
     s_active      = 1;
     s_opens++;
     if (s_trace < 0) {
-        const char* e = getenv("OPENPETE_SUBTICK_WRITE_TRACE");
+        const char* e = op_envrow_get("OPENPETE_SUBTICK_WRITE_TRACE");
         s_trace = (e && *e && *e != '0');
     }
     if (sv_guard_begin("a sub-tick present")) s_guard_arms++;
@@ -592,7 +593,7 @@ void* openpete_subtick_view_stage(uint32_t addr, uint32_t len)
      * only ever reported zero has not been shown capable of reporting more. */
     static int enabled = -1;
     if (enabled < 0) {
-        const char* e = getenv("OPENPETE_SUBTICK_VIEW");
+        const char* e = op_envrow_get("OPENPETE_SUBTICK_VIEW");
         enabled = (e && *e) ? (*e != '0') : 1;
         if (!enabled)
             OPL_WARN_F("subtick-view", "%s",
@@ -832,7 +833,7 @@ static void sv_segv(int sig, siginfo_t* si, void* uc)
 static int sv_guard_begin(const char* what)
 {
     if (s_guard < 0) {
-        const char* e = getenv("OPENPETE_SUBTICK_RAM_GUARD");
+        const char* e = op_envrow_get("OPENPETE_SUBTICK_RAM_GUARD");
         s_guard = (e && *e && *e != '0');
         if (s_guard) {
             struct sigaction sa;
@@ -925,7 +926,7 @@ static void sv_guard_report(void) {}
 static void sv_fault_store(void)
 {
     if (s_fault < 0) {
-        const char* e = getenv("OPENPETE_SUBTICK_FAULT_STORE");
+        const char* e = op_envrow_get("OPENPETE_SUBTICK_FAULT_STORE");
         s_fault = (e && *e && *e != '0');
         if (s_fault) {
             uint32_t a = (uint32_t)strtoul(e, NULL, 0);

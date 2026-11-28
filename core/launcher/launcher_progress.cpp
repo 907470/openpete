@@ -1,6 +1,7 @@
 // core/launcher/launcher_progress.cpp - the progress view's step names and
 // the first boot's weighted bar (contract in launcher_progress.h).
 #include "launcher_progress.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_log.h"
 #include "openpete_time.h"
@@ -99,7 +100,7 @@ float launcher_progress_bar(const char* stage, int done, int total) {
         with_copy = false;
     if (seg != LauncherSegment::None) last = seg;
     const float frac = launcher_progress_frac(stage, done, total, with_copy);
-    static const bool log = getenv("OPENPETE_LAUNCHER_PROGRESS_LOG") != nullptr;
+    static const bool log = op_envrow_get("OPENPETE_LAUNCHER_PROGRESS_LOG") != nullptr;
     if (log) {
         static std::string logged_stage;
         static int logged_pct = -1;

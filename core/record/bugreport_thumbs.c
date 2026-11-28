@@ -1,6 +1,7 @@
 /* core/record/bugreport_thumbs.c - the bug-report thumbnail ring's host
  * store and cost counters. See openpete_bugthumbs.h. */
 #include "openpete_bugthumbs.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_log.h"
 #include "openpete_mutex_once.h"
@@ -24,7 +25,7 @@ int openpete_bugthumbs_enabled(void)
 {
     static int s_on = -1;
     if (s_on < 0) {
-        const char* e = getenv("OPENPETE_BUGREPORT_THUMBS");
+        const char* e = op_envrow_get("OPENPETE_BUGREPORT_THUMBS");
         s_on = (e && *e && *e == '0') ? 0 : 1;
     }
     return s_on;

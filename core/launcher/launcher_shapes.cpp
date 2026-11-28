@@ -1,6 +1,7 @@
 // core/launcher/launcher_shapes.cpp - the launcher's boxes on the present's
 // shape pass (contract in launcher_shapes.h).
 #include "launcher_shapes.h"
+#include "openpete_env_rows.h"
 
 #include "launcher_internal.h"
 
@@ -40,7 +41,7 @@ void rgba(ImU32 c, float out[4]) {
  * @return true unless the shadow is turned off. */
 bool shadow_on() {
     static const bool on = [] {
-        const char* e = getenv("OPENPETE_LAUNCHER_SHADOW");
+        const char* e = op_envrow_get("OPENPETE_LAUNCHER_SHADOW");
         return !(e && !strcmp(e, "0"));
     }();
     return on;

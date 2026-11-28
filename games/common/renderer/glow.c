@@ -73,6 +73,7 @@
 // decrements in each record; this feeder only reads them afterwards.
 
 #include "glow.h"
+#include "openpete_env_rows.h"
 #include "feature_registry.h"
 #include "renderer/native_gte.h"
 #include "renderer/render_paths.h"
@@ -604,7 +605,7 @@ static void glow_owner_line(CPUState* cpu, uint32_t slot, const glow_src* r, con
  * @return The level. */
 static int glow_vtx_level(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_GLOW_VTX"); v = (e && *e) ? atoi(e) : 0; }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_GLOW_VTX"); v = (e && *e) ? atoi(e) : 0; }
     return v;
 }
 
@@ -866,7 +867,7 @@ typedef struct {
  * @return 1 when on, else 0. */
 static int glow_range_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_GLOW_RANGE"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_GLOW_RANGE"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -957,7 +958,7 @@ static void glow_capture_rec(CPUState* cpu, const ngte_view* v, uint32_t s, glow
  * @return 1 when on, else 0. */
 static int glow_synth_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_GLOW_SYNTH"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_GLOW_SYNTH"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -1179,7 +1180,7 @@ static struct { uint32_t moby; unsigned epoch; uint8_t drawn; } s_cmp_last[GLOW_
  * @return The level. */
 static int glow_cmp_level(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_GLOW_PART_CMP"); v = (e && *e) ? atoi(e) : 0; }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_GLOW_PART_CMP"); v = (e && *e) ? atoi(e) : 0; }
     return v;
 }
 
@@ -1355,7 +1356,7 @@ static void glow_capture_set(CPUState* cpu, const ngte_view* v) OP_REQUIRES(sim)
  * @return 1 when enabled, else 0. */
 static int glow_feed_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_GLOW"); v = !(e && *e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_GLOW"); v = !(e && *e && *e == '0'); }
     return v;
 }
 
@@ -1626,7 +1627,7 @@ static void glow_rebase_report(void) {
 static void glow_rebase_dbg_arm(void) {
     static int dbg = -1;
     if (dbg >= 0) return;
-    const char* e = getenv("OPENPETE_GLOW_REBASE_DBG");
+    const char* e = op_envrow_get("OPENPETE_GLOW_REBASE_DBG");
     dbg = (e && *e && *e != '0');
     if (dbg) atexit(glow_rebase_report);
 }

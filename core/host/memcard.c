@@ -18,6 +18,7 @@
  */
 
 #include "openpete_memcard.h"
+#include "openpete_env_rows.h"
 #include "openpete.h"
 #include "openpete_atomic_file.h"
 #include "openpete_error_ids.h"
@@ -135,7 +136,7 @@ static int mc_resolve_card_dir(char* out, size_t out_size, int create)
         snprintf(out, out_size, "%s", s_dir_override);
         return 0;
     }
-    const char* env = getenv("OPENPETE_CARD_DIR");
+    const char* env = op_envrow_get("OPENPETE_CARD_DIR");
     if (env && *env) {
         if (create) (void)OPENPETE_MKDIR(env);
         snprintf(out, out_size, "%s", env);
@@ -901,7 +902,7 @@ static int mc_guard_default_dirs(char dirs[3][1280])
  * naming the port and the path. */
 static int mc_guard_check(void)
 {
-    const char* g = getenv("OPENPETE_CARD_GUARD");
+    const char* g = op_envrow_get("OPENPETE_CARD_GUARD");
     if (!g || !*g || strcmp(g, "0") == 0) return 0;
     char dirs[3][1280];
     const int nd = mc_guard_default_dirs(dirs);
@@ -1216,7 +1217,7 @@ static void mc_fault_edit(int slot)
     static int s_slot;
     static long s_ofs;
     if (s_state < 0) {
-        const char* e = getenv("OPENPETE_MEMCARD_FAULT_EDIT");
+        const char* e = op_envrow_get("OPENPETE_MEMCARD_FAULT_EDIT");
         s_state = e && sscanf(e, "%u:%d:%li", &s_frame, &s_slot, &s_ofs) == 3 &&
                   s_ofs >= 0 && s_ofs < MC_CARD_SIZE ? 1 : 0;
     }
@@ -1301,7 +1302,7 @@ void openpete_memcard_spec_adopt(void)
 {
     int ok = 1;
     /* OPENPETE_MEMCARD_FAULT_ADOPT_FLUSH=1 fails every adoption flush. */
-    const char* fault = getenv("OPENPETE_MEMCARD_FAULT_ADOPT_FLUSH");
+    const char* fault = op_envrow_get("OPENPETE_MEMCARD_FAULT_ADOPT_FLUSH");
     for (int slot = 0; slot < 2; slot++) {
         if (s_spec_dirty[slot] && fault && *fault == '1') {
             memcpy(s_card[slot], s_disk[slot], MC_CARD_SIZE);

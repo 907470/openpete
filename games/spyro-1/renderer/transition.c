@@ -30,6 +30,7 @@
 // probe is retained as a diagnostic.
 
 #include "feature_registry.h"
+#include "openpete_env_rows.h"
 #include "psx_runtime_internal.h"            /* CPUState */
 #include "openpete_native_render.h" /* native scene API */
 #include "renderer/render_paths.h"           /* render_paths_active */
@@ -164,7 +165,7 @@ static void crossfade_feed_native(cyclorama_native_tri* tris, int n) OP_REQUIRES
  * @return 1 when enabled, else 0. */
 static int probe_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_TRANSITION_PROBE"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_TRANSITION_PROBE"); v = (e && *e && *e != '0'); }
     return v;
 }
 /** @brief Reports whether OPENPETE_TRANSITION_DUMP enables the cross-fade prim dump.
@@ -173,7 +174,7 @@ static int probe_on(void) {
  * @return 1 when enabled, else 0. */
 static int dump_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_TRANSITION_DUMP"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_TRANSITION_DUMP"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -339,7 +340,7 @@ void transition_reextract(CPUState* cpu, int hold) OP_REQUIRES(sim) {
     if (!ready) return;
     {   /* OPENPETE_LOAD_CENSUS: replay-fire census (liveness-gate verification). */
         static int cen = -1;
-        if (cen < 0) { const char* e = getenv("OPENPETE_LOAD_CENSUS"); cen = (e && *e && *e != '0'); }
+        if (cen < 0) { const char* e = op_envrow_get("OPENPETE_LOAD_CENSUS"); cen = (e && *e && *e != '0'); }
         static unsigned s_fires = 0; s_fires++;
         static unsigned last = 0xFFFFFFFFu;
         if (cen && openpete_frame / 100u != last) { last = openpete_frame / 100u;

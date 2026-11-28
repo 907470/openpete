@@ -40,6 +40,7 @@
 // (--renderer vk; scene feed); inert fall-through otherwise.
 
 #include "feature_registry.h"
+#include "openpete_env_rows.h"
 #include "renderer/native_gte.h"
 #include "renderer/render_paths.h"
 #include "renderer/hook_bracket.h"
@@ -556,7 +557,7 @@ static const int k_part_rot_diag[3][3] = {
  * @return 1 unless OPENPETE_PART_GTE_CARRY is 0. */
 static int part_gte_carry_on(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_PART_GTE_CARRY"); on = !(e && *e == '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_PART_GTE_CARRY"); on = !(e && *e == '0'); }
     return on;
 }
 
@@ -1452,7 +1453,7 @@ static void part_pair_depths(CPUState* cpu, const ngte_view* v, int reveal, int 
  * @return 1 when the feed runs, 0 when suppressed. */
 static int part_feed_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_PARTICLES"); v = !(e && *e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_PARTICLES"); v = !(e && *e && *e == '0'); }
     return v;
 }
 
@@ -1724,7 +1725,7 @@ static void part_rebase_report(void) {
 static void part_dbg_latch(void) {
     static int dbg = -1;
     if (dbg >= 0) return;
-    const char* e = getenv("OPENPETE_PART_REBASE_DBG");
+    const char* e = op_envrow_get("OPENPETE_PART_REBASE_DBG");
     dbg = (e && *e && *e != '0');
     s_reb_dbg = e ? atoi(e) : 0;
     if (dbg) atexit(part_rebase_report);
@@ -1802,7 +1803,7 @@ static void part_vertex_report(void) {
  * @return 1 when the vertex census runs. */
 static int part_vdbg_on(void) {
     if (s_vdbg < 0) {
-        const char* e = getenv("OPENPETE_PART_VERTEX_DBG");
+        const char* e = op_envrow_get("OPENPETE_PART_VERTEX_DBG");
         s_vdbg = (e && *e && *e != '0') ? (atoi(e) > 1 ? atoi(e) : 1) : 0;
         if (s_vdbg) atexit(part_vertex_report);
     }
@@ -1949,7 +1950,7 @@ static int part_late_trace_on(void) {
     static int parsed;
     if (!parsed) {
         parsed = 1;
-        const char* e = getenv("OPENPETE_LATE_TRACE");
+        const char* e = op_envrow_get("OPENPETE_LATE_TRACE");
         unsigned lo = 0, hi = 0;
         if (e && sscanf(e, "%u:%u", &lo, &hi) == 2 && lo <= hi) { s_late_lo = lo; s_late_hi = hi; }
     }
@@ -2226,7 +2227,7 @@ static double part_item_extent(const part_item* it) {
  * @param alpha The present's phase, printed; the tick's own capture passes -1. */
 static void part_extent_census(double alpha) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_PART_EXTENT_CENSUS"); s = (e && *e && *e != '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_PART_EXTENT_CENSUS"); s = (e && *e && *e != '0'); }
     if (!s) return;
     char buf[512]; int n = 0;
     for (int cl = 0; cl < 16; cl++) {
@@ -2289,7 +2290,7 @@ static void part_late_report(void) {
 static void part_late_census(void) {
     static int on = -1;
     if (on < 0) {
-        const char* e = getenv("OPENPETE_LATE_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_LATE_CENSUS");
         on = (e && *e && *e != '0');
         if (on) atexit(part_late_report);
     }

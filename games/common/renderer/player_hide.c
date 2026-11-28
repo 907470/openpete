@@ -22,6 +22,7 @@
 // allocated. Records allocated while tracking was off carry no tag.
 
 #include "renderer/player_hide.h"
+#include "openpete_env_rows.h"
 
 #include "renderer/env_knob.h"
 #include "game_layout.h"
@@ -62,7 +63,7 @@ static int ph_in_ram(uint32_t a) { return a >= 0x80000000u && a < 0x80800000u; }
 
 int player_hide_census_on(void) {
     static int v = -1;
-    if (v < 0) v = getenv("OPENPETE_PLAYER_HIDE_CENSUS") != NULL;
+    if (v < 0) v = op_envrow_get("OPENPETE_PLAYER_HIDE_CENSUS") != NULL;
     return v;
 }
 

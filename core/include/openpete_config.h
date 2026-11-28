@@ -48,16 +48,20 @@ extern "C" {
  * the value "none" disables the files), reads the exe-dir and per-user
  * openpete.toml (or only the --config file), harvests the global, game,
  * disc-serial, disc-sha and [saved] scopes, resolves the keymap, and
- * materializes the winners: `[env]` winners are set in the process
- * environment (a variable the real environment already carries still
- * wins), and flag winners are spliced into a new argv after argv[0], left
- * of the caller's arguments, so a typed flag still overrides them.
+ * materializes the winners: `[env]` winners are published in the
+ * variable store (op_envrow_publish, read through op_envrow_get; a variable
+ * the real environment already carries still wins, and a variable the last
+ * full stage published that this one does not set is released), and flag
+ * winners are spliced into a new argv after argv[0], left of the caller's
+ * arguments, so a typed flag still overrides them. The process environment
+ * is not written: the launcher's threads may already run.
  *
  * The full stage: called once, from openpete_options_parse after the game
- * is identified, before any getenv consumer of a game or disc scope value
- * runs, because features cache their env reads on first use. A
- * device-creation knob of class CFG_DEVICE_FIXED or the `disc` knob set in
- * a game or disc scope is not applied and is listed by --config-report.
+ * is identified, before any consumer of a game or disc scope value runs,
+ * because features cache their env reads on first use. A device-creation
+ * knob of class CFG_DEVICE_FIXED, the `disc` knob, or an [env] variable
+ * outside OPENPETE_* set in a game or disc scope is not applied and is
+ * listed by --config-report.
  * @param argc Argument count, including a bk2 sidecar splice.
  * @param argv Arguments; may carry the bk2 sidecar tokens left of the typed ones.
  * @param typed_argc Count of the arguments as typed, so the config report can label a sidecar token apart from a typed one; both outrank every file tier.
@@ -74,8 +78,9 @@ int openpete_config_apply(int argc, char** argv, int typed_argc,
  * global and [saved] scopes, but not [game.*], [disc.*] or any [keys]
  * table. Flag winners are spliced into a new argv as openpete_config_apply
  * splices them; [env] winners are kept in memory and read back through
- * openpete_config_env, never setenv. openpete_config_apply then runs once,
- * after identification, from every tier.
+ * openpete_config_env, and those outside OPENPETE_* are exported by
+ * openpete_config_export_env. openpete_config_apply then runs once, after
+ * identification, from every tier.
  * @param argc Argument count, including a bk2 sidecar splice.
  * @param argv Arguments.
  * @param typed_argc Count of the arguments as typed.
@@ -85,12 +90,23 @@ int openpete_config_apply(int argc, char** argv, int typed_argc,
 int openpete_config_apply_neutral(int argc, char** argv, int typed_argc,
                                   int* out_argc, char*** out_argv);
 
-/** @brief The value of env var `name`: its live row's value or the process environment, else the game-neutral stage's [env] winner.
+/** @brief Write the game-neutral stage's [env] winners outside OPENPETE_* to the process environment, once per process.
  *
- * After openpete_config_apply the environment holds every winner, so this
- * is op_envrow_get: a live knob registry row's current value
- * (openpete_env_rows.h), else getenv; before it, the game-neutral stage's
- * winners are visible here without having been written.
+ * A library (SDL, the Vulkan loader, a driver) reads such a variable from
+ * the process environment, so it is written there; an OPENPETE_* variable
+ * is read through op_envrow_get and stays in memory. Called at boot, after
+ * the first openpete_config_apply_neutral and before the first thread
+ * starts; a later call writes nothing. A variable the environment already
+ * carries is kept.
+ * @return The number of variables written. */
+int openpete_config_export_env(void);
+
+/** @brief The value of env var `name`: its slot in the variable store or the process environment, else the game-neutral stage's [env] winner.
+ *
+ * After openpete_config_apply the store holds every winner, so this is
+ * op_envrow_get: a slot's current value (openpete_env_rows.h), else
+ * getenv; before it, the game-neutral stage's winners are visible here
+ * without having been published.
  * @param name The variable.
  * @return The value, or NULL when neither holds it. */
 const char* openpete_config_env(const char* name);

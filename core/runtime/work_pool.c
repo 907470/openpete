@@ -9,6 +9,7 @@
 // to the caller.
 
 #include "openpete_workpool.h"
+#include "openpete_env_rows.h"
 #include "openpete_crash.h"
 #include "openpete_profile.h"       /* the join's wait region */
 
@@ -155,7 +156,7 @@ void openpete_workpool_run(int nitems, openpete_work_fn fn OP_SYNC_FN, void* arg
     {
         static int st = -1;
         if (st < 0) {
-            const char* e = SDL_getenv("OPENPETE_WORKPOOL_SELFTEST");
+            const char* e = op_envrow_get("OPENPETE_WORKPOOL_SELFTEST");
             st = (e && *e && *e != '0');
             if (st && openpete_workpool_threads() > 1) wp_selftest();
         }

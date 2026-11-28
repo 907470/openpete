@@ -2,6 +2,7 @@
  * generator. See renderer/interp_regions_gen.h. */
 
 #include "renderer/interp_regions_gen.h"
+#include "openpete_env_rows.h"
 #include "openpete_thread_roles.h"
 
 #include "openpete_interp.h"
@@ -413,7 +414,7 @@ static int view_set_has(uint32_t m) {
  * @return 1 when on, else 0. */
 static int moby_reuse_spawn_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_REUSE_SPAWN"); v = (e && *e) ? (*e != '0') : 1; }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_REUSE_SPAWN"); v = (e && *e) ? (*e != '0') : 1; }
     return v && game_layout.moby.alloc_respawn;
 }
 
@@ -503,7 +504,7 @@ void game_interp_capture_moby_array(void) OP_REQUIRES(sim) {
      * every moby of that class, the capture side of the staircase-vs-smooth
      * comparison against the sub-tick trace. */
     static long s_ctc = -2;
-    if (s_ctc == -2) { const char* e = getenv("OPENPETE_CAPTRACE_CLS"); s_ctc = e ? strtol(e, NULL, 0) : -1; }
+    if (s_ctc == -2) { const char* e = op_envrow_get("OPENPETE_CAPTRACE_CLS"); s_ctc = e ? strtol(e, NULL, 0) : -1; }
 
     /* Bound the walk below the store capacity, leaving room for the pools
      * captured after it so a full array can never crowd them out; the array's

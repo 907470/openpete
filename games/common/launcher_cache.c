@@ -1,5 +1,6 @@
 /* games/common/launcher_cache.c - see launcher_cache.h. */
 #include "launcher_cache.h"
+#include "openpete_env_rows.h"
 
 #include "game_build.h"
 #include "game_host_desc.h"
@@ -259,14 +260,14 @@ static int lc_put(const char* dir, int i, const game_assets_t* a, lc_manifest* m
  * @param game The game id.
  * @return 1 when it names the game or is 1. */
 static int lc_forced_fail(const char* game) {
-    const char* e = getenv("OPENPETE_ASSET_FAIL");
+    const char* e = op_envrow_get("OPENPETE_ASSET_FAIL");
     return e && (!strcmp(e, "1") || !strcmp(e, game));
 }
 
 /** @brief Holds the job for OPENPETE_ASSET_JOB_DELAY_MS, the harness's slow job, in 10 ms steps.
  * @return 0, or -2 when the job was asked to stop meanwhile. */
 static int lc_delay(void) {
-    const char* e = getenv("OPENPETE_ASSET_JOB_DELAY_MS");
+    const char* e = op_envrow_get("OPENPETE_ASSET_JOB_DELAY_MS");
     const long ms = e ? atol(e) : 0;
     for (long t = 0; t < ms; t += 10) {
         if (openpete_launcher_job_cancelled()) return -2;
@@ -483,7 +484,7 @@ static int lc_preview_record(const char* game, const char* dir, const char* path
 static void lc_preview_update(const openpete_game_build_t* b, const char* dir, const char* path,
                               const char* disc_path, const char* disc, const char* context) OP_REQUIRES(ingest) {
     const launcher_preview_spec* S = launcher_preview_spec_of(b->id);
-    if (S && !openpete_native_launcher_active() && getenv("OPENPETE_PREVIEW_BUILD_ONLY")) {
+    if (S && !openpete_native_launcher_active() && op_envrow_get("OPENPETE_PREVIEW_BUILD_ONLY")) {
         char why[512];
         const int rc = launcher_preview_build_only(b, disc_path, why, sizeof why);
         OPL_INFO_F("launcher", "preview build of %s without a draw: %s", b->id, rc == 0 ? "done" : why);

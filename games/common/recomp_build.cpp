@@ -30,6 +30,7 @@
 // (recomp/tools/llvm-mingw) and links against the staged exe-export
 // implib (recomp/tools/libopenpete-exe-exports.a).
 #include "openpete_launcher.h"
+#include "openpete_env_rows.h"
 #include "openpete_paths.h"
 #include "openpete_atomic_file.h"
 #include "host_spawn.h"
@@ -793,7 +794,7 @@ int first_boot_build(const char* disc_path, const char* out_module_path) {
     progress("READING GAME CODE FROM YOUR DISC", 0, 0);
     /* Harness fault: OPENPETE_RECOMP_BUILD_FAIL set fails the build at the
      * read step, as an unreadable disc would. */
-    if (const char* f = getenv("OPENPETE_RECOMP_BUILD_FAIL"); f && *f && *f != '0') {
+    if (const char* f = op_envrow_get("OPENPETE_RECOMP_BUILD_FAIL"); f && *f && *f != '0') {
         OPL_ERROR_F("recomp-build", "%s", "build failed at the read step (OPENPETE_RECOMP_BUILD_FAIL)");
         return -1;
     }
@@ -1034,7 +1035,7 @@ int first_boot_build(const char* disc_path, const char* out_module_path) {
         progress("BUILDING FOR YOUR PC", kCostScale, kCostScale);
     }
     if (!failed.load()) {
-        if (const char* out = getenv("OPENPETE_FIRST_BOOT_COSTS_OUT"); out && *out)
+        if (const char* out = op_envrow_get("OPENPETE_FIRST_BOOT_COSTS_OUT"); out && *out)
             OPL_INFO_F("recomp-build", "compile cost table written to %s: %s", out,
                        write_compile_costs(out, tus, secs, done_at, translate_s, jobs) ? "ok" : "failed");
     }

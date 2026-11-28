@@ -1,5 +1,6 @@
 /* games/common/launcher_preview.c - see launcher_preview.h. */
 #include "launcher_preview.h"
+#include "openpete_env_rows.h"
 
 #include "freecam_game.h"
 #include "game_build.h"
@@ -61,7 +62,7 @@ static const launcher_preview_env k_preview_env[] = {
  * @param cap Its capacity.
  * @return 1 when the variable holds a row for the game. */
 static int lp_view_override(const char* game, launcher_preview_spec* out, char* buf, size_t cap) {
-    const char* e = getenv("OPENPETE_PREVIEW_VIEW");
+    const char* e = op_envrow_get("OPENPETE_PREVIEW_VIEW");
     const size_t gn = strlen(game);
     for (const char* p = e; p && *p; p = strchr(p, ';') ? strchr(p, ';') + 1 : NULL) {
         if (strncmp(p, game, gn) != 0 || p[gn] != '=') continue;
@@ -269,7 +270,7 @@ void launcher_preview_level_free(launcher_preview_level* L) {
  * @param game The game id.
  * @return 1 when it names the game or is 1. */
 static int lp_forced_fail(const char* game) {
-    const char* e = getenv("OPENPETE_PREVIEW_FAIL");
+    const char* e = op_envrow_get("OPENPETE_PREVIEW_FAIL");
     return e && (!strcmp(e, "1") || !strcmp(e, game));
 }
 
@@ -281,7 +282,7 @@ static int lp_stop(void) { return openpete_launcher_job_cancelled(); }
  * @param deadline The op_now() time the hold ends at, the bound.
  * @return 0, -2 when stopped, -3 at the bound. */
 static int lp_delay(op_time_t deadline) {
-    const char* e = getenv("OPENPETE_PREVIEW_DELAY_MS");
+    const char* e = op_envrow_get("OPENPETE_PREVIEW_DELAY_MS");
     const long ms = e ? atol(e) : 0;
     for (long t = 0; t < ms; t += 10) {
         if (openpete_launcher_job_cancelled()) return OPENPETE_PREVIEW_STOPPED;
@@ -294,7 +295,7 @@ static int lp_delay(op_time_t deadline) {
 /** @brief Returns the preview's time bound in milliseconds: OPENPETE_PREVIEW_BOUND_MS when set, else LAUNCHER_PREVIEW_BOUND_MS.
  * @return The bound. */
 static long lp_bound_ms(void) {
-    const char* e = getenv("OPENPETE_PREVIEW_BOUND_MS");
+    const char* e = op_envrow_get("OPENPETE_PREVIEW_BOUND_MS");
     const long v = (e && *e) ? atol(e) : 0;
     return v > 0 ? v : LAUNCHER_PREVIEW_BOUND_MS;
 }

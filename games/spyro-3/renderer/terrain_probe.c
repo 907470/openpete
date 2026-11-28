@@ -1,4 +1,5 @@
 #include "openpete_thread_roles.h"
+#include "openpete_env_rows.h"
 // games/spyro-3/renderer/terrain_probe.c - the calibrated terrain probe.
 //
 // Hooks the world draw, runs it once, brackets the primitives it emitted
@@ -58,9 +59,9 @@ static double s_tol  = 1.5;
  * @return The mode. */
 static int probe_mode(void) {
     if (s_mode < 0) {
-        const char* e = getenv("OPENPETE_TERRAIN_PROBE");
+        const char* e = op_envrow_get("OPENPETE_TERRAIN_PROBE");
         s_mode = (e && *e) ? atoi(e) : 0;
-        const char* t = getenv("OPENPETE_TERRAIN_PROBE_TOL");
+        const char* t = op_envrow_get("OPENPETE_TERRAIN_PROBE_TOL");
         if (t && *t) s_tol = atof(t);
     }
     return s_mode;
@@ -433,7 +434,7 @@ static int on_world_draw(CPUState* cpu, uint32_t addr) {
         memset(S.sec_lp_v, 0, sizeof S.sec_lp_v); memset(S.sec_lp_hit, 0, sizeof S.sec_lp_hit);
     }
     static unsigned s_dump_vbl = 0xFFFFFFFFu;
-    if (s_dump_vbl == 0xFFFFFFFFu) { const char* e = getenv("OPENPETE_TERRAIN_PROBE_DUMP_VBL"); s_dump_vbl = e ? (unsigned)strtoul(e, NULL, 0) : 0u; }
+    if (s_dump_vbl == 0xFFFFFFFFu) { const char* e = op_envrow_get("OPENPETE_TERRAIN_PROBE_DUMP_VBL"); s_dump_vbl = e ? (unsigned)strtoul(e, NULL, 0) : 0u; }
     FILE* dump = (s_dump_vbl && openpete_frame >= s_dump_vbl && openpete_frame < s_dump_vbl + 2u) ? fopen("terrain-probe-dump.txt", "a") : NULL;
 
     /* Decode and project every visible sector's LP and HP vertices. */

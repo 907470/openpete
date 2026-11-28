@@ -85,6 +85,7 @@
 // the triangles a present draws never depend on how far the worker got.
 
 #include "renderer/portal_sky_s23.h"
+#include "openpete_env_rows.h"
 #include "renderer/portal_spyro23.h"   /* portal_game_s23 */
 #include "renderer/cyclorama.h"        /* cyclorama_decode_sector */
 #include "renderer/wad_subfile.h"
@@ -1395,7 +1396,7 @@ static void psk_extend_face(ngte_cvert a, ngte_cvert b, ngte_cvert c, int gourau
  * @return 1 when enabled, else 0. */
 static int psk_census_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_PORTAL3_SKY_CENSUS"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_PORTAL3_SKY_CENSUS"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -1657,7 +1658,7 @@ static void psk_paint(psk_canvas* V, uint8_t bit, const float x[3], const float 
  * @param E The entry, for the file names.
  * @param V The canvas. */
 static void psk_mask_write(const psk_entry* E, const psk_canvas* V) {
-    const char* dir = getenv("OPENPETE_PORTAL3_SKY_MASK_DIR");
+    const char* dir = op_envrow_get("OPENPETE_PORTAL3_SKY_MASK_DIR");
     if (!dir || !*dir) return;
     const size_t cells = (size_t)PSK_BAND_W * PSK_BAND_H;
     for (int kind = 0; kind < 2; kind++) {

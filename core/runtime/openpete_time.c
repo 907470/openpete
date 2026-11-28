@@ -13,6 +13,7 @@
 #endif
 
 #include "openpete_time.h"
+#include "openpete_env_rows.h"
 
 #include <stdatomic.h>
 #include <stdio.h>
@@ -137,7 +138,7 @@ static _Thread_local op_time_t t_last_now = 0;
  * OP_SLACK_CAP_NS as its starting value. */
 static void parse_slack_env(void) {
     op_seal_check(time);
-    const char* s = getenv("OPENPETE_PACER_SLACK_US");
+    const char* s = op_envrow_get("OPENPETE_PACER_SLACK_US");
     if (!s || !*s) {
         s_slack_fixed = 0;
         s_slack_ns = OP_SLACK_CAP_NS;
@@ -152,13 +153,13 @@ static void parse_slack_env(void) {
 /** @brief Read OPENPETE_PACER_CENSUS into s_census: on unless unset, empty or starting with '0'. */
 static void parse_census_env(void) {
     op_seal_check(time);
-    const char* c = getenv("OPENPETE_PACER_CENSUS");
+    const char* c = op_envrow_get("OPENPETE_PACER_CENSUS");
     s_census = (c && *c && *c != '0');
 }
 
 void op_time_reload_env(void) {
     op_seal_check(time);
-    const char* s = getenv("OPENPETE_PACER_SLACK_US");
+    const char* s = op_envrow_get("OPENPETE_PACER_SLACK_US");
     /* Unset now and before: the adaptive slack keeps what it learned. */
     if ((s && *s) || s_slack_fixed) parse_slack_env();
     parse_census_env();

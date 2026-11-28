@@ -1,6 +1,7 @@
 // core/renderer/screenshot.c - read renderer pixels and save as PNG.
 
 #include "screenshot.h"
+#include "openpete_env_rows.h"
 #include "openpete_atomic_file.h"
 #include "openpete_log.h"
 #include "openpete_paths.h"
@@ -127,7 +128,7 @@ static void png_job_run(png_job_t* j, const char* where) {
     /* OPENPETE_SHOT_WRITE_DELAY_MS=N adds N ms to the write: a slow file
      * system or an on-access scanner, for the harness that measures which
      * thread waits on it. */
-    const char* delay = getenv("OPENPETE_SHOT_WRITE_DELAY_MS");
+    const char* delay = op_envrow_get("OPENPETE_SHOT_WRITE_DELAY_MS");
     if (delay && *delay) SDL_DelayNS((Uint64)strtoul(delay, NULL, 10) * 1000000u);
     const int rc = openpete_write_png_rgba(j->path, j->px, j->w, j->h);
     const double enc_ms = (double)(SDL_GetTicksNS() - t0) / 1e6;   /* clock-guard: wall */
@@ -227,7 +228,7 @@ int openpete_write_png_rgba_async(const char* path, unsigned char* pixels, int w
 }
 
 int openpete_png_async_inline(void) {
-    const char* sync = getenv("OPENPETE_SHOT_SYNC");
+    const char* sync = op_envrow_get("OPENPETE_SHOT_SYNC");
     return (sync && *sync && *sync != '0') ? 1 : 0;
 }
 

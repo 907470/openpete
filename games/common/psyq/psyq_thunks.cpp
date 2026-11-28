@@ -25,6 +25,7 @@
 
 #include <cstdlib>
 #include "openpete_thread_roles.h"
+#include "openpete_env_rows.h"
 
 extern "C" {
 #include "openpete.h"          /* openpete_shutdown_requested */
@@ -101,7 +102,7 @@ static void audio_dump_drain(void) {
     if (!f) {
         if (tried) return;
         tried = 1;
-        const char* path = getenv("OPENPETE_AUDIO_DUMP");
+        const char* path = op_envrow_get("OPENPETE_AUDIO_DUMP");
         f = path ? fopen(path, "wb") : NULL;
         if (!f) { OPL_WARN_F("audio", "OPENPETE_AUDIO_DUMP: cannot open %s", path ? path : "(null)"); return; }
         char ipath[1024];
@@ -534,7 +535,7 @@ static void invoke_psx_callback(CPUState* cpu, uint32_t cb_addr,
     openpete_guest_regs_t saved;
     openpete_guest_regs_save(cpu, &saved);
     cpu->a0 = a0; cpu->a1 = a1; cpu->ra = 0xDEADBEEF;
-    static int s_cbdbg = -1; if (s_cbdbg < 0) s_cbdbg = getenv("OPENPETE_CB_DEBUG") ? 1 : 0;
+    static int s_cbdbg = -1; if (s_cbdbg < 0) s_cbdbg = op_envrow_get("OPENPETE_CB_DEBUG") ? 1 : 0;
     if (s_cbdbg) OPL_INFO_F("thunks", "DBG callback 0x%08X enter pos=%u sp=0x%08X", cb_addr, openpete_sched_pos(), cpu->sp);
     openpete_psxtrace_gate_host_enter();
     if (!openpete_recomp_module_get()->dispatch(cpu, cb_addr)) {
@@ -1147,7 +1148,7 @@ static int      s_hw_d_before = 0;      /* D there */
 static void hold_window_parse(void) {
     if (s_hw_parsed) return;
     s_hw_parsed = 1;
-    const char* e = std::getenv("OPENPETE_VBL_HOLD");
+    const char* e = op_envrow_get("OPENPETE_VBL_HOLD");
     if (!e || !*e) return;
     char name[16] = {0}, mode[8] = {0};
     unsigned skip = 0, count = 0;
@@ -1670,7 +1671,7 @@ static void pad_poll_census_report(void) {
  * @param prev The buffer the slots see when `held`: the last pad data, else the buffer before the yield. */
 static void pad_poll_census(CPUState* cpu, uint32_t key, int pad_cmd, int ref, int held, const uint8_t prev[8]) {
     if (s_pp.on < 0) {
-        const char* e = getenv("OPENPETE_PAD_POLL_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_PAD_POLL_CENSUS");
         s_pp.on = (e && *e && *e != '0') ? 1 : 0;
         if (s_pp.on) atexit(pad_poll_census_report);
     }
@@ -1930,7 +1931,7 @@ static void cd_defer_tick(CPUState* cpu, uint32_t vbls);
  * @param path The deciding path's name. */
 static void cd_defer_log(const char* path) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = std::getenv("OPENPETE_CD_DEFER_LOG"); s_on = (e && *e && *e != '0'); }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_CD_DEFER_LOG"); s_on = (e && *e && *e != '0'); }
     if (!s_on) return;
     fprintf(stderr, "[cd-defer] path=%s rec=%u pos=%u defer_rec=%u defer_vbl=%u owed=%u clock=%llu at=%llu\n", path,
             openpete_sched_current_record(), openpete_sched_pos(), s_cd_defer_rec, s_cd_defer_vbl, s_cd_defer_owed,
@@ -2420,7 +2421,7 @@ void psyq_ResetGraph(CPUState* cpu) {
     static bool s_selftest_done = false;
     if (!s_selftest_done) {
         s_selftest_done = true;
-        const char* e = std::getenv("OPENPETE_THUNK_STATE_SELFTEST");
+        const char* e = op_envrow_get("OPENPETE_THUNK_STATE_SELFTEST");
         if (e && *e && *e != '0') {
             const int rc = psyq_thunk_state_selftest();
             std::fflush(stdout); std::fflush(stderr);
@@ -2828,7 +2829,7 @@ static size_t ot_payload_bytes(uint32_t addr, const uint8_t* host, uint8_t plen)
 static int fast_boot_hold(unsigned prims) {
     static int s_hold = -1;
     if (s_hold < 0) {
-        const char* e = std::getenv("OPENPETE_FAST_BOOT_HOLD");
+        const char* e = op_envrow_get("OPENPETE_FAST_BOOT_HOLD");
         s_hold = (e && e[0] == '1' && e[1] == '\0') ? 1 : 0;
         if (s_hold)
             OPL_WARN_F("boot", "OPENPETE_FAST_BOOT_HOLD: fast boot held at vbl=%d "
@@ -2949,7 +2950,7 @@ static FILE* ot_dump_file(uint32_t* call) {
     static int   s_dump_hi = -1;
     static FILE* s_dump_fp = nullptr;
     if (s_dump_lo == -2) {
-        const char* env = std::getenv("OPENPETE_OT_DUMP_FRAMES");
+        const char* env = op_envrow_get("OPENPETE_OT_DUMP_FRAMES");
         s_dump_lo = -1;
         s_dump_hi = -1;
         int a = -1, b = -1;
@@ -2963,7 +2964,7 @@ static FILE* ot_dump_file(uint32_t* call) {
     if (s_dump_lo < 0 || (int)openpete_frame < s_dump_lo || (int)openpete_frame > s_dump_hi)
         return nullptr;
     if (!s_dump_fp) {
-        const char* path = std::getenv("OPENPETE_OT_DUMP_PATH");
+        const char* path = op_envrow_get("OPENPETE_OT_DUMP_PATH");
         s_dump_fp = std::fopen(path ? path : "/tmp/ot-dump.txt", "w");
         OPL_INFO_F("thunks", "OT dump opened path=%s fp=%p frame=%u",
                    path ? path : "/tmp/ot-dump.txt", (void*)s_dump_fp, openpete_frame);
@@ -3008,7 +3009,7 @@ static void ot_dump_row(FILE* dump, int slot, uint32_t call, uint32_t addr,
 static int ot_garbage_trace(void) {
     static int s_on = -1;
     if (s_on < 0) {
-        const char* e = getenv("OPENPETE_OT_GARBAGE_TRACE");
+        const char* e = op_envrow_get("OPENPETE_OT_GARBAGE_TRACE");
         s_on = (e && *e && *e != '0') ? 1 : 0;
     }
     return s_on;
@@ -3022,7 +3023,7 @@ static int ot_garbage_trace(void) {
 static int ot_truncate_limit(void) {
     static int s_limit = -2;
     if (s_limit == -2) {
-        const char* e = std::getenv("OPENPETE_OT_TRUNCATE");
+        const char* e = op_envrow_get("OPENPETE_OT_TRUNCATE");
         s_limit = (e && *e) ? std::atoi(e) : -1;
         if (s_limit >= 0)
             OPL_INFO_F("thunks", "OT truncate armed: submitting first %d slots only", s_limit);
@@ -4077,7 +4078,7 @@ static void xa_head_log(void) {
     static int s_tried = 0, s_last_vbl = -1, s_was_active = 0;
     if (!s_tried) {
         s_tried = 1;
-        const char* path = std::getenv("OPENPETE_XA_LOG");
+        const char* path = op_envrow_get("OPENPETE_XA_LOG");
         if (path && *path) {
             s_f = std::fopen(path, "w");
             if (s_f) std::fputs("# xa-head-log 1\n", s_f);
@@ -4141,7 +4142,7 @@ static void getlocp_ab_summary(void) {
  *     position in BCD minute, second, sector. */
 static void getlocp_ab_compare(const u_char* result) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = std::getenv("OPENPETE_GETLOCP_AB"); s_on = (e && *e && *e != '0'); }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_GETLOCP_AB"); s_on = (e && *e && *e != '0'); }
     if (!s_on || openpete_speculative || g_cdXaStartLBA <= 0) return;
     CdlLOC loc;
     loc.minute = result[5];
@@ -4269,7 +4270,7 @@ void psyq_CdSync(CPUState* cpu) {
     static int s_cs_read = 0;
     static uint32_t s_cs_limit = 0u;   /* debug knob: read once */
     if (!s_cs_read) {
-        const char* env = std::getenv("OPENPETE_PSYQ_CDSYNC_LIMIT");
+        const char* env = op_envrow_get("OPENPETE_PSYQ_CDSYNC_LIMIT");
         s_cs_limit = (env && *env) ? (uint32_t)std::strtoul(env, NULL, 0) : 0u;
         s_cs_read = 1;
     }
@@ -4448,7 +4449,7 @@ static FILE* audio_head_log(void) {
     static int s_tried = 0;
     if (!s_tried) {
         s_tried = 1;
-        const char* path = getenv("OPENPETE_AUDIO_HEAD_LOG");
+        const char* path = op_envrow_get("OPENPETE_AUDIO_HEAD_LOG");
         if (path && *path) {
             s_f = fopen(path, "w");
             if (s_f) fputs("# audio-head-log 1\n", s_f);
@@ -4538,7 +4539,7 @@ static void audio_head_log_pitch(const SpuVoiceAttr* attr) {
  * @return 1 when the log is on, else 0. */
 static int sfx_key_log_on(void) {
     static int s_log = -1;
-    if (s_log < 0) { const char* e = getenv("OPENPETE_SFX_END_LOG"); s_log = (e && *e && *e != '0'); }
+    if (s_log < 0) { const char* e = op_envrow_get("OPENPETE_SFX_END_LOG"); s_log = (e && *e && *e != '0'); }
     return s_log;
 }
 /** @brief Log one stderr line per voice in `attr` when OPENPETE_SFX_END_LOG is on and `attr` writes a start address.
@@ -4784,7 +4785,7 @@ static void spu_write_dump(const unsigned char* src, unsigned int len) {
     static int tried = 0;
     if (!tried) {
         tried = 1;
-        dir = getenv("OPENPETE_SPU_WRITE_DUMP");
+        dir = op_envrow_get("OPENPETE_SPU_WRITE_DUMP");
         if (dir && !*dir) dir = NULL;
         /* The directory holds this run's payloads only: an earlier run's
          * files would be read as chunks this run never wrote. */

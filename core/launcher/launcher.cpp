@@ -37,6 +37,7 @@
 // OPENPETE_LAUNCHER_TEXT_HIDE=1 draws imgui's output at alpha 0, so a shot
 // holds the background and the shape pass alone.
 #include "launcher_internal.h"
+#include "openpete_env_rows.h"
 #include "openpete_thread_roles.h"
 #include "launcher_pace.h"
 #include "launcher_picker.h"
@@ -451,7 +452,7 @@ void draw_view(void* ud) {
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoBackground |
                      ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
                      ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoBringToFrontOnFocus);
-    static const bool hide = getenv("OPENPETE_LAUNCHER_TEXT_HIDE") != nullptr;
+    static const bool hide = op_envrow_get("OPENPETE_LAUNCHER_TEXT_HIDE") != nullptr;
     if (hide) ImGui::GetStyle().Alpha = 0.0f;
     const Frame f = frame_map();
     launcher_manifest_begin();
@@ -498,7 +499,7 @@ const uint8_t* launcher_clear() {
     static bool read = false;
     if (!read) {
         read = true;
-        const char* e = getenv("OPENPETE_LAUNCHER_CLEAR");
+        const char* e = op_envrow_get("OPENPETE_LAUNCHER_CLEAR");
         int r = 0, g = 0, b = 0;
         if (e && sscanf(e, "%d,%d,%d", &r, &g, &b) == 3) {
             c[0] = (uint8_t)std::clamp(r, 0, 255);
@@ -516,7 +517,7 @@ const uint8_t* launcher_clear() {
  * @param tag The kShotTag index. */
 void maybe_shot(struct rhi_device* dev, int tag) {
     const unsigned bit = 1u << (unsigned)tag;
-    const char* base = getenv("OPENPETE_LAUNCHER_SHOT");
+    const char* base = op_envrow_get("OPENPETE_LAUNCHER_SHOT");
     if (!base || !*base || (s.shot_done & bit)) return;
     s.shot_done |= bit;
     const std::string path = std::string(base) + "." + kShotTag[tag] + ".png";
@@ -665,7 +666,7 @@ constexpr bool kScaleDesignSize = false;
  *
  * @return The scale; 0 when SDL cannot read it. */
 float launcher_content_scale() {
-    if (const char* e = getenv("OPENPETE_LAUNCHER_CONTENT_SCALE"); e && *e) return strtof(e, nullptr);
+    if (const char* e = op_envrow_get("OPENPETE_LAUNCHER_CONTENT_SCALE"); e && *e) return strtof(e, nullptr);
     const SDL_DisplayID d = SDL_GetPrimaryDisplay();
     return d ? SDL_GetDisplayContentScale(d) : 0.0f;
 }
@@ -700,7 +701,7 @@ struct DisplayBounds { int full_w, full_h, use_w, use_h; };
  * @param b Receives the bounds.
  * @return true when the bounds were read or stubbed. */
 bool display_bounds(DisplayBounds* b) {
-    if (const char* e = getenv("OPENPETE_LAUNCHER_DISPLAY_STUB"); e && *e)
+    if (const char* e = op_envrow_get("OPENPETE_LAUNCHER_DISPLAY_STUB"); e && *e)
         return sscanf(e, "%dx%d,%dx%d", &b->full_w, &b->full_h, &b->use_w, &b->use_h) == 4;
     const SDL_DisplayID d = SDL_GetPrimaryDisplay();
     SDL_Rect full, use;
@@ -739,7 +740,7 @@ const char* fit_how_text(openpete_launcher_fit_how how) {
  * @return Where the size came from, for the log. */
 const char* decoration_estimate(int* dw, int* dh) {
     *dw = *dh = 0;
-    if (const char* e = getenv("OPENPETE_LAUNCHER_DECORATION_STUB"); e && *e)
+    if (const char* e = op_envrow_get("OPENPETE_LAUNCHER_DECORATION_STUB"); e && *e)
         return sscanf(e, "%dx%d", dw, dh) == 2 ? "stubbed" : "unreadable stub, none";
     return openpete_window_decoration_estimate(launcher_content_scale(), dw, dh)
                ? "estimated from the frame style"
@@ -940,7 +941,7 @@ void open_file_dialog() {
         return;
     }
     if (SDL_GetAtomicInt(&s.dialog_pending)) return;
-    if (const char* f = getenv("OPENPETE_LAUNCHER_DIALOG_FAIL"); f && *f && *f != '0') {
+    if (const char* f = op_envrow_get("OPENPETE_LAUNCHER_DIALOG_FAIL"); f && *f && *f != '0') {
         OPL_WARN_F("launcher", "file dialog: failed: forced (OPENPETE_LAUNCHER_DIALOG_FAIL)");
         SDL_SetAtomicInt(&s.dialog_failed, 1);
         return;
@@ -1208,8 +1209,8 @@ void scripted_window_op(const std::string& a) {
  * @return The list, or nullptr. */
 const char* scripted_input_spec() {
     if (openpete_launcher_return_count() > 0)
-        if (const char* r = getenv("OPENPETE_LAUNCHER_INPUT_RETURN"); r && *r) return r;
-    return getenv("OPENPETE_LAUNCHER_INPUT");
+        if (const char* r = op_envrow_get("OPENPETE_LAUNCHER_INPUT_RETURN"); r && *r) return r;
+    return op_envrow_get("OPENPETE_LAUNCHER_INPUT");
 }
 
 /** @brief Harness: run the first due action of this image's list (scripted_input_spec), timed from the first call (the first launcher frame).
@@ -1400,7 +1401,7 @@ Ask wait_input() {
  * @return true when the scripted action may run. */
 bool scripted_due() {
     static Uint64 first_ms = 0;
-    const char* e = getenv("OPENPETE_LAUNCHER_PICK_DELAY_MS");
+    const char* e = op_envrow_get("OPENPETE_LAUNCHER_PICK_DELAY_MS");
     if (!e || !*e || !s.ui) return true;
     const Uint64 now = SDL_GetTicks();
     if (!first_ms) {
@@ -1420,7 +1421,7 @@ bool scripted_due() {
  * @param count The entry count.
  * @return The scripted pick. */
 int scripted_pick(const char* const* games, int count) {
-    if (const char* list = getenv("OPENPETE_LAUNCHER_SELECT_GAME"); list && *list) {
+    if (const char* list = op_envrow_get("OPENPETE_LAUNCHER_SELECT_GAME"); list && *list) {
         const char* g = list;
         for (int n = openpete_launcher_return_count(); n > 0 && g; n--) {
             g = strchr(g, ',');
@@ -1432,7 +1433,7 @@ int scripted_pick(const char* const* games, int count) {
             if (games && games[i] && strlen(games[i]) == len && !strncmp(games[i], g, len)) return i;
         return -1;
     }
-    const char* e = getenv("OPENPETE_LAUNCHER_SELECT");
+    const char* e = op_envrow_get("OPENPETE_LAUNCHER_SELECT");
     if (!e || !*e) return -1;
     const int pick = atoi(e);
     return (pick >= 0 && pick < count) ? pick : -1;
@@ -1446,7 +1447,7 @@ int scripted_pick(const char* const* games, int count) {
  * released: the ahead walk ended" or "...: group G returned" once.
  * @return true while the pick is held. */
 bool scripted_walk_held() {
-    const char* e = getenv("OPENPETE_LAUNCHER_PICK_AFTER_WALK");
+    const char* e = op_envrow_get("OPENPETE_LAUNCHER_PICK_AFTER_WALK");
     if (!e || !*e) return false;
     unsigned groups = 0;
     const bool runs = openpete_native_launcher_precompile_progress(&groups) != 0;
@@ -1468,7 +1469,7 @@ bool scripted_walk_held() {
  * @return true while OPENPETE_LAUNCHER_SELECT_IDLE is set and a launcher job
  *         runs or is queued, or while scripted_walk_held holds the pick. */
 bool scripted_pick_held() {
-    const char* e = getenv("OPENPETE_LAUNCHER_SELECT_IDLE");
+    const char* e = op_envrow_get("OPENPETE_LAUNCHER_SELECT_IDLE");
     return (e && *e && *e != '0' && !launcher_jobs_idle()) || scripted_walk_held();
 }
 
@@ -1940,7 +1941,7 @@ bool launcher_neutral(void) { return !s.game || !s.game->game_id; }
 
 const char* launcher_scripted_drop(void) {
     if (s.scripted_taken) return nullptr;
-    const char* e = getenv("OPENPETE_LAUNCHER_DROP");
+    const char* e = op_envrow_get("OPENPETE_LAUNCHER_DROP");
     if (!e || !*e || !scripted_due()) return nullptr;
     s.scripted_taken = true;
     snprintf(s.drop_path, sizeof s.drop_path, "%s", e);
@@ -2149,7 +2150,7 @@ void openpete_launcher_vk_failure(const char* why, int continues) {
                 continues ? "continuing on PsyCross's GL window" : "exiting",
                 openpete_error_ref(OP_E_VULKAN));
     if (!s.ui) return;
-    if (const char* skip = getenv("OPENPETE_MSGBOX_SKIP"); skip && *skip && *skip != '0') {
+    if (const char* skip = op_envrow_get("OPENPETE_MSGBOX_SKIP"); skip && *skip && *skip != '0') {
         OPL_INFO_F("launcher", "%s", "message box suppressed (OPENPETE_MSGBOX_SKIP)");
         return;
     }
@@ -2372,7 +2373,7 @@ bool job_finished() {
  * the pool running at low priority.
  * @return true to pause. */
 bool job_pool_pauses() {
-    const char* e = getenv("OPENPETE_LAUNCHER_JOB_POOL");
+    const char* e = op_envrow_get("OPENPETE_LAUNCHER_JOB_POOL");
     return e && !strcmp(e, "pause");
 }
 

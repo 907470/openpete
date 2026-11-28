@@ -1,6 +1,7 @@
 /* core/input/host_mouse.c - the host mouse channel. See the header. */
 
 #include "openpete_host_mouse.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_devui.h"
 #include "openpete_fillpick.h"
@@ -596,11 +597,11 @@ void openpete_host_mouse_init(struct SDL_Window* fallback_window)
 {
     if (s_inited) return;
     s_fallback_window = fallback_window;
-    const char* p = getenv("OPENPETE_MOUSE_PROBE");
+    const char* p = op_envrow_get("OPENPETE_MOUSE_PROBE");
     s_probe = (p && *p && *p != '0') ? 1 : 0;
-    const char* raw = getenv("OPENPETE_MOUSE_INJECT_RAW");
+    const char* raw = op_envrow_get("OPENPETE_MOUSE_INJECT_RAW");
     s_inj_raw = (raw && *raw && *raw != '0') ? 1 : 0;
-    const char* inj = getenv("OPENPETE_MOUSE_INJECT");
+    const char* inj = op_envrow_get("OPENPETE_MOUSE_INJECT");
     if (inj && *inj) inj_load(inj);
     SDL_Window* w = mouse_window();
     if (w) {

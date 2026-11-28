@@ -23,6 +23,7 @@
 // which changes gameplay state; never set in a gated or shipped run.
 
 #include "feature_registry.h"
+#include "openpete_env_rows.h"
 #include "game_layout.h"
 #include "openpete_psxtrace.h"     /* openpete_psxtrace_gate_host_enter: a host-initiated guest call */
 #include "psx_runtime_internal.h"  /* CPUState, call_by_address */
@@ -55,7 +56,7 @@ static unsigned s_draws OP_GUARDED_BY(sim);        /* thread-roles: the hooks on
  * @return The period in ticks, or 0 when the check is off. */
 static int hop_period(void) OP_REQUIRES(sim) {
     if (s_period < 0) {
-        const char* e = getenv("OPENPETE_S1_HOST_HOP_TEST");
+        const char* e = op_envrow_get("OPENPETE_S1_HOST_HOP_TEST");
         char* end = NULL;
         const long v = e ? strtol(e, &end, 0) : 0;
         s_period = v >= 2 ? (int)v : 0;

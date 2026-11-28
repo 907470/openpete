@@ -1,5 +1,6 @@
 /* core/psx/disc_cache.c - see openpete_disc_cache.h. */
 #include "openpete_disc_cache.h"
+#include "openpete_env_rows.h"
 #include "openpete_disc_image.h"
 #include "openpete_disc_trace.h"
 #include "openpete_crash.h"
@@ -349,9 +350,9 @@ static int loader_main(void* arg) {
 
 /** @brief Read the loader's harness knobs, under the lock: OPENPETE_DISC_CACHE_BPS (VBL-clock throttle) and OPENPETE_DISC_BOOT_ORDER=0 (profile off). */
 static void read_loader_env(void) OP_REQUIRES_CAP(s_dc_lock) {
-    const char* bps = getenv("OPENPETE_DISC_CACHE_BPS");
+    const char* bps = op_envrow_get("OPENPETE_DISC_CACHE_BPS");
     s_bps = bps && bps[0] ? strtoull(bps, NULL, 10) : 0;
-    const char* order = getenv("OPENPETE_DISC_BOOT_ORDER");
+    const char* order = op_envrow_get("OPENPETE_DISC_BOOT_ORDER");
     if (order && strcmp(order, "0") == 0) s_order_n = 0;
     s_order_at = 0; s_acct = 0;
 }

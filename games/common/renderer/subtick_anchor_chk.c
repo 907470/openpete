@@ -17,6 +17,7 @@
 // angle. Never writes PSX RAM.
 
 #include "renderer/subtick_anchor_chk.h"
+#include "openpete_env_rows.h"
 #include "renderer/interp_regions_gen.h"
 #include "openpete_interp.h"
 #include "openpete_interp_objs.h"
@@ -106,7 +107,7 @@ static void sac_report(void) {
 int sac_level(void) {
     static int v = -1;
     if (v < 0) {
-        const char* e = getenv("OPENPETE_SUBTICK_ANCHOR_CHK");
+        const char* e = op_envrow_get("OPENPETE_SUBTICK_ANCHOR_CHK");
         v = (e && *e) ? atoi(e) : 0;
         if (v > 0) atexit(sac_report);
     }
@@ -299,7 +300,7 @@ void sac_depth(int path, double stale, double fed, double truth, double alpha) {
 int sac_tick_depth(int tracer) {
     static int v = -1;   /* bit 0 the glow, bit 1 the tracers */
     if (v < 0) {
-        const char* e = getenv("OPENPETE_SUBTICK_TICK_DEPTH");
+        const char* e = op_envrow_get("OPENPETE_SUBTICK_TICK_DEPTH");
         v = !e || !*e || *e == '0' ? 0 : *e == 'g' ? 1 : *e == 't' ? 2 : 3;
     }
     return (v >> (tracer ? 1 : 0)) & 1;

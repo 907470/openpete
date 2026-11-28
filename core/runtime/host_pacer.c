@@ -25,6 +25,7 @@
 // initialization.c. The slip clamp moves the deadline forward without
 // firing extra yields.
 #include "host_pacer.h"
+#include "openpete_env_rows.h"
 #include "host_loop_internal.h"  /* host_headless_reextract_on */
 
 #include "openpete_interp.h"
@@ -253,7 +254,7 @@ bool host_pacer_force_pacing(void)
 {
     static int s_init = 0, s_on = 0;
     if (!s_init) {
-        const char* v = getenv("OPENPETE_FORCE_PACING");
+        const char* v = op_envrow_get("OPENPETE_FORCE_PACING");
         s_on = (v && *v && *v != '0') ? 1 : 0;
         s_init = 1;
         OPL_INFO_F("pacer", "OPENPETE_FORCE_PACING=%d (env=%s)",

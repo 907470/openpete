@@ -1,35 +1,46 @@
 #!/usr/bin/env python3
-"""Fence: the process environment is written only by the named boot functions.
+"""Fence: the process environment is written only before the first thread starts, and an OPENPETE_* variable is read only through the variable store.
 
 glibc's setenv of a name the environment lacks reallocates the environ array
 and frees the old one, and getenv walks that array with no lock, so a write
 on one thread can free the array a getenv on another thread is reading (a
-renderer worker, a Vulkan driver thread, an SDL thread). The program writes
-the environment only at boot, before those threads start; a variable it
-edits while it runs is a slot of core/host/env_rows.c (op_envrow_set), read
-through op_envrow_get.
+renderer worker, a Vulkan driver thread, an SDL thread, the log file's
+thread). The boundary is the first thread the process starts: the log
+file's pump thread, started by openpete_log_file_open after
+openpete_boot_environment in game_main and in the launcher's pick
+(game_pick.cpp). Every write runs before it. A variable the program sets
+after it (a live registry row, the identified config stage's [env]
+winners, the variables --freecam-pose, --freecam-path and --player-pose
+stand for) is a slot of core/host/env_rows.c (op_envrow_publish,
+op_envrow_set), read through op_envrow_get.
 
-A write is a call of setenv, unsetenv, putenv, _putenv, _putenv_s, _wputenv,
-_wputenv_s, SetEnvironmentVariable[A|W], SDL_setenv_unsafe,
-SDL_unsetenv_unsafe or portable_setenv. A write is
-refused unless the function whose body holds it is a BOOT entry: a
-(file, function) pair with the reason the function runs before any thread
-that reads the environment. A BOOT entry whose function holds no write is
-refused, so the list holds only live exceptions. A declaration or definition
-of a listed name is not a call.
+Writes. A write is a call of setenv, unsetenv, putenv, _putenv, _putenv_s,
+_wputenv, _wputenv_s, SetEnvironmentVariable[A|W], SDL_setenv_unsafe,
+SDL_unsetenv_unsafe or portable_setenv. A write is refused unless the
+function whose body holds it is a BOOT entry: a (file, function) pair with
+the reason the function runs before the first thread, or writes nothing
+when it runs again later. A BOOT entry whose function holds no write is
+refused, so the list holds only live exceptions. A declaration or
+definition of a listed name is not a call.
+
+Reads. A call of getenv, std::getenv, SDL_getenv or SDL_getenv_unsafe whose
+argument is a string literal starting with OPENPETE_ is refused unless its
+file is a READ entry: a value the config stage or a flag published lives in
+the store, not in the process environment, so such a read misses it. Read
+the variable with op_envrow_get. A read through a variable argument is not
+judged.
 
 Scope: C and C++ sources under core/ and games/, generated directories and
 the decomp checkouts (games/<game>/<game>/) excluded. tests/ is out of
 scope: a test process sets its environment in its own main before the code
-under test starts its threads, and a stress test that writes it beside
-compiles brackets the write with rhi_env_write_guard. Comments and string
-literals are ignored.
+under test starts its threads. Comments are ignored; string literals and
+preprocessor lines are ignored for writes and read for reads.
 
 Run:
   python3 scripts/fences/env_write_guard.py tree [root]   every source (build target)
   python3 scripts/fences/env_write_guard.py hook          the staged sources, read from the index
-Exit: 0 clean, 66 a refused write or a stale BOOT entry, 65 VACUOUS (tree
-mode found no write at all).
+Exit: 0 clean, 66 a refused write or read or a stale BOOT or READ entry, 65
+VACUOUS (tree mode found no write at all).
 
 rumble-guard: no-launch, wslenv-guard: no-launch
 """
@@ -49,18 +60,15 @@ SCOPE_HEAD = re.compile(r"\b(?:namespace|extern|class|struct|union|enum)\b")
 NOT_FUNC = {"if", "while", "for", "switch", "return", "sizeof", "defined", "alignof",
             "_Alignof", "decltype", "__attribute__", "__declspec", "static_assert", "_Static_assert"}
 
-# (file, function) -> why the function writes the environment before any
-# thread that reads it starts.
+READ_CALL = re.compile(r"(?<![\w.>])(?:std\s*::\s*)?(getenv|SDL_getenv|SDL_getenv_unsafe)\s*\(\s*\"OPENPETE_")
+
+# (file, function) -> why the function writes the environment before the
+# first thread starts, or writes nothing when it runs later.
 BOOT = {
-    ("core/config/config.c", "portable_setenv_soft"):
-        "the full config stage (openpete_config_apply) writes the [env] winners in the "
-        "options parse, before openpete_run seeds the live rows and starts the sim, "
-        "render and present threads",
-    ("core/config/options.c", "flag_setenv"):
-        "the full options parse sets the variable --freecam-path, --freecam-pose and "
-        "--player-pose stand for, before openpete_run",
-    ("core/config/options.c", "env_freecam_pose_check"):
-        "the full options parse unsets a refused OPENPETE_FREECAM_POSE, before openpete_run",
+    ("core/config/config.c", "openpete_config_export_env"):
+        "called by openpete_boot_environment, after the first game-neutral parse and before the "
+        "log file's thread, the launcher's window and device and any other thread; a later call "
+        "writes nothing",
     ("core/config/surface_dump.c", "scrub_environment"):
         "OPENPETE_SURFACE_DUMP's selfcheck, first in openpete_game_main before any config "
         "layer or thread; the process exits after it",
@@ -70,14 +78,15 @@ BOOT = {
         "openpete_bugreport_replay_prepare in main, before the game is picked and before "
         "any thread",
     ("core/rhi/rhi_vulkan.c", "rhi_loader_env_prepare"):
-        "called by a program's main after its game-neutral parse, before the log file's "
-        "thread and before anything loads the Vulkan loader",
+        "called by openpete_boot_environment and by the RHI smoke tool's main before any thread "
+        "and before anything loads the Vulkan loader; writes nothing once the variable is set",
     ("core/runtime/run.c", "headless_disable_session_bus_autolaunch"):
-        "run_on_sim, before SDL_Init and before the sim thread starts",
-    ("core/runtime/run.c", "run_on_sim"):
-        "the SDL_Init dummy-driver retry of a build without PsyCross, before any window "
-        "or thread of the run",
+        "called only by openpete_boot_environment, before any thread and before SDL_Init; writes "
+        "nothing once the address is set",
 }
+
+# file -> why it reads an OPENPETE_* variable from the process environment.
+READ = {}
 
 
 def strip_code(text):
@@ -130,8 +139,16 @@ def bodies(code):
     return out
 
 
+def strip_comments(text):
+    """Blank out comments, keeping string literals, line breaks and offsets."""
+    def keep(m):
+        return m.group(0) if m.group(0)[0] in "\"'" else re.sub(r"[^\n]", " ", m.group(0))
+    pat = re.compile(r"/\*.*?\*/|//[^\n]*|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.S)
+    return pat.sub(keep, text)
+
+
 def scan(rel, text):
-    """(writes, [(function, line, call)]) of a source: every write inside a function body."""
+    """[(function, line, call)] of a source: every write inside a function body."""
     code = strip_code(text)
     found = []
     for name, start, end in bodies(code):
@@ -139,6 +156,12 @@ def scan(rel, text):
             line = code.count("\n", 0, m.start()) + 1
             found.append((name.split("::")[-1], line, m.group(1)))
     return found
+
+
+def scan_reads(text):
+    """[(line, call)] of a source: every read of an OPENPETE_* string literal."""
+    code = strip_comments(text)
+    return [(code.count("\n", 0, m.start()) + 1, m.group(1)) for m in READ_CALL.finditer(code)]
 
 
 def in_scope(rel):
@@ -174,10 +197,11 @@ def staged_sources(root):
             yield rel, p.stdout
 
 
-def check(sources, boot=None, whole_tree=True):
-    """(refusals, writes, files) over (rel, text) sources against the BOOT entries; stale entries are refused only over the whole tree."""
+def check(sources, boot=None, whole_tree=True, read=None):
+    """(refusals, writes, files) over (rel, text) sources against the BOOT and READ entries; stale entries are refused only over the whole tree."""
     boot = BOOT if boot is None else boot
-    refused, used, writes, files = [], set(), 0, 0
+    read = READ if read is None else read
+    refused, used, used_read, writes, files = [], set(), set(), 0, 0
     for rel, text in sources:
         files += 1
         for fn, line, call in scan(rel, text):
@@ -186,11 +210,21 @@ def check(sources, boot=None, whole_tree=True):
                 used.add((rel, fn))
             else:
                 refused.append("%s:%d: %s() in %s, which is not a BOOT entry: a write after a thread "
-                               "starts can free the environ array a getenv walks; edit a value through "
-                               "op_envrow_set, or add the boot function with its reason" % (rel, line, call, fn))
+                               "starts can free the environ array a getenv walks; publish the value "
+                               "through op_envrow_publish or op_envrow_set, or add a function that "
+                               "runs before the first thread with its reason" % (rel, line, call, fn))
+        for line, call in scan_reads(text):
+            if rel in read:
+                used_read.add(rel)
+            else:
+                refused.append("%s:%d: %s() of an OPENPETE_* variable: a value the config stage or a "
+                               "flag published is in the variable store, not the process "
+                               "environment; read it with op_envrow_get" % (rel, line, call))
     if whole_tree:
         for rel, fn in sorted(set(boot) - used):
             refused.append("%s: BOOT entry %s holds no environment write; delete the entry" % (rel, fn))
+        for rel in sorted(set(read) - used_read):
+            refused.append("%s: READ entry holds no OPENPETE_* getenv; delete the entry" % rel)
     return refused, writes, files
 
 

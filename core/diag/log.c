@@ -19,6 +19,7 @@
 // action and the chain grows by one small allocation per change.
 
 #include "openpete_log.h"
+#include "openpete_env_rows.h"
 
 #include <stdarg.h>
 #include <stdatomic.h>
@@ -291,7 +292,7 @@ void openpete_log_init(openpete_log_format_t fmt, const char* level_spec) {
      * failure is logged with real timestamps) and openpete_run() initialises
      * again; the timestamp origin is anchored by the first call only, since
      * a second reset would rewind every timestamp mid-file. */
-    const char* env = getenv("OPENPETE_LOG");
+    const char* env = op_envrow_get("OPENPETE_LOG");
     apply_config((int)fmt, 1, env, level_spec, level_spec ? level_spec : env);
 }
 

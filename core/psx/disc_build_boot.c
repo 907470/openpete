@@ -2,6 +2,7 @@
  * (contract in openpete_disc_build.h). */
 
 #include "openpete_disc_build.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_disc_image.h"
 #include "openpete_disc_trace.h"
@@ -37,7 +38,7 @@ int openpete_disc_build_boot_check(const char* disc_path, const char* game_exe_f
                b.revision ? b.revision : "");
     if (b.cls == OPENPETE_DISC_BUILD_SUPPORTED) return 0;
 
-    const char* refuse_env = getenv("OPENPETE_DISC_BUILD_REFUSE");
+    const char* refuse_env = op_envrow_get("OPENPETE_DISC_BUILD_REFUSE");
     const int cannot_boot = game_exe_filename && !disc_has_file(disc_path, game_exe_filename);
     const int refuse = cannot_boot || (refuse_env && *refuse_env && strcmp(refuse_env, "0") != 0);
     char msg[1024];

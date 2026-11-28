@@ -18,6 +18,7 @@
  * fail with the record.
  */
 #include "openpete_psxtrace.h"
+#include "openpete_env_rows.h"
 #include "openpete_psx.h"
 #include "openpete_log.h"
 #include "openpete_rows.h"
@@ -685,7 +686,7 @@ int openpete_sched_open(const char* trace_path) {
         openpete_psx_set_root_counter2_reader(openpete_sched_rcnt2_read);
         OPL_INFO_F("psxtrace", "schedule: %u game reads of root counter 2", s_rc2_n);
     }
-    { const char* lp = getenv("OPENPETE_SCHED_LOG"); if (lp && *lp) { s_log = fopen(lp, "w"); if (s_log) setvbuf(s_log, NULL, _IOLBF, 0); } }
+    { const char* lp = op_envrow_get("OPENPETE_SCHED_LOG"); if (lp && *lp) { s_log = fopen(lp, "w"); if (s_log) setvbuf(s_log, NULL, _IOLBF, 0); } }
     /* The position starts at the first event; the game-visible counter is
      * the VBLANK count minus a constant the first query row gives
      * (libetc's counter starts at its own init, later than the
@@ -717,7 +718,7 @@ static void pos_init_from(uint32_t vbl) {
  * @return 1 when the variable is present. */
 static int sched_boot_own(void) {
     static int v = -1;
-    if (v < 0) v = getenv("OPENPETE_SCHED_BOOT_OWN") != NULL;
+    if (v < 0) v = op_envrow_get("OPENPETE_SCHED_BOOT_OWN") != NULL;
     return v;
 }
 
@@ -825,7 +826,7 @@ int openpete_sched_anchor_window(uint32_t record, uint32_t value, uint32_t* skip
     if (!s_active || s_failed) return 0;
     int a = (s_win && psyq_game_load_window_active) ? psyq_game_load_window_active(value) : 0;
     int was = s_in_load_known ? s_in_load : 0;
-    if (s_log && (a || was || getenv("OPENPETE_SCHED_LOG_REC"))) fprintf(s_log, "anchor record=%u word=0x%X pos=%u\n", record, value, s_pos);
+    if (s_log && (a || was || op_envrow_get("OPENPETE_SCHED_LOG_REC"))) fprintf(s_log, "anchor record=%u word=0x%X pos=%u\n", record, value, s_pos);
     if (!s_win || !psyq_game_load_window_active) return 0;
     s_in_load = a; s_in_load_known = 1;
     if (a && !was) s_windows_seen++;
@@ -909,7 +910,7 @@ static uint32_t s_query_ra = 0;
 static void query_log(const char* how, int32_t counter, uint32_t target) {
     extern uint32_t openpete_psxtrace_anchor_hits;
     static long lo = -1, hi = -1;
-    if (lo < 0) { const char* w = getenv("OPENPETE_SCHED_LOG_REC"); lo = 0; hi = 0; if (w) sscanf(w, "%ld:%ld", &lo, &hi); }
+    if (lo < 0) { const char* w = op_envrow_get("OPENPETE_SCHED_LOG_REC"); lo = 0; hi = 0; if (w) sscanf(w, "%ld:%ld", &lo, &hi); }
     if ((s_query_logged < 400) || ((long)openpete_psxtrace_anchor_hits >= lo && (long)openpete_psxtrace_anchor_hits < hi)) {
         s_query_logged++;
         fprintf(s_log, "query %s hit=%u pos=%u counter=%d target=%u ra=0x%08X\n", how, openpete_psxtrace_anchor_hits, s_pos, counter, target, s_query_ra);
@@ -1318,7 +1319,7 @@ static int load_spureg(const char* trace) {
  * missing the replay stays off and an error is logged.
  * @param trace Path of the golden trace. */
 static void clock_open(const char* trace) {
-    const char* e = getenv("OPENPETE_PSXTRACE_CLOCK_REPLAY");
+    const char* e = op_envrow_get("OPENPETE_PSXTRACE_CLOCK_REPLAY");
     if (!e || !*e || *e == '0') return;
     const int vp = load_vblpos(trace), sq = load_spuq(trace);
     s_clock = vp && sq;

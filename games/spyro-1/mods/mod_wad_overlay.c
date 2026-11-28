@@ -33,6 +33,7 @@
 // and (b) genuinely novel content (custom levels).
 
 #include "mod_wad_overlay.h"
+#include "openpete_env_rows.h"
 
 #include "game_extras.h"
 #include "openpete_disc_image.h"
@@ -198,7 +199,7 @@ static int wad_find_override(int id, const char* kind, uint32_t want_len,
         struct stat st;
         if (stat(p, &st) != 0) continue;
         if ((uint32_t)st.st_size != want_len) {
-            if (getenv("OPENPETE_WADMOD_TRACE"))
+            if (op_envrow_get("OPENPETE_WADMOD_TRACE"))
                 OPL_INFO_F("wadmod", "%s: level %d %s is %ld bytes, guest "
                            "TOC declares %u - not serving", owner, id, kind,
                            (long)st.st_size, want_len);
@@ -296,7 +297,7 @@ static void wad_init(void) {
 }
 
 void mod_wad_setloc(uint32_t sector) {
-    if (getenv("OPENPETE_WADMOD_TRACE"))
+    if (op_envrow_get("OPENPETE_WADMOD_TRACE"))
         OPL_INFO_F("wadmod", "setloc -> sector %u", sector);
     s_next_sector = sector;
 }
@@ -309,7 +310,7 @@ void mod_wad_apply(uint8_t* host_buf, int sectors) {
     }
     uint32_t start = s_next_sector;
     s_next_sector += (uint32_t)sectors;
-    if (getenv("OPENPETE_WADMOD_TRACE"))
+    if (op_envrow_get("OPENPETE_WADMOD_TRACE"))
         OPL_INFO_F("wadmod", "read [%u..%u)", start,
                    start + (uint32_t)sectors);
 
@@ -416,7 +417,7 @@ void mod_wad_apply(uint8_t* host_buf, int sectors) {
         snprintf(path, sizeof path, "%s", L->serve_path);
         if (!path[0]) continue;
         uint32_t slen = L->serve_len ? L->serve_len : L->length;
-        if (getenv("OPENPETE_WADMOD_TRACE"))
+        if (op_envrow_get("OPENPETE_WADMOD_TRACE"))
             OPL_INFO_F("wadmod", "level %d %s serve [%u..%u)", L->serve_id,
                        kind, a, b);
         FILE* f = fopen(path, "rb");

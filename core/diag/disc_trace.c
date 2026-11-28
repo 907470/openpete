@@ -1,5 +1,6 @@
 /* core/diag/disc_trace.c - see openpete_disc_trace.h. */
 #include "openpete_disc_trace.h"
+#include "openpete_env_rows.h"
 #include "openpete_log.h"
 #include "openpete_time.h"
 #include <SDL3/SDL.h>
@@ -103,7 +104,7 @@ int openpete_disc_trace_init(void) {
     if (openpete_disc_trace_state >= 0) return openpete_disc_trace_state;
     SDL_LockSpinlock(&s_lock);
     if (openpete_disc_trace_state < 0) {
-        const char* path = getenv("OPENPETE_DISC_TRACE");
+        const char* path = op_envrow_get("OPENPETE_DISC_TRACE");
         int on = 0;
         if (path && path[0]) {
             s_fp = fopen(path, "w");
@@ -120,12 +121,12 @@ int openpete_disc_trace_init(void) {
     }
     SDL_UnlockSpinlock(&s_lock);
     if (openpete_disc_trace_state == 1)
-        OPL_INFO_F("cd", "disc trace: writing %s", getenv("OPENPETE_DISC_TRACE"));
+        OPL_INFO_F("cd", "disc trace: writing %s", op_envrow_get("OPENPETE_DISC_TRACE"));
     return openpete_disc_trace_state;
 }
 
 void openpete_disc_trace_reload(void) {
-    const char* path = getenv("OPENPETE_DISC_TRACE");
+    const char* path = op_envrow_get("OPENPETE_DISC_TRACE");
     if (!path || !path[0]) return;
     SDL_LockSpinlock(&s_lock);
     if (openpete_disc_trace_state == 0) openpete_disc_trace_state = -1;

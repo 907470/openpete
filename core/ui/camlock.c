@@ -3,6 +3,7 @@
 // lives in the game's re-extract orchestrator.
 
 #include "openpete_camlock.h"
+#include "openpete_env_rows.h"
 #include "openpete_freecam.h"   /* shared fly axes + speed step */
 #include "openpete_host_mouse.h" /* probe log */
 #include "openpete_log.h"
@@ -80,8 +81,8 @@ static void cl_env_init(void) {
     static int s_done = 0;
     if (s_done) return;
     s_done = 1;
-    const char* pose = getenv("OPENPETE_CAMLOCK_POSE");
-    const char* eng  = getenv("OPENPETE_CAMLOCK");
+    const char* pose = op_envrow_get("OPENPETE_CAMLOCK_POSE");
+    const char* eng  = op_envrow_get("OPENPETE_CAMLOCK");
     if (pose && *pose) {
         long v[5] = {0, 0, 0, 0, 0};
         int n = cl_parse_ints(pose, v, 5);

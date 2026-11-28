@@ -1,4 +1,5 @@
 #include "openpete_thread_roles.h"
+#include "openpete_env_rows.h"
 // games/common/renderer/tracers.c - the tracer ribbon feeders: two handwritten
 // routines that build textured gouraud quad strips and link them into the 3D
 // ordering table themselves, so none of their primitives reaches the 2D
@@ -764,7 +765,7 @@ static unsigned long s_mk_entries OP_GUARDED_BY(sim), s_mk_match OP_GUARDED_BY(s
  * @return 1 when set to a value not starting with '0', else 0. */
 static int msh_keychk_on(void) OP_REQUIRES(sim) {
     static int v OP_GUARDED_BY(sim) = -1;   /* thread-roles: the mesh hook, on sim */
-    if (v < 0) { const char* e = getenv("OPENPETE_TRACER_MESH_KEYCHK"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_TRACER_MESH_KEYCHK"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -884,7 +885,7 @@ static void msh_pair_depths(CPUState* cpu, const ngte_view* v, uint32_t desc) OP
  * @return 0 when OPENPETE_TRACERS starts with '0', else 1. */
 static int tr_feed_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_TRACERS"); v = !(e && *e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_TRACERS"); v = !(e && *e && *e == '0'); }
     return v;
 }
 
@@ -1749,7 +1750,7 @@ static tr_vkey s_vkey[TR_VKEYS];
  * @return The level. */
 static int tr_vtx_level(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_TRACER_VTX"); v = (e && *e) ? atoi(e) : 0; }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_TRACER_VTX"); v = (e && *e) ? atoi(e) : 0; }
     return v;
 }
 
@@ -2047,7 +2048,7 @@ static void tr_build_call(CPUState* cpu, const ngte_view* v) {
  * @return 0 when OPENPETE_TRACERS_INTERP starts with '0', else 1. */
 static int tr_interp_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_TRACERS_INTERP"); v = !(e && *e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_TRACERS_INTERP"); v = !(e && *e && *e == '0'); }
     return v;
 }
 
@@ -2079,7 +2080,7 @@ static void tr_rebase_all(const ngte_view* v, double alpha) {
     if (alpha >= 1.0 || s_tick_n <= 0 || !tr_interp_enabled()) return;
     static int dbg = -1;
     if (dbg < 0) {
-        const char* e = getenv("OPENPETE_TRACER_REBASE_DBG");
+        const char* e = op_envrow_get("OPENPETE_TRACER_REBASE_DBG");
         dbg = (e && *e && *e != '0');
         if (dbg) atexit(tr_rebase_report);
     }

@@ -25,6 +25,7 @@
  * public entry points that take it) is in mod_shader.c. */
 
 #include "mod_material_resolve.h"
+#include "openpete_env_rows.h"
 #include "openpete_mods.h"   /* refine dispatch site */
 #include "openpete_log.h"
 #include "mod_vec.h"
@@ -201,7 +202,7 @@ static int s_cen_atexit;
 
 int mod_mat_census_on(void) {
     if (s_census < 0) {
-        const char* e = getenv("OPENPETE_MATERIAL_STATS");
+        const char* e = op_envrow_get("OPENPETE_MATERIAL_STATS");
         s_census = (e && *e && *e != '0');
         if (s_census && !s_cen_atexit) { s_cen_atexit = 1; atexit(mod_mat_census_print); }
     }

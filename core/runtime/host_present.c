@@ -4,6 +4,7 @@
 // stamp both strategies gate on.
 
 #include "openpete_bugreport.h"
+#include "openpete_env_rows.h"
 #include "openpete_bugrec_subtick.h"
 #include "host_loop_internal.h"
 #include "eager.h"
@@ -78,7 +79,7 @@ static void vp_set_present_target(void) {
          * keeps the clock inside the range the consumers accept, since they
          * allow slightly negative alpha rather than snapping shown time
          * forward at every interval roll. */
-        const char* e = getenv("OPENPETE_PRESENT_TARGET_CLOCK");
+        const char* e = op_envrow_get("OPENPETE_PRESENT_TARGET_CLOCK");
         s_on = (e && *e && *e != '0');
     }
     if (!s_on) return;
@@ -127,7 +128,7 @@ static int gpu_audit_selftest_arm(void)
 {
     static int state = -1;
     if (state < 0) {
-        const char *e = getenv("OPENPETE_GPU_AUDIT_SELFTEST");
+        const char *e = op_envrow_get("OPENPETE_GPU_AUDIT_SELFTEST");
         state = (e && *e && *e != '0') ? 1 : 0;
     }
     if (state != 1) return 0;
@@ -206,7 +207,7 @@ static op_time_t pace_late_budget_ns(void)
 {
     static op_time_t v = -1;
     if (v < 0) {
-        const char *e = getenv("OPENPETE_PACE_LATE_BUDGET_US");
+        const char *e = op_envrow_get("OPENPETE_PACE_LATE_BUDGET_US");
         long us = (e && *e) ? atol(e) : 0;
         if (us < 0) us = 0;
         if (us > 2000) us = 2000;
@@ -226,7 +227,7 @@ static int pace_shed_margin_k(void)
 {
     static int k = -1;
     if (k < 0) {
-        const char* e = getenv("OPENPETE_PACE_SHED_K");
+        const char* e = op_envrow_get("OPENPETE_PACE_SHED_K");
         /* Default 0 = the centre-only bound (EMA + EMA/4). k=3 predicts better
          * (miss rate 19 % -> 5 % over 49k recorded presents) without a
          * measurable end-to-end difference, and k=4 collapses interpolation
@@ -474,7 +475,7 @@ int openpete_screenshot_pending(void)
  * @param spine_on Whether the canonical present runs on the sub-tick spine. */
 static void eager_engage_update(const openpete_options_t* opts, bool spine_on)
 {
-    if (s_eager_shot < 0) { const char *e = getenv("OPENPETE_EAGER_SHOT"); s_eager_shot = (e && *e && *e != '0'); }
+    if (s_eager_shot < 0) { const char *e = op_envrow_get("OPENPETE_EAGER_SHOT"); s_eager_shot = (e && *e && *e != '0'); }
     const int eager_now = spine_on && openpete_present_thread_enabled() &&
         !opts->record_path && !op_virtual_clock_active() && (opts->screenshot_frame_count == 0 || s_eager_shot) &&
         opts->screenshot_intermediate_count == 0 &&
@@ -823,7 +824,7 @@ bool host_headless_reextract_on(void)
 {
     int on = op_once_int_get(&s_hrx_on);
     if (on < 0) {
-        const char* e = getenv("OPENPETE_HEADLESS_REEXTRACT");
+        const char* e = op_envrow_get("OPENPETE_HEADLESS_REEXTRACT");
         on = op_once_int_fill(&s_hrx_on, (e && *e && *e != '0') ? 1 : 0);
     }
     return on > 0;

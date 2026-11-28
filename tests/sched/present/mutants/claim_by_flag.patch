@@ -2,7 +2,7 @@ The claim is keyed on a flag reset only when the thread observes active == 0, no
 
 --- a/core/runtime/present_thread.c
 +++ b/core/runtime/present_thread.c
-@@ -900,7 +900,7 @@
+@@ -901,7 +901,7 @@
      /* Compose-time VRAM reads see the scene's journaled texels, not the
       * model the guest rewrites while this thread draws. */
      openpete_vram_bind_composed();
@@ -10,8 +10,8 @@ The claim is keyed on a flag reset only when the thread observes active == 0, no
 +    int claimed = 0;   /* this thread has claimed the display for the current activation */
      /* OPENPETE_PT_STAGED=0: render at the instant instead (A/B).
       * OPENPETE_PT_ACQ_FIRST=0 (A/B): keep render-first order through refused presents. */
-     const char *staged_env = getenv("OPENPETE_PT_STAGED");
-@@ -910,8 +910,8 @@
+     const char *staged_env = op_envrow_get("OPENPETE_PT_STAGED");
+@@ -911,8 +911,8 @@
      s_pt.acq_first_ok = !(acq_first_env && *acq_first_env == '0');
      for (;;) {
          if (s_pt.quit) break;

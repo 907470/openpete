@@ -7,6 +7,7 @@
  * unit tests link it alone. */
 
 #include "openpete_thread_roles.h"
+#include "openpete_env_rows.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,7 +63,7 @@ static void site_eval(op_role_site_t* site) {
 static int fatal_enabled(void) {
     int v = op_once_int_get(&s_fatal);
     if (v >= 0) return v;
-    const char* e = getenv("OPENPETE_THREAD_ROLE_FATAL");
+    const char* e = op_envrow_get("OPENPETE_THREAD_ROLE_FATAL");
     return op_once_int_fill(&s_fatal, (e && e[0] == '1' && e[1] == '\0') ? 1 : 0);
 }
 
@@ -135,7 +136,7 @@ OP_ROLE_LIST(OP_ROLE_DEFINE_FNS_)
  * evaluations, failures. The fence's `join` mode adds the sites no run
  * reached. The variable is read here, once. */
 static void report_at_exit(void) {
-    const char* path = getenv("OPENPETE_THREAD_ROLE_REPORT");
+    const char* path = op_envrow_get("OPENPETE_THREAD_ROLE_REPORT");
     if (!path || !*path) return;
     FILE* f = fopen(path, "w");
     if (!f) {

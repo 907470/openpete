@@ -1,6 +1,7 @@
 /* rhi_pipe_census.c - pipeline-create tally, first-use hitch metric and
  * census row (contract in rhi_pipe_census.h). */
 #include "rhi_pipe_census.h"
+#include "rhi.h"   /* rhi_env */
 
 #include <SDL3/SDL.h>
 
@@ -263,7 +264,7 @@ int rhi_pc_level(void)
     static SDL_AtomicInt lvl = { -1 };   /* read from compile jobs on any thread */
     int v = SDL_GetAtomicInt(&lvl);
     if (v < 0) {
-        const char *e = getenv("OPENPETE_PIPE_CENSUS");
+        const char *e = rhi_env("OPENPETE_PIPE_CENSUS");
         v = (e && *e) ? atoi(e) : 0;
         if (v < 0) v = 0;
         SDL_SetAtomicInt(&lvl, v);

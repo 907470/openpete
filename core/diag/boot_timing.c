@@ -1,6 +1,7 @@
 /* boot_timing.c - boot timing line and the live-switch harness schedule
  * (contract in openpete_boot_timing.h). */
 #include "openpete_boot_timing.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_config.h"
 #include "openpete_log.h"
@@ -176,7 +177,7 @@ static int live_switch_parse_one(const char *tok, live_switch *out)
 static void live_switch_parse(void)
 {
     s_ls_n = 0;
-    const char *e = getenv("OPENPETE_LIVE_SWITCH");
+    const char *e = op_envrow_get("OPENPETE_LIVE_SWITCH");
     if (!e || !*e) return;
     char buf[512];
     snprintf(buf, sizeof buf, "%s", e);

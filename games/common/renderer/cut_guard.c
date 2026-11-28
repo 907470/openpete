@@ -1,5 +1,6 @@
 /* games/common/renderer/cut_guard.c - see cut_guard.h. */
 #include "renderer/cut_guard.h"
+#include "openpete_env_rows.h"
 
 #include "renderer/interp_lerp.h"
 #include "renderer/interp_regions_gen.h"
@@ -51,7 +52,7 @@
 
 int cut_census_on(void) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_CUT_CENSUS"); s_on = (e && *e && *e != '0'); }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_CUT_CENSUS"); s_on = (e && *e && *e != '0'); }
     return s_on;
 }
 
@@ -244,7 +245,7 @@ const char* cut_camera_reason(const openpete_interp_snapshot_t* prev2,
  * @return The bound in world units. */
 static double cut_jump_bound(void) {
     static long s = -2;
-    if (s == -2) { const char* e = getenv("OPENPETE_MOBY_JUMP_BOUND"); s = (e && *e) ? strtol(e, NULL, 0) : -1; }
+    if (s == -2) { const char* e = op_envrow_get("OPENPETE_MOBY_JUMP_BOUND"); s = (e && *e) ? strtol(e, NULL, 0) : -1; }
     return s >= 0 ? (double)s : (double)game_layout.moby.jump_bound;
 }
 
@@ -255,7 +256,7 @@ static double cut_jump_bound(void) {
  * @return Nonzero when the markers apply. */
 static int cut_jump_markers_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_JUMP_MARKERS"); s = (e && *e) ? (*e != '0') : 1; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_JUMP_MARKERS"); s = (e && *e) ? (*e != '0') : 1; }
     return s;
 }
 
@@ -621,7 +622,7 @@ int cut_obj_prev_jump(uint32_t addr, const uint8_t* prev2_rec, const uint8_t* pr
 
 void cut_jump_census_capture(uint32_t key) {
     static long s_min = -2;
-    if (s_min == -2) { const char* e = getenv("OPENPETE_JUMP_CENSUS"); s_min = (e && *e) ? strtol(e, NULL, 0) : -1; }
+    if (s_min == -2) { const char* e = op_envrow_get("OPENPETE_JUMP_CENSUS"); s_min = (e && *e) ? strtol(e, NULL, 0) : -1; }
     if (s_min < 0) return;
     const openpete_interp_obj_t* o = openpete_interp_objs_find(key);
     if (!o || !o->have_prev || o->curr_ns != openpete_interp_tick_stamp()) return;
@@ -656,7 +657,7 @@ void cut_jump_census_capture(uint32_t key) {
  * @return Nonzero when the rule applies. */
 static int cut_hold_all_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_CUT_HOLD_ALL"); s = (e && *e) ? (*e != '0') : 1; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_CUT_HOLD_ALL"); s = (e && *e) ? (*e != '0') : 1; }
     return s;
 }
 
@@ -736,8 +737,8 @@ static int cut_feeder_env(int* census) {
     static _Atomic(int) s_env = -1;
     int v = s_env;
     if (v < 0) {
-        const char* a = getenv("OPENPETE_FEEDER_PAIR_AGE");
-        const char* c = getenv("OPENPETE_FEEDER_PAIR_CENSUS");
+        const char* a = op_envrow_get("OPENPETE_FEEDER_PAIR_AGE");
+        const char* c = op_envrow_get("OPENPETE_FEEDER_PAIR_CENSUS");
         v = (a && *a && *a != '0') | ((c && *c && *c != '0') << 1);
         s_env = v;
     }
@@ -973,7 +974,7 @@ void cut_canon_commit(void) OP_REQUIRES(sim) {
  * @return 1 when the guard is on (the default), else 0. */
 static int cut_load_guard_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_CUT_LOAD_GUARD"); s = (e && *e) ? (*e != '0') : 1; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_CUT_LOAD_GUARD"); s = (e && *e) ? (*e != '0') : 1; }
     return s;
 }
 

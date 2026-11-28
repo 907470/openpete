@@ -35,6 +35,7 @@
 #include <string.h>
 
 #include "openpete_log.h"
+#include "openpete_env_rows.h"
 #include "openpete_psxtrace.h"
 #include "openpete_cdrom_mmio.h"
 #include "openpete_rows.h"
@@ -318,7 +319,7 @@ static int issue_replay(uint8_t cmd) {
 static void issue(uint8_t cmd) {
     s_commands++;
     s_last_cmd = cmd;
-    if (getenv("OPENPETE_CDROM_LOG"))
+    if (op_envrow_get("OPENPETE_CDROM_LOG"))
         OPL_INFO_F("cdrom", "command 0x%02X (%u params) at vbl %u: replay=%d sched=%d next_row=%u/%u raw_min=0x%08X",
                    cmd, s_param_n, s_vbl, s_replay, openpete_sched_active(), s_rc_next, s_rc_n, s_raw_pc_min);
     if (!(s_replay && openpete_sched_active() && issue_replay(cmd))) issue_default(cmd);

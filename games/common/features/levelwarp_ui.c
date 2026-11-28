@@ -3,6 +3,7 @@
 // in-flight state machine. See levelwarp_ui.h for the contract.
 
 #include "features/levelwarp_ui.h"
+#include "openpete_env_rows.h"
 
 #include "game_extras.h"    /* game_set_skip_to_level (title-screen route) */
 #include "openpete_bugrec.h" /* openpete_bugrec_warp, openpete_bugrec_hold */
@@ -181,7 +182,7 @@ void levelwarp_surface(struct openpete_surface_sink* sink,
  * variable, or a target that does not resolve, leaves the trigger disarmed.
  * @param w The warp. */
 static void test_trigger_init(levelwarp_t* w) {
-    const char* spec = w->game->test_env ? getenv(w->game->test_env) : NULL;
+    const char* spec = w->game->test_env ? op_envrow_get(w->game->test_env) : NULL;
     const char* colon;
     char        lvl[32];
     size_t      n;

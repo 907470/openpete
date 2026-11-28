@@ -34,6 +34,7 @@
 // the walker posts, the terrain face words).
 
 #include "game_layout.h"
+#include "openpete_env_rows.h"
 #include "feature_registry.h"
 #include "openpete_fiber.h"
 #include "openpete_log.h"
@@ -215,7 +216,7 @@ static int kfa_on_walker(CPUState* cpu, uint32_t addr) {
  * @return The number of ids bound. */
 static int kfa_bind_list(const char* var, uint8_t rule) {
     int n = 0;
-    const char* e = getenv(var);
+    const char* e = op_envrow_get(var);
     while (e && *e) {
         char* end = NULL;
         const unsigned long v = strtoul(e, &end, 0);
@@ -267,7 +268,7 @@ static void kfa_faces_add(const char* e, size_t len) {
  *
  * @return The number of entries latched. */
 static int kfa_bind_faces(void) {
-    const char* e = getenv("OPENPETE_VIDEO_HIDE_FACES");
+    const char* e = op_envrow_get("OPENPETE_VIDEO_HIDE_FACES");
     while (e && *e) {
         const char* c = strchr(e, ',');
         const size_t len = c ? (size_t)(c - e) : strlen(e);

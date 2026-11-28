@@ -308,7 +308,7 @@ static op_time_t s_phase_now = 0;   /* present clock; 0 = phase interp off
  * @return 1 when the variable is set and not "0", else 0. */
 static int streak_dbg(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_STREAK_DBG"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_STREAK_DBG"); v = (e && *e && *e != '0'); }
     return v;
 }
 /** @brief Logs a screen-space segment longer than 300 px to stderr.
@@ -445,7 +445,7 @@ static double lerp_wrap_b(int p, int c, double a) {
  * @return 1 when the variable is set and not "0", else 0. */
 static int part_phase_dbg(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_PART_PHASE_DBG"); s = (e && *e && *e != '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_PART_PHASE_DBG"); s = (e && *e && *e != '0'); }
     return s;
 }
 static int s_ppdbg_done = 0;   /* reset per build walk */
@@ -456,7 +456,7 @@ static int s_ppdbg_done = 0;   /* reset per build walk */
  * @return 1 when the variable is set and not "0", else 0. */
 static int glow_anim_dbg(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_GLOW_ANIM_DBG"); s = (e && *e && *e != '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_GLOW_ANIM_DBG"); s = (e && *e && *e != '0'); }
     return s;
 }
 
@@ -1317,7 +1317,7 @@ static void particle_feed_native(CPUState* cpu) OP_REQUIRES(sim) {
      * rgb/texture - to attribute a missing-or-wrong-blend particle (e.g. the
      * dragon-fragment smoke puffs) to its material decode. */
     { static long s_mdbg = -2;
-      if (s_mdbg < -1) { const char* e = getenv("OPENPETE_PARTICLE_MATDBG");
+      if (s_mdbg < -1) { const char* e = op_envrow_get("OPENPETE_PARTICLE_MATDBG");
                          s_mdbg = (e && *e) ? atol(e) : -1; }
       if (s_mdbg >= 0 && openpete_frame >= (unsigned)s_mdbg && openpete_frame < (unsigned)s_mdbg + 3) {
           for (int i = 0; i < s_fq_n; i++) {
@@ -1759,7 +1759,7 @@ static void sparkle_build(CPUState* cpu) {
          * fractional lifef/angf between the byte grid prove the sub-tick sweep. */
         {
             static int s_sdbg = -1;
-            if (s_sdbg < 0) { const char* e = getenv("OPENPETE_SPARKLE_INTERP_DBG"); s_sdbg = (e && *e && *e != '0'); }
+            if (s_sdbg < 0) { const char* e = op_envrow_get("OPENPETE_SPARKLE_INTERP_DBG"); s_sdbg = (e && *e && *e != '0'); }
             if (s_sdbg && i == 0)
                 fprintf(stderr, "[sparkle-phase f=%u] slot0 %s life=%.3f ang=%.3f (raw %d/%d)\n",
                         openpete_frame, phase_interp ? "lerp" : "snap", lifef, angf, newLife, angIdx);
@@ -2152,7 +2152,7 @@ static void dragonstar_compare(CPUState* cpu) {
 static int verify_enabled(void) {
     OP_ROLE_ASSERT(sim);
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_PARTICLE_VERIFY"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_PARTICLE_VERIFY"); v = (e && *e && *e != '0'); }
     return v;
 }
 /** @brief Returns the openpete_frame at which the verify dumps and compares start.
@@ -2162,7 +2162,7 @@ static int verify_enabled(void) {
  * @return The first openpete_frame value the verify output prints at. */
 static unsigned verify_frame(void) {
     static unsigned f = 0xFFFFFFFFu;
-    if (f == 0xFFFFFFFFu) { const char* e = getenv("OPENPETE_PARTICLE_VERIFY_FRAME"); f = e ? (unsigned)strtoul(e, NULL, 0) : 0; }
+    if (f == 0xFFFFFFFFu) { const char* e = op_envrow_get("OPENPETE_PARTICLE_VERIFY_FRAME"); f = e ? (unsigned)strtoul(e, NULL, 0) : 0; }
     return f;
 }
 
@@ -2261,7 +2261,7 @@ static void particle_path_census_flush(void) {
  * @param bytes The polybuf bytes the renderer emitted. */
 static void particle_path_census_note(CPUState* cpu, char tag, uint32_t bytes) {
     if (s_pcen_on < 0) {
-        const char* e = getenv("OPENPETE_PARTICLE_PATH_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_PARTICLE_PATH_CENSUS");
         s_pcen_on = (e && *e && *e != '0') ? 1 : 0;
         if (s_pcen_on) atexit(particle_path_census_exit);
     }

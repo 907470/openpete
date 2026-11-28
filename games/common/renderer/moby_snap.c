@@ -3,6 +3,7 @@
  * view-Z with the terrain build's projection: p = ((sx - ofx) z / H,
  * (sy - ofy) z / H, z), the space the snap stage rebuilds a fragment in. */
 #include "renderer/moby_snap.h"
+#include "openpete_env_rows.h"
 #include "renderer/terrain.h"
 #include "renderer/orchestrator.h"   /* canonical epoch: the carry's tables */
 #include "openpete_profile.h"        /* mcan.resolve / mrex.resolve */
@@ -180,8 +181,8 @@ static struct { long mobys, bounded, compared, bad; } s_lbc;   /* the check's to
 int moby_snap_queue_lean(void) {
     static int v = -1;
     if (v < 0) {
-        const char* e = getenv("OPENPETE_SNAP_QUEUE_LEAN");
-        const char* c = getenv("OPENPETE_SNAP_QUEUE_LEAN_CHECK");
+        const char* e = op_envrow_get("OPENPETE_SNAP_QUEUE_LEAN");
+        const char* c = op_envrow_get("OPENPETE_SNAP_QUEUE_LEAN_CHECK");
         v = (c && *c && *c != '0') ? 2 : !(e && *e == '0');
     }
     return v;
@@ -213,7 +214,7 @@ static void ms_bounds_ensure(ms_moby* m) {
 
 int moby_snap_probe_on(void) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_MOBY_SNAP_CARRY_VERIFY_CMOV"); s_on = e && *e == '1'; }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SNAP_CARRY_VERIFY_CMOV"); s_on = e && *e == '1'; }
     return s_on;
 }
 
@@ -414,7 +415,7 @@ static int s_dump_nk = -1;   /* key count, -1 until read */
 static int ms_dump_keys(void) {
     if (s_dump_nk >= 0) return s_dump_nk;
     int n = 0;
-    const char* e = getenv("OPENPETE_MOBY_SNAP_DUMP");
+    const char* e = op_envrow_get("OPENPETE_MOBY_SNAP_DUMP");
     while (e && *e && n < 16) {
         s_dump_keys[n++] = (unsigned)strtoul(e, (char**)&e, 10);
         if (*e == '+') e++; else break;
@@ -708,7 +709,7 @@ static int ms_hits_grid(ms_ws* W, const ms_tri* F, const float fb[6], const floa
  * @return 0 (off), 1 or 2. */
 static int ms_falsify_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_SNAP_FALSIFY"); s = e && (*e == '1' || *e == '2') ? *e - '0' : 0; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SNAP_FALSIFY"); s = e && (*e == '1' || *e == '2') ? *e - '0' : 0; }
     return s;
 }
 
@@ -985,7 +986,7 @@ static void ms_box(const ms_moby* mb, terrain_snap_box* b) {
  * @return 1 when it does, else 0. */
 static int ms_census_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_TIME"); s = e && *e == '1'; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_TIME"); s = e && *e == '1'; }
     return s;
 }
 
@@ -1334,7 +1335,7 @@ static int mc_moby_sig(uint32_t mid, uint32_t* sig) {
  * @return 1 when on, else 0. */
 static int mc_carry_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_SNAP_CARRY"); s = !(e && *e == '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SNAP_CARRY"); s = !(e && *e == '0'); }
     return s;
 }
 
@@ -1347,7 +1348,7 @@ static int mc_carry_on(void) {
  * @return The mode. */
 static int mc_verify_mode(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_SNAP_CARRY_VERIFY");
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SNAP_CARRY_VERIFY");
                  s = e && *e >= '1' && *e <= '3' ? *e - '0' : 0; }
     return s;
 }
@@ -1785,7 +1786,7 @@ static int mc_faces_changed(const mc_tab* ep, const mc_ent* e, const ms_moby* mb
  * @return 1 when on, else 0. */
 static int mc_refresh_on(void) {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_SNAP_CARRY_REFRESH"); s = !(e && *e == '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SNAP_CARRY_REFRESH"); s = !(e && *e == '0'); }
     return s;
 }
 
@@ -1822,8 +1823,8 @@ static struct { long resolves, mobys, same, bad; } s_cec;   /* the check's total
 static int mc_ce_mode(void) {
     static int v = -1;
     if (v < 0) {
-        const char* e = getenv("OPENPETE_SNAP_CORNER_EQ");
-        const char* c = getenv("OPENPETE_SNAP_CORNER_EQ_CHECK");
+        const char* e = op_envrow_get("OPENPETE_SNAP_CORNER_EQ");
+        const char* c = op_envrow_get("OPENPETE_SNAP_CORNER_EQ_CHECK");
         v = (c && *c && *c != '0') ? 2 : !(e && *e == '0');
     }
     return v;
@@ -1905,7 +1906,7 @@ static int mc_refresh(const mc_tab* ep, const mc_ent* e, const ms_moby* mb, int 
 static int mc_inject_mode(void) {
     static int s = -1;
     if (s < 0) {
-        const char* e = getenv("OPENPETE_MOBY_SNAP_CARRY_VERIFY_INJECT");
+        const char* e = op_envrow_get("OPENPETE_MOBY_SNAP_CARRY_VERIFY_INJECT");
         s = mc_verify_mode() && e && (*e == '1' || *e == '2') ? *e - '0' : 0;
     }
     return s;
@@ -2736,7 +2737,7 @@ static uint64_t s_rsp_ns[RSP_N];
  * @return The stamp, or 0. */
 static uint64_t rsp_now(void) {
     static int en = -1;
-    if (en < 0) { const char* e = getenv("OPENPETE_MOBY_SUBSTAGE"); en = (e && *e && *e != '0'); }
+    if (en < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SUBSTAGE"); en = (e && *e && *e != '0'); }
     return (en && op_prof_on()) ? ms_mono_ns() : 0;
 }
 
@@ -2891,7 +2892,7 @@ static void ms_census_merge(ms_census* d, const ms_census* w) {
  * @return 1 when it may. */
 static int ms_fo_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_SNAP_FANOUT"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SNAP_FANOUT"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -2899,7 +2900,7 @@ static int ms_fo_on(void) {
  * @return The bound. */
 static long ms_fo_min(void) {
     static long v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_SNAP_FANOUT_MIN"); v = (e && *e) ? atol(e) : MS_FO_MIN_WORK; }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SNAP_FANOUT_MIN"); v = (e && *e) ? atol(e) : MS_FO_MIN_WORK; }
     return v;
 }
 
@@ -2907,7 +2908,7 @@ static long ms_fo_min(void) {
  * @return 1 when on. */
 static int ms_fo_check_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_SNAP_FANOUT_CHECK"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_SNAP_FANOUT_CHECK"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -3244,7 +3245,7 @@ static int ms_pc_seg(void) { return s_q_seg < MS_PC_SEGS - 1 ? s_q_seg : MS_PC_S
  * @return 1 when on. */
 static int ms_rc_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_SNAP_REX_CENSUS"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_SNAP_REX_CENSUS"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -3271,7 +3272,7 @@ static long s_lc_cen[3];   /* chunks listed, mobys listed, faces listed */
  * @return 1 when on, else 0. */
 static int ms_lc_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_SNAP_LISTED"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_SNAP_LISTED"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -3315,7 +3316,7 @@ static struct { long chunks[2], mobys, planes, bad_res, bad_snap, bad_flag, bad_
  * @return 1 when on. */
 static int ms_lc_check_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_SNAP_LISTED_CHECK"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_SNAP_LISTED_CHECK"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -3492,7 +3493,7 @@ static struct { long considered[2], out[2], bounded; } s_smc;
 static float ms_small_lines(void) {
     static float v = -1.0f;
     if (v < 0.0f) {
-        const char* e = getenv("OPENPETE_SNAP_MIN_PX");
+        const char* e = op_envrow_get("OPENPETE_SNAP_MIN_PX");
         v = (e && *e ? (float)atof(e) : 16.0f) * (240.0f / 1440.0f);
         if (v < 0.0f) v = 0.0f;
     }
@@ -3658,7 +3659,7 @@ static void ms_resolve_scoped(void) OP_REQUIRES(sim) {
  * @return 1 when on. */
 static int ms_rm_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_SNAP_REX_MERGE"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_SNAP_REX_MERGE"); v = !(e && *e == '0'); }
     return v;
 }
 
@@ -3666,7 +3667,7 @@ static int ms_rm_on(void) {
  * @return The mode. */
 static int ms_rm_check_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_SNAP_REX_MERGE_CHECK"); v = e && (*e == '1' || *e == '2') ? *e - '0' : 0; }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_SNAP_REX_MERGE_CHECK"); v = e && (*e == '1' || *e == '2') ? *e - '0' : 0; }
     return v;
 }
 

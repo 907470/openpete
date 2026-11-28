@@ -4,6 +4,7 @@
 
 #include "openpete.h"
 #include "openpete_config.h"  /* openpete.toml - the layered config file */
+#include "openpete_env_rows.h" /* op_envrow_publish - the flag variables */
 #include "openpete_knobs.h"   /* knob_flag_arg_t - the help-only table's arity */
 #include "config_schema.h"    /* config key of a flag, for the fallback warning */
 #include "openpete_keymap.h"  /* [keys] - install the SDL name lookups */
@@ -314,7 +315,7 @@ static int expand_bk2_sidecar(int argc, char** argv, int* out_argc, char*** out_
 
 /* Persistent settings come from openpete.toml, resolved by
  * core/config/config.c, which materializes the winning layer as an argv
- * splice or a setenv before this parser runs. */
+ * splice or a variable before this parser runs. */
 
 /* --bk2-record args sidecar helpers -----------------------------------
  *
@@ -1079,20 +1080,18 @@ typedef struct {
  * identification sees the environment the user exported. */
 static int s_parse_neutral;
 
-/** @brief Set the env spelling a flag stands for, except in the game-neutral parse.
+/** @brief Publish the variable a flag stands for in the variable store, except in the game-neutral parse.
  *
  * --freecam-path, --freecam-pose and --player-pose hand their value to
- * consumers that read the variable. The full parse after identification
- * repeats the flag and sets it then.
+ * consumers that read the variable through op_envrow_get. The full parse
+ * after identification repeats the flag and publishes it then; the process
+ * environment is not written.
  * @param name The variable.
  * @param v The flag's value. */
-static void flag_setenv(const char* name, const char* v) {
+static void flag_publish(const char* name, const char* v) {
     if (s_parse_neutral) return;
-#ifdef _WIN32
-    _putenv_s(name, v);
-#else
-    setenv(name, v, 1);
-#endif
+    if (op_envrow_publish(name, v) != 0)
+        fprintf(stderr, "openpete: %s: no room to hold the value\n", name);
 }
 
 /** @brief Add one --player-pose placement: the first typed one replaces an exported OPENPETE_PLAYER_POSE, each later one is appended after ';'.
@@ -1108,7 +1107,7 @@ static void player_pose_add(const char* v, parse_notes_t* notes) {
         const size_t used = strlen(list);
         snprintf(list + used, sizeof list - used, ";%s", v);
     }
-    flag_setenv("OPENPETE_PLAYER_POSE", list);
+    flag_publish("OPENPETE_PLAYER_POSE", list);
     notes->player_pose_flag = true;
 }
 
@@ -1635,7 +1634,7 @@ static int parse_one_flag(openpete_options_t* opts, int argc, char** argv,
         opts->test_recomp_segv = true;
     } else if (strcmp(a, "--freecam-path") == 0) {
         if (needs_value(a, argc, argv, i, &v) != 0) return OPENPETE_EXIT_SETUP_ERROR;
-        flag_setenv("OPENPETE_FREECAM_PATH", v);
+        flag_publish("OPENPETE_FREECAM_PATH", v);
         i++;
     } else if (strcmp(a, "--freecam-pose") == 0) {
         if (needs_value(a, argc, argv, i, &v) != 0) return OPENPETE_EXIT_SETUP_ERROR;
@@ -1644,7 +1643,7 @@ static int parse_one_flag(openpete_options_t* opts, int argc, char** argv,
             fprintf(stderr, "openpete: --freecam-pose: %s\n", why);
             return OPENPETE_EXIT_SETUP_ERROR;
         }
-        flag_setenv("OPENPETE_FREECAM_POSE", v);
+        flag_publish("OPENPETE_FREECAM_POSE", v);
         i++;
     } else if (strcmp(a, "--player-pose") == 0) {
         if (needs_value(a, argc, argv, i, &v) != 0) return OPENPETE_EXIT_SETUP_ERROR;
@@ -2176,7 +2175,7 @@ static int finish_bk2_record(openpete_options_t* opts, int orig_argc,
     /* The sidecar carries argv, not the environment: a placement given
      * only as OPENPETE_PLAYER_POSE would be missing from the replay, which
      * then runs the movie's input from the spawn instead. */
-    const char* pp = getenv("OPENPETE_PLAYER_POSE");
+    const char* pp = op_envrow_get("OPENPETE_PLAYER_POSE");
     if (pp && *pp && !notes->player_pose_flag) {
         fprintf(stderr, "openpete: --bk2-record: OPENPETE_PLAYER_POSE is set but a bk2 "
                         "replays only the command line; pass --player-pose \"%s\" instead\n", pp);
@@ -2227,10 +2226,10 @@ static int env_onoff_fallback(const char* name, int* slot) {
 /** @brief Refuse an OPENPETE_FREECAM_POSE the pose grammar rejects: warn and unset it, or fail under strict mode.
  *
  * A typed --freecam-pose was checked by its arm before it set the variable,
- * so only an exported or [env] value reaches the refusal. Unsetting the
- * variable keeps the default, the camera following the player, instead of
- * the runtime reader's reading of the malformed text. The game-neutral parse
- * writes no environment and only reports.
+ * so only an exported or [env] value reaches the refusal. Publishing the
+ * variable unset in the store keeps the default, the camera following the
+ * player, instead of the runtime reader's reading of the malformed text.
+ * The game-neutral parse publishes nothing and only reports.
  * @return OPENPETE_EXIT_OK, or OPENPETE_EXIT_SETUP_ERROR when refusals_fail. */
 static int env_freecam_pose_check(void) {
     const char* v = openpete_config_env("OPENPETE_FREECAM_POSE");
@@ -2239,13 +2238,7 @@ static int env_freecam_pose_check(void) {
     openpete_config_diag("openpete: OPENPETE_FREECAM_POSE: %s\n", why);
     if (env_value_refused("OPENPETE_FREECAM_POSE", v) != OPENPETE_EXIT_OK)
         return OPENPETE_EXIT_SETUP_ERROR;
-    if (!s_parse_neutral) {
-#ifdef _WIN32
-        _putenv_s("OPENPETE_FREECAM_POSE", "");
-#else
-        unsetenv("OPENPETE_FREECAM_POSE");
-#endif
-    }
+    if (!s_parse_neutral) (void)op_envrow_publish("OPENPETE_FREECAM_POSE", NULL);
     return OPENPETE_EXIT_OK;
 }
 
@@ -2441,10 +2434,10 @@ static int options_parse_stage(openpete_options_t* opts, int argc, char** argv,
     if (sidecar_rc < 0) return OPENPETE_EXIT_SETUP_ERROR;
     if (sidecar_rc == 1) { argc = sidecar_argc; argv = sidecar_argv; }
 
-    /* openpete.toml. Resolves every configured layer, applies the winning
-     * [env] entries to the environment - which must happen before ANY
-     * getenv consumer, since features lazy-cache their env reads on first
-     * use - and hands back the winning flags to splice.
+    /* openpete.toml. Resolves every configured layer, publishes the winning
+     * [env] entries in the variable store - which must happen before ANY
+     * consumer reads them, since features lazy-cache their env reads on
+     * first use - and hands back the winning flags to splice.
      *
      * Spliced after the bk2 splice and so left of it, giving the argv
      * order [config][sidecar][typed]: left is parsed first and the last

@@ -22,6 +22,7 @@
 // hook.
 
 #include "feature_registry.h"
+#include "openpete_env_rows.h"
 #include "psx_runtime_internal.h"
 #include "openpete_native_render.h"
 #include "renderer/render_paths.h"
@@ -80,7 +81,7 @@ static unsigned s_cls_n[UICLS_N];        /* fed per class since boot (always cou
  * @return The bounding-box capture VBL, or -1 for none. */
 static long bbox_vbl(void) {
     static long v = -2;
-    if (v == -2) { const char* e = getenv("OPENPETE_UISPRITE_BBOX"); v = (e && *e) ? atol(e) : -1; }
+    if (v == -2) { const char* e = op_envrow_get("OPENPETE_UISPRITE_BBOX"); v = (e && *e) ? atol(e) : -1; }
     return v;
 }
 /** @brief Counts one fed 2D primitive of a class and grows that class's box at the capture VBL.
@@ -1761,7 +1762,7 @@ static void feed_one_claim(CPUState* cpu, uint32_t prim, int kind, uint32_t aux)
  * @return 1 when held back, else 0. */
 static int period_defer_on(void) {
     static int off = -1;
-    if (off < 0) { const char* e = getenv("OPENPETE_UI_PERIOD_DEFER"); off = (e && *e == '0'); }
+    if (off < 0) { const char* e = op_envrow_get("OPENPETE_UI_PERIOD_DEFER"); off = (e && *e == '0'); }
     return !off;
 }
 
@@ -1773,7 +1774,7 @@ static int period_defer_on(void) {
  * @return 1 when marked, else 0. */
 static int under_player_on(void) {
     static int off = -1;
-    if (off < 0) { const char* e = getenv("OPENPETE_UI_UNDER_PLAYER"); off = (e && *e == '0'); }
+    if (off < 0) { const char* e = op_envrow_get("OPENPETE_UI_UNDER_PLAYER"); off = (e && *e == '0'); }
     return rank_by_link_on() && !off;
 }
 
@@ -2427,7 +2428,7 @@ static void gridj_note(CPUState* cpu, int s) OP_REQUIRES(sim) {
     s_gridj.bx0 = bx0; s_gridj.bx1 = bx1; s_gridj.btop = top[s - 1]; s_gridj.bbot = bottom;
     s_gridj.on = W[s] > 0.0f;
     if (!s_gridj.census) {
-        const char* e = getenv("OPENPETE_FBWIN_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_FBWIN_CENSUS");
         s_gridj.census = (e && *e && *e != '0') ? 2 : 1;
     }
     if (s_gridj.census == 2)

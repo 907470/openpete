@@ -25,6 +25,7 @@
 // Determinism: reads only.
 
 #include "psx_runtime_internal.h"
+#include "openpete_env_rows.h"
 #include "openpete_psx.h"
 #include "game_layout.h"
 #include "renderer/player.h"
@@ -552,7 +553,7 @@ static void spyro_aggregate(CPUState* cpu) {
  * @return 1 when enabled, else 0. */
 int spyro_verify_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_SPYRO_VERIFY"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_SPYRO_VERIFY"); v = (e && *e && *e != '0'); }
     return v;
 }
 /** @brief Returns the first tick OPENPETE_SPYRO_VERIFY_FRAME allows verification on, 0 when unset.
@@ -560,7 +561,7 @@ int spyro_verify_enabled(void) {
  * Read once and cached. The value is parsed by strtoul with base 0. */
 static unsigned spyro_verify_frame(void) {
     static unsigned f = 0xFFFFFFFFu;
-    if (f == 0xFFFFFFFFu) { const char* e = getenv("OPENPETE_SPYRO_VERIFY_FRAME"); f = e ? (unsigned)strtoul(e, NULL, 0) : 0; }
+    if (f == 0xFFFFFFFFu) { const char* e = op_envrow_get("OPENPETE_SPYRO_VERIFY_FRAME"); f = e ? (unsigned)strtoul(e, NULL, 0) : 0; }
     return f;
 }
 

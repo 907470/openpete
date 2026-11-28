@@ -114,6 +114,7 @@ void openpete_logf(openpete_log_level_t level, const char *subsystem, const char
     (void)level; (void)subsystem; (void)fmt;
 }
 const char *openpete_config_env(const char *name) { return getenv(name); }
+const char *op_envrow_get(const char *name) { return getenv(name); }
 void openpete_crash_thread_attach(void) {}
 void openpete_vram_bind_composed(void) {}
 uint8_t *openpete_psx_get_ram(void) { return NULL; }

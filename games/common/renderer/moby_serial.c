@@ -14,6 +14,7 @@
  * array head afterwards. */
 
 #include "renderer/moby_serial.h"
+#include "openpete_env_rows.h"
 #include "renderer/alloc_serial.h"
 #include "game_layout.h"
 #include "openpete_recomp_module.h"
@@ -227,7 +228,7 @@ static int cen_first(_Atomic(op_time_t)* stamp, int i, op_time_t ns) {
 void moby_serial_census(uint32_t moby, const openpete_interp_obj_t* o, double alpha, int held) {
     int on = s_cen_on;
     if (on < 0) {
-        const char* e = getenv("OPENPETE_MOBY_SERIAL_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_MOBY_SERIAL_CENSUS");
         on = (e && *e && *e != '0') ? 1 : 0;
         int expect = -1;
         if (atomic_compare_exchange_strong(&s_cen_on, &expect, on) && on) atexit(moby_serial_census_report);

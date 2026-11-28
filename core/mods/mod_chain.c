@@ -875,7 +875,7 @@ int openpete_mods_chain_add_ovl(uint32_t addr, uint32_t overlay,
                                 openpete_mod_override_fn fn,
                                 const char* owner_id) {
     if (addr == 0 || !fn) return -1;
-    if (getenv("OPENPETE_MOD_LINK_CALLS")) {
+    if (op_envrow_get("OPENPETE_MOD_LINK_CALLS")) {
         static int s_dump_armed = 0;
         if (!s_dump_armed) { s_dump_armed = 1; atexit(link_calls_dump); }
     }

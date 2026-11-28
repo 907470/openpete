@@ -20,6 +20,7 @@
  */
 
 #include "imgui.h"
+#include "openpete_env_rows.h"
 /* The error bracket around a mod UI section body uses the recovery API and
  * the context's error callback, both internal. */
 #include "imgui_internal.h"
@@ -89,7 +90,7 @@ static float       s_inject_x = 0.0f, s_inject_y = 0.0f;
 int openpete_devui_open_requested(const struct openpete_options *opts)
 {
     if (opts && opts->devui_open >= 0) return opts->devui_open ? 1 : 0;
-    const char *e = getenv("OPENPETE_DEVUI_OPEN");
+    const char *e = op_envrow_get("OPENPETE_DEVUI_OPEN");
     return (e && *e && *e != '0') ? 1 : 0;
 }
 
@@ -97,7 +98,7 @@ int openpete_devui_inject_mouse_requested(float *x, float *y)
 {
     /* Harness-only knob (env var, no CLI spelling): automation parks the
      * cursor so an unattended run can hover a widget. */
-    const char *v = getenv("OPENPETE_DEVUI_INJECT_MOUSE");
+    const char *v = op_envrow_get("OPENPETE_DEVUI_INJECT_MOUSE");
     if (!v || !*v) return 0;
     char *end = nullptr;
     float px = strtof(v, &end);
@@ -829,7 +830,7 @@ static void devui_toggle_trace(void)
 {
     static int en = -1;
     if (en < 0) {
-        const char *e = getenv("OPENPETE_DEVUI_TOGGLE_TRACE");
+        const char *e = op_envrow_get("OPENPETE_DEVUI_TOGGLE_TRACE");
         en = (e && *e == '1') ? 1 : 0;
     }
     if (!en) return;
@@ -1449,7 +1450,7 @@ static void devui_census(const char *id, const char *section)
 {
     static std::atomic<int> on{-1};
     if (on.load(std::memory_order_relaxed) < 0) {
-        const char *e = getenv("OPENPETE_DEVUI_ROW_CENSUS");
+        const char *e = op_envrow_get("OPENPETE_DEVUI_ROW_CENSUS");
         on.store((e && *e && *e != '0') ? 1 : 0, std::memory_order_relaxed);
     }
     if (on.load(std::memory_order_relaxed) == 0 || !id) return;

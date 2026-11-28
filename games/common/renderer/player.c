@@ -20,6 +20,7 @@
 // copies to the re-extract, which stages them through the sub-tick view.
 
 #include "feature_registry.h"
+#include "openpete_env_rows.h"
 #include "psx_runtime_internal.h"
 #include "openpete_native_render.h"
 #include "openpete_psx.h"
@@ -1068,8 +1069,8 @@ static int player_verify_mirror(void) {
 static int player_verify_on(void) {
     static int v = -1;
     if (v < 0) {
-        const char* e = getenv("OPENPETE_PLAYER_VERIFY"); v = (e && *e && *e != '0');
-        const char* b = getenv("OPENPETE_PLAYER_VERIFY_BITSHIFT");
+        const char* e = op_envrow_get("OPENPETE_PLAYER_VERIFY"); v = (e && *e && *e != '0');
+        const char* b = op_envrow_get("OPENPETE_PLAYER_VERIFY_BITSHIFT");
         s_probe_bitshift = (b && *b && *b != '0');
     }
     return v;

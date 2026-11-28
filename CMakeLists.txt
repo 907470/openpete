@@ -917,6 +917,22 @@ if(OPENPETE_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/CMake
         SKIP_RETURN_CODE 64
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 
+    # The OPENPETE_* values a launcher-path boot (an --ingest, then a boot
+    # from the library) runs with, from a config file's [env] and game-scope
+    # [env] tables, --freecam-pose and the real environment, read from a bug
+    # bundle's env.txt: the identified config stage and the flag publish in
+    # the variable store, not the process environment. Exit 64 = no binary
+    # or disc.
+    add_test(NAME config_env_store
+             COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/harness/check_config_env_store.sh
+                     --build-dir=${CMAKE_BINARY_DIR})
+    set_tests_properties(config_env_store PROPERTIES
+        LABELS "disc"
+        RESOURCE_LOCK openpete_game
+        TIMEOUT 1200
+        SKIP_RETURN_CODE 64
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+
     # Bug-report custom-level replay (Spyro 1): a slot/replace toggle inside
     # the bundle's window is taken again from warps.txt at its tick, on a
     # first-run card the replay provisions in its scratch directory; an

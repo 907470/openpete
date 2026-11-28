@@ -1,4 +1,5 @@
 #include "sfx_pack.h"
+#include "openpete_env_rows.h"
 #include "sfx_ident.h"
 
 #include <SDL3/SDL.h>
@@ -510,7 +511,7 @@ static void rescan(void)
     /* Sources are rebuilt in the same order every rescan, so the `src`
      * index a surviving entry carries still names its source. */
     mod_fvec_clear(&s_srcs);
-    const char* env = getenv("OPENPETE_SFXPACK_DIR");
+    const char* env = op_envrow_get("OPENPETE_SFXPACK_DIR");
     char base[512];
     if (s_dir_override[0]) snprintf(base, sizeof base, "%s", s_dir_override);
     else if (env && *env) snprintf(base, sizeof base, "%s", env);
@@ -665,7 +666,7 @@ static int override_cb(int voice, unsigned int addr, int stock_samples,
         return 1;
     }
     if (s_log < 0) {
-        const char* v = getenv("OPENPETE_SFXPACK_LOG");
+        const char* v = op_envrow_get("OPENPETE_SFXPACK_LOG");
         s_log = (v && *v && *v != '0') ? 1 : 0;
     }
     if (entry_count() == 0) return 0;
@@ -721,7 +722,7 @@ static int override_cb(int voice, unsigned int addr, int stock_samples,
     s_census.replaced++;
 
     if (s_verify < 0) {
-        const char* v = getenv("OPENPETE_SFXPACK_VERIFY");
+        const char* v = op_envrow_get("OPENPETE_SFXPACK_VERIFY");
         s_verify = (v && *v && *v != '0') ? 1 : 0;
     }
     if (s_verify && id && e->id.kind == OP_SFX_NAME_HASH) {

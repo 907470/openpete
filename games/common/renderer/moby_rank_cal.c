@@ -22,6 +22,7 @@
  * two prims share the points) are left out of the comparison. */
 
 #include "renderer/moby_rank_cal.h"
+#include "openpete_env_rows.h"
 #include "renderer/moby_rank.h"
 #include "game_layout.h"
 #include "openpete_fiber.h"          /* openpete_frame */
@@ -34,7 +35,7 @@
 int moby_rank_cal_on(void)
 {
     static int s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_MOBY_RANK_CAL"); s = (e && *e) ? atoi(e) : 0; }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_RANK_CAL"); s = (e && *e) ? atoi(e) : 0; }
     return s;
 }
 

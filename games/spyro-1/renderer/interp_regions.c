@@ -23,6 +23,7 @@
  */
 
 #include "openpete_interp.h"
+#include "openpete_env_rows.h"
 #include "openpete_interp_objs.h"
 #include "renderer/interp_regions_gen.h"
 #include "openpete_psx.h"          /* openpete_psx_to_host_span */
@@ -214,7 +215,7 @@ uint32_t game_interp_moby_key(uint32_t m) {
      * class the source slot recorded. Two gems cannot satisfy all three. */
     {
         static int s_fly = -1;
-        if (s_fly < 0) { const char* e = getenv("OPENPETE_GEM_FLYOUT_KEY"); s_fly = (e && *e) ? (*e != '0') : 1; }
+        if (s_fly < 0) { const char* e = op_envrow_get("OPENPETE_GEM_FLYOUT_KEY"); s_fly = (e && *e) ? (*e != '0') : 1; }
         const uint8_t* mh0 = s_fly ? (const uint8_t*)openpete_psx_to_host_span(m, MOBY_STRIDE) : NULL;
         uint16_t cls0 = 0; if (mh0) memcpy(&cls0, mh0 + 0x36, 2);
         if (mh0 && cls0 >= 0x53u && cls0 <= 0x57u) {

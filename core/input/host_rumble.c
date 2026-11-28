@@ -18,6 +18,7 @@
  */
 
 #include "openpete_rumble.h"
+#include "openpete_env_rows.h"
 #include "openpete_host_input.h"   /* --pad-unfocused */
 #include "openpete_input_log.h"   /* OPENPETE_PAD_SLOTS */
 #include "openpete_log.h"
@@ -114,7 +115,7 @@ static int rumble_log_on(void)
 {
     static int v = -1;
     if (v < 0) {
-        const char* e = getenv("OPENPETE_RUMBLE_LOG");
+        const char* e = op_envrow_get("OPENPETE_RUMBLE_LOG");
         v = (e && *e && *e != '0') ? 1 : 0;
     }
     return v;

@@ -18,6 +18,7 @@
 // placement, cap height, and per glyph its posed rect and front face colour)
 // as JSON.
 #include "launcher_internal.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_interp.h"
 #include "openpete_log.h"
@@ -67,7 +68,7 @@ const openpete_launcher_game* title_entry(const openpete_launcher_game* g) {
  *
  * @return The tick. */
 int title_tick() {
-    if (const char* e = getenv("OPENPETE_LAUNCHER_TITLE_TICK"); e && *e) return atoi(e);
+    if (const char* e = op_envrow_get("OPENPETE_LAUNCHER_TITLE_TICK"); e && *e) return atoi(e);
     const double s = (double)(openpete_interp_present_now() - t.t0) / (double)OP_NS_PER_SEC;
     return s > 0.0 ? (int)std::floor(s * OP_TICK_HZ) : 0;
 }
@@ -83,7 +84,7 @@ int title_tick() {
  * @param gn Their count. */
 void title_dump(const openpete_launcher_title& q, float w, float h, float cap_h, int n,
                 const openpete_launcher_title_glyph* gl, int gn) {
-    const char* path = getenv("OPENPETE_LAUNCHER_TITLE_DUMP");
+    const char* path = op_envrow_get("OPENPETE_LAUNCHER_TITLE_DUMP");
     if (t.dumped || !path || !*path) return;
     t.dumped = true;
     FILE* f = fopen(path, "w");

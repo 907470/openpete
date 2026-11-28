@@ -3,6 +3,7 @@
  * See openpete_surface.h. */
 
 #include "openpete_surface.h"
+#include "openpete_env_rows.h"
 #include "openpete.h"
 #include "openpete_config.h"
 #include "openpete_keymap.h"
@@ -757,23 +758,23 @@ static int surface_dump(const char* path, const char* argv0, const char* broken)
 
 /** @brief Run the tooltip vocabulary check over the registry and the game's rows and exit when OPENPETE_TOOLTIP_VOCAB is set. */
 static void tooltip_vocab_run_if_requested(void) {
-    const char* v = getenv("OPENPETE_TOOLTIP_VOCAB");
+    const char* v = op_envrow_get("OPENPETE_TOOLTIP_VOCAB");
     if (!v || !*v || *v == '0') return;
     static openpete_surface_sink_t sink;
     game_surface(&sink);
     exit(openpete_tooltip_vocab_check(sink.rows, sink.row_n,
-                                      getenv("OPENPETE_TOOLTIP_VOCAB_BREAK"),
+                                      op_envrow_get("OPENPETE_TOOLTIP_VOCAB_BREAK"),
                                       stdout));
 }
 
 void openpete_surface_dump_run_if_requested(const char* argv0) {
     tooltip_vocab_run_if_requested();
-    const char* p = getenv("OPENPETE_SURFACE_DUMP");
+    const char* p = op_envrow_get("OPENPETE_SURFACE_DUMP");
     if (!p || !*p) return;
     static char path[1024];
     static char broken[64];
     snprintf(path, sizeof path, "%s", p);
-    const char* b = getenv("OPENPETE_SURFACE_SELFCHECK_BREAK");
+    const char* b = op_envrow_get("OPENPETE_SURFACE_SELFCHECK_BREAK");
     snprintf(broken, sizeof broken, "%s", b ? b : "");
     fprintf(stderr, "openpete: surface dump to %s\n", path);
     scrub_environment();

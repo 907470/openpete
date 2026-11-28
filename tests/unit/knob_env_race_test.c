@@ -7,7 +7,8 @@
  * it. A live row's edit therefore publishes the value in the row's slot
  * (openpete_env_rows.h) and never writes the environment. The test checks:
  *  - a variable set but empty at boot reads "" through its row, unset reads
- *    NULL;
+ *    NULL, and a row whose variable the config stage published before the
+ *    seed (op_envrow_publish) keeps the published value;
  *  - the reader saw only values the editor wrote, and ran (engagement);
  *  - after the edits every row reads the editor's last value, and the
  *    process environment still holds the boot values (no edit wrote it).
@@ -36,6 +37,8 @@ extern char** environ;
 #define RACE_ROWS_MAX 96
 /* The row whose variable is set but empty at boot; the editor skips it. */
 #define RACE_EMPTY_ROW "OPENPETE_TERRAIN_UVALL"
+/* The row the config stage publishes before the seed; the editor skips it. */
+#define RACE_PUBLISHED_ROW "OPENPETE_TERRAIN_UVDBG"
 
 static knob_desc_t* s_rows[RACE_ROWS_MAX];
 static int s_rows_n;
@@ -94,8 +97,8 @@ static void* race_reader(void* arg) {
     return NULL;
 }
 
-/** @brief Collect the live env rows, unset their variables but one set empty, and seed their slots.
- * @return 0, or 1 when no live env row exists or the empty row does not read "". */
+/** @brief Collect the live env rows, unset their variables but one set empty, publish one as the config stage does, and seed their slots.
+ * @return 0, or 1 when no live env row exists or a row reads a value other than its boot one. */
 static int race_setup(void) {
     size_t n = 0;
     knob_desc_t* ks = knob_registry(&n);
@@ -104,14 +107,19 @@ static int race_setup(void) {
         if (!ks[i].env || ks[i].mut != KNOB_LIVE || ks[i].type != KNOB_STRING || !ks[i].set_str ||
             strncmp(ks[i].env, "OPENPETE_", 9) != 0 || strcmp(ks[i].env + 9, ks[i].id) != 0)
             continue;
-        if (!strcmp(ks[i].env, RACE_EMPTY_ROW)) continue;
+        if (!strcmp(ks[i].env, RACE_EMPTY_ROW) || !strcmp(ks[i].env, RACE_PUBLISHED_ROW)) continue;
         unsetenv(ks[i].env);
         s_rows[s_rows_n++] = &ks[i];
     }
     setenv(RACE_EMPTY_ROW, "", 1);
+    unsetenv(RACE_PUBLISHED_ROW);
+    if (op_envrow_publish(RACE_PUBLISHED_ROW, "cfg") != 0) return fail("the publish found no slot");
     const int seeded = knob_registry_seed_env();
     printf("knob_env_race_test: %d live env rows, %d seeded\n", s_rows_n, seeded);
     if (!s_rows_n) return fail("no live env row");
+    const char* cfg = op_envrow_get(RACE_PUBLISHED_ROW);
+    if (!cfg || strcmp(cfg, "cfg") || getenv(RACE_PUBLISHED_ROW))
+        return fail("the seed replaced the value the config stage published");
     const char* empty = op_envrow_get(RACE_EMPTY_ROW);
     if (!empty || *empty) return fail("a variable set empty at boot does not read \"\" through its row");
     if (op_envrow_get(s_rows[0]->env)) return fail("an unset variable reads non-NULL through its row");

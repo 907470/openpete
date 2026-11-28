@@ -4,6 +4,7 @@
 // the host hotkeys (toggles, the fill-tag inspector, the debug cameras).
 
 #include "host_hotkeys.h"
+#include "openpete_env_rows.h"
 #include "host_control.h"
 #include "run_internal.h"
 #include "eager.h"
@@ -98,7 +99,7 @@ static unsigned s_step_vbls;
 static void pause_at_vbl_drive(bool paused, bool step_one)
 {
     if (s_pause_at.armed < 0) {
-        const char *e = getenv("OPENPETE_PAUSE_AT_VBL");
+        const char *e = op_envrow_get("OPENPETE_PAUSE_AT_VBL");
         unsigned n = 0; int m = 30, k = 1;
         const int got = (e && *e) ? sscanf(e, "%u,%d,%d", &n, &m, &k) : 0;
         s_pause_at.armed = got >= 1 && m > 0 && k >= 0;

@@ -6,11 +6,13 @@
  * stack plus the argv/env it must produce.
  *
  * The assertions are on the MATERIALIZED result - the spliced argv and the
- * process environment - not on the report, because that is what the rest
- * of the program actually consumes.
+ * variables as the program reads them (op_envrow_get: the variable store,
+ * else the process environment) - not on the report, because that is what
+ * the rest of the program actually consumes.
  */
 
 #include "openpete_config.h"
+#include "openpete_env_rows.h"
 #include "openpete_keymap.h"
 #include "openpete_paths.h"
 #include "../../core/config/config_schema.h"
@@ -129,13 +131,13 @@ static void expect_no_flag(const run_t *r, const char *flag) {
 }
 
 static void expect_env(const char *var, const char *val) {
-    const char *got = getenv(var);
+    const char *got = op_envrow_get(var);
     CHECK(got && !strcmp(got, val), "%s should be %s, got %s", var, val,
           got ? got : "(unset)");
 }
 
 static void expect_env_unset(const char *var) {
-    const char *got = getenv(var);
+    const char *got = op_envrow_get(var);
     CHECK(!got, "%s should be unset, got %s", var, got ? got : "");
 }
 
@@ -995,9 +997,10 @@ static void case_sandbox_layout(void) {
     rmdir_quiet(base);
 }
 
-/* The game-neutral stage writes nothing: its [env] winners are readable
- * through openpete_config_env and absent from the process, and the game
- * scope is not read. The full stage after it writes the environment once. */
+/* The game-neutral stage publishes nothing: its [env] winners are readable
+ * through openpete_config_env and absent from the store and the process,
+ * and the game scope is not read. The full stage after it publishes them
+ * in the variable store once and writes nothing to the process. */
 static void case_neutral_stage(void) {
     clear_env("OPENPETE_NOTEX");
     clear_env("OPENPETE_TEXPACK_DIR");
@@ -1029,11 +1032,61 @@ static void case_neutral_stage(void) {
     if (rc == 1) { r.argc = oc; r.argv = ov; }
     expect_env("OPENPETE_NOTEX", "1");
     expect_env("OPENPETE_TEXPACK_DIR", "packs");
+    CHECK(!getenv("OPENPETE_NOTEX") && !getenv("OPENPETE_TEXPACK_DIR"),
+          "the full stage must not write the process environment");
     expect_flag_value(&r, "--fov", "75");
     CHECK(openpete_config_materializations() == 1, "one materialization, got %d",
           openpete_config_materializations());
     clear_env("OPENPETE_NOTEX");
     clear_env("OPENPETE_TEXPACK_DIR");
+}
+
+/* The full stage's store: a variable the last full stage published and
+ * this one does not set reads the process environment again; the real
+ * environment still beats a file; an [env] variable outside OPENPETE_* in
+ * a game scope is not applied, and one in the global scope reaches the
+ * process environment only through openpete_config_export_env, once. */
+static void case_full_stage_store(void) {
+    clear_env("OPENPETE_NOTEX");
+    clear_env("OPENPETE_STORE_TEST");
+    run_t r = run("store publish", "[env]\nOPENPETE_STORE_TEST = \"a\"\n", NULL, 1);
+    CHECK(r.rc >= 0, "the full stage must resolve");
+    expect_env("OPENPETE_STORE_TEST", "a");
+    CHECK(op_envrow_has("OPENPETE_STORE_TEST") && !getenv("OPENPETE_STORE_TEST"),
+          "the winner lives in the store, not the process environment");
+
+    put_env("OPENPETE_STORE_TEST", "shell");
+    r = run("store release", "[env]\nOPENPETE_NOTEX = \"1\"\n", NULL, 1);
+    expect_env("OPENPETE_STORE_TEST", "shell");
+    expect_env("OPENPETE_NOTEX", "1");
+    r = run("real environment beats the store", "[env]\nOPENPETE_STORE_TEST = \"b\"\n", NULL, 1);
+    expect_env("OPENPETE_STORE_TEST", "shell");
+    clear_env("OPENPETE_STORE_TEST");
+    expect_env_unset("OPENPETE_NOTEX");
+
+    /* Non-OPENPETE_* names, spelled so no real program reads them. */
+    static const char lib_body[] =
+        "[env]\nOPENPETE_TEST_GLOBAL_LIB_X = \"0\"\nTEST_OPENPETE_GLOBAL_LIB = \"g\"\n"
+        "[game.spyro-1.env]\nTEST_OPENPETE_GAME_LIB = \"s\"\n";
+    put_env("TEST_OPENPETE_GLOBAL_LIB", NULL);
+    put_env("TEST_OPENPETE_GAME_LIB", NULL);
+    g_case = "export outside OPENPETE_*";
+    openpete_config_reset();
+    write_toml(lib_body);
+    char *argv[] = { (char *)"openpete", (char *)"--config", g_toml_path, NULL };
+    openpete_config_set_game_id("spyro-1");
+    int oc = 0;
+    char **ov = NULL;
+    CHECK(openpete_config_apply_neutral(3, argv, 3, &oc, &ov) >= 0, "the neutral stage must resolve");
+    CHECK(openpete_config_export_env() == 1, "the export writes the one global variable");
+    const char *g = getenv("TEST_OPENPETE_GLOBAL_LIB");
+    CHECK(g && !strcmp(g, "g"), "the global [env] variable reaches the process environment");
+    CHECK(!getenv("OPENPETE_TEST_GLOBAL_LIB_X"), "an OPENPETE_* variable is never exported");
+    CHECK(openpete_config_export_env() == 0, "a second export writes nothing");
+    CHECK(openpete_config_apply(3, argv, 3, &oc, &ov) >= 0, "the full stage must resolve");
+    CHECK(!getenv("TEST_OPENPETE_GAME_LIB") && !op_envrow_get("TEST_OPENPETE_GAME_LIB"),
+          "a game-scope variable outside OPENPETE_* is not applied");
+    put_env("TEST_OPENPETE_GLOBAL_LIB", NULL);
 }
 
 /* Device-creation knobs: a game or disc scope value of a fixed knob is not
@@ -1148,6 +1201,7 @@ int main(void) {
     case_keys_values();
     case_portable_layout();
     case_neutral_stage();
+    case_full_stage_store();
     case_scoped_device_knobs();
     case_scopes_may_disable();
 

@@ -12,6 +12,7 @@
  * the block's array element at the chain position. */
 
 #include "mod_mat_link.h"
+#include "openpete_env_rows.h"
 #include "mod_glsl.h"
 #include "mod_spv_reflect.h"
 #include "../host/sha256.h"
@@ -995,7 +996,7 @@ static size_t module_compile(openpete_mod_link_ctx_t* ctx, const char* text, con
 /** @brief Run the constant-table move on a combined module unless OPENPETE_MOD_SPV_CDATA is 0; a module the rewrite rejects keeps its tables. */
 static void module_move_tables(openpete_mod_link_module_t* out) {
     static const char k_material_fn[] = "op_material(";
-    const char* off = getenv("OPENPETE_MOD_SPV_CDATA");
+    const char* off = op_envrow_get("OPENPETE_MOD_SPV_CDATA");
     if ((off && strcmp(off, "0") == 0) ||
         !openpete_mod_spv_has_name(out->spv, out->words, k_material_fn, sizeof k_material_fn - 1))
         return;

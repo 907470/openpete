@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include "openpete_fiber.h"
+#include "openpete_env_rows.h"
 #include "openpete_fnv1a64.h"
 #include "openpete_guest_regs.h"
 #include "openpete_log.h"
@@ -73,7 +74,7 @@ static int s_census = -1;
  * @param fn Function number. */
 static void bios_census(CPUState* cpu, uint32_t table, uint32_t fn) {
     if (s_census < 0) {
-        const char* e = getenv("OPENPETE_BIOS_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_BIOS_CENSUS");
         s_census = (e && *e && *e != '0') ? (*e == '2' ? 2 : 1) : 0;
     }
     if (!s_census) return;
@@ -119,7 +120,7 @@ static int s_cw_state = -1;
  * @param ... The fields. */
 static void cw_row(const char* fmt, ...) {
     if (s_cw_state < 0) {
-        const char* p = getenv("OPENPETE_CARD_WINDOW");
+        const char* p = op_envrow_get("OPENPETE_CARD_WINDOW");
         s_cw = (p && *p) ? fopen(p, "w") : NULL;
         s_cw_state = s_cw ? 1 : 0;
         if (s_cw) fprintf(s_cw, "# card window: A/B calls, C start, F finish, D deliver, H handler, E open, X close\n");

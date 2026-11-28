@@ -4,6 +4,7 @@
  * facts, and the worker's lifecycle. See openpete_bugreport.h; the worker
  * itself is core/record/bugreport_write.c. */
 #include "openpete_bugreport.h"
+#include "openpete_env_rows.h"
 #include "openpete_thread_roles.h"
 
 #include "../record/bugreport_internal.h"
@@ -75,9 +76,9 @@ static void bundle_exit_flush(void);
 
 void openpete_bugreport_init(const openpete_options_t* opts)
 {
-    const char* e = getenv("OPENPETE_BUGREPORT_AT");
+    const char* e = op_envrow_get("OPENPETE_BUGREPORT_AT");
     s_bp.at_key = (e && *e) ? strtol(e, NULL, 10) : -1;
-    const char* n = getenv("OPENPETE_BUGREPORT_NOTE");
+    const char* n = op_envrow_get("OPENPETE_BUGREPORT_NOTE");
     s_bp.note_env = (n && *n) ? (*n != '0') : -1;
     s_bp.opts = opts;
     s_bp.sim_tid = SDL_GetCurrentThreadID();
@@ -299,13 +300,33 @@ static char* press_summary(const CPUState* cpu) OP_REQUIRES(sim)
     return t.b;
 }
 
-/** @brief Build env.txt: every set OPENPETE_* variable, one NAME=value per line. */
+/** @brief Append one variable-store slot to env.txt when it holds a set OPENPETE_* value.
+ * @param name The variable.
+ * @param value Its value as op_envrow_get reads it, NULL when unset.
+ * @param ctx The env.txt buffer. */
+static void press_env_slot(const char* name, const char* value, void* ctx)
+{
+    if (value && !strncmp(name, "OPENPETE_", 9)) tb_printf((tbuf_t*)ctx, "%s=%s\n", name, value);
+}
+
+/** @brief Build env.txt: every set OPENPETE_* variable as the program reads it, one NAME=value per line.
+ *
+ * A variable with a slot in the variable store (a config [env] winner, a
+ * flag's variable, a live registry row) is written with the slot's value;
+ * every other one with the process environment's. */
 static char* press_env(void)
 {
     tbuf_t t = {0};
     tb_printf(&t, "%s", "");
-    for (char** e = BR_ENVIRON; e && *e; e++)
-        if (!strncmp(*e, "OPENPETE_", 9)) tb_printf(&t, "%s\n", *e);
+    char name[256];
+    for (char** e = BR_ENVIRON; e && *e; e++) {
+        const size_t len = strcspn(*e, "=");
+        if (strncmp(*e, "OPENPETE_", 9) != 0 || len >= sizeof name) continue;
+        memcpy(name, *e, len);
+        name[len] = '\0';
+        if (!op_envrow_has(name)) tb_printf(&t, "%s\n", *e);
+    }
+    op_envrow_each(press_env_slot, &t);
     return t.b;
 }
 

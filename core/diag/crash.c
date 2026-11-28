@@ -20,6 +20,7 @@
 
 #define _GNU_SOURCE
 #include "openpete_psx.h"
+#include "openpete_env_rows.h"
 #include "openpete_crash.h"
 #include "openpete_error_ids.h"
 #include "openpete_fiber.h"
@@ -54,7 +55,7 @@ static int crash_test_recurse(int depth) {
 }
 
 void openpete_crash_test(void) {
-    const char* what = getenv("OPENPETE_CRASH_TEST");
+    const char* what = op_envrow_get("OPENPETE_CRASH_TEST");
     if (!what || !*what) return;
     fprintf(stderr, "openpete: OPENPETE_CRASH_TEST=%s - faulting on purpose\n", what);
     fflush(stderr);

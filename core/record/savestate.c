@@ -90,6 +90,7 @@
 // reads as naming no game (see state_game_check).
 
 #include "openpete_state.h"
+#include "openpete_env_rows.h"
 #include "openpete_discontinuity.h"
 #include "openpete_fiber.h"  /* openpete_vbl - saved/restored via hdr.vbl */
 #include "openpete_atomic_file.h"
@@ -1613,7 +1614,7 @@ int openpete_state_mem_save(openpete_state_mem_t* m, const CPUState* cpu,
 static int state_fault_spu_restore(void) {
     static int s_armed = -1;
     if (s_armed < 0) {
-        const char* e = getenv("OPENPETE_STATE_FAULT_SPU_RESTORE");
+        const char* e = op_envrow_get("OPENPETE_STATE_FAULT_SPU_RESTORE");
         s_armed = e && !strcmp(e, "card") ? 1 : 0;
     }
     if (!s_armed || !openpete_memcard_spec_pending()) return 0;

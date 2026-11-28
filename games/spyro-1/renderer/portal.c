@@ -119,7 +119,7 @@ static uint32_t blend_to_fog(uint32_t rgb, uint32_t fog, double t) {
  * @return 1 when the variable is set and not "0", else 0. */
 static int portal_dump_enabled(void) {
     static int s = -1;
-    if (s < 0) { const char* v = getenv("OPENPETE_PORTAL_DUMP"); s = (v && v[0] && v[0] != '0') ? 1 : 0; }
+    if (s < 0) { const char* v = op_envrow_get("OPENPETE_PORTAL_DUMP"); s = (v && v[0] && v[0] != '0') ? 1 : 0; }
     return s;
 }
 /** @brief Returns the openpete_frame at which the portal dump starts.
@@ -129,7 +129,7 @@ static int portal_dump_enabled(void) {
  * @return The first openpete_frame value the dump prints at. */
 static unsigned portal_dump_frame(void) {
     static unsigned f = 0; static int init = 0;
-    if (!init) { const char* v = getenv("OPENPETE_PORTAL_FRAME"); f = v ? (unsigned)atoi(v) : 1750u; init = 1; }
+    if (!init) { const char* v = op_envrow_get("OPENPETE_PORTAL_FRAME"); f = v ? (unsigned)atoi(v) : 1750u; init = 1; }
     return f;
 }
 
@@ -184,7 +184,7 @@ static void portal_clip_census_print(void) {
 static void portal_clip_note(int verdict) {
     static int on = -1;
     if (on < 0) {
-        const char* e = getenv("OPENPETE_PORTAL_CLIP_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_PORTAL_CLIP_CENSUS");
         on = (e && *e && *e != '0');
         if (on) atexit(portal_clip_census_print);
     }
@@ -290,7 +290,7 @@ static const portal_nudge_env_t* portal_nudge_env(void) {
     static unsigned seen = 0;
     if (!knob_env_epoch_stale(&seen)) return &E;
     E.n = 0;
-    const char* q = getenv("OPENPETE_PORTAL_NUDGE");
+    const char* q = op_envrow_get("OPENPETE_PORTAL_NUDGE");
     while (q && *q && E.n < PORTAL_NUDGE_ENV_MAX) {
         int id = 0; double a = 0.0, b = 0.0, c = 1.0, d = 1.0;
         const int got = sscanf(q, "%d:%lf,%lf,%lf,%lf", &id, &a, &b, &c, &d);
@@ -1171,7 +1171,7 @@ static int portal_plane_invz(CPUState* cpu, const ngte_view* v, uint32_t p,
 static double portal_band_back_vz(void) {
     static int init = 0; static double v = 24.0;
     if (!init) {
-        const char* e = getenv("OPENPETE_PORTAL_BAND_BACK");
+        const char* e = op_envrow_get("OPENPETE_PORTAL_BAND_BACK");
         if (e && *e) v = atof(e);
         init = 1;
     }
@@ -1188,7 +1188,7 @@ static double portal_sky_eps_vz(void) {
     static int init = 0;
     static double v = PORTAL_SKY_EPS_VZ_DEFAULT;
     if (!init) {
-        const char* e = getenv("OPENPETE_PORTAL_SKY_EPS");
+        const char* e = op_envrow_get("OPENPETE_PORTAL_SKY_EPS");
         if (e && *e) v = atof(e);
         init = 1;
     }
@@ -1271,7 +1271,7 @@ static float portal_cyclorama_depth(double vz) {
 static int portal_sky_depth_mode(void) {
     static int v = -1;
     if (v < 0) {
-        const char* e = getenv("OPENPETE_PORTAL_SKY_DEPTH");
+        const char* e = op_envrow_get("OPENPETE_PORTAL_SKY_DEPTH");
         v = 0;                                   /* default: plane + spill split + guard */
         if (e) { if (e[0] == 'r') v = 1; else if (e[0] == 'o') v = 2; }
     }
@@ -1479,7 +1479,7 @@ int openpete_portal_sky_planes(CPUState* cpu, const ngte_view* v, openpete_porta
      * entry. Every bail here is silent otherwise, and "no colours at all" was
      * repeatedly mistaken for "the classifier rejected everything". */
     static int dbg = -1;
-    if (dbg < 0) { const char* e = getenv("OPENPETE_PORTAL_PLANES_DBG"); dbg = (e && *e && *e != '0'); }
+    if (dbg < 0) { const char* e = op_envrow_get("OPENPETE_PORTAL_PLANES_DBG"); dbg = (e && *e && *e != '0'); }
     /* No preview paints an opening while the portal path is deselected, so
      * terrain keeps its faces there. */
     const int rp = render_path_enabled(RP_PORTAL);
@@ -1498,7 +1498,7 @@ int openpete_portal_sky_planes(CPUState* cpu, const ngte_view* v, openpete_porta
      * RENDER may use the corrected outline. OPENPETE_PORTAL_RIM_NUDGED=1
      * follows the corrected one instead, for A/B. */
     static int s_rimnud = -1;
-    if (s_rimnud < 0) { const char* e2 = getenv("OPENPETE_PORTAL_RIM_NUDGED");
+    if (s_rimnud < 0) { const char* e2 = op_envrow_get("OPENPETE_PORTAL_RIM_NUDGED");
                         s_rimnud = (e2 && *e2 && *e2 != '0'); }
     int n = 0;
     for (int i = 0; i < s_pcap_n && n < max; i++) {
@@ -1641,7 +1641,7 @@ static int band_dbg(void);
 static int portal_repr_skip(int is_dome) {
     static int m = -2;
     if (m == -2) {
-        const char* e = getenv("OPENPETE_PORTAL_REPR");
+        const char* e = op_envrow_get("OPENPETE_PORTAL_REPR");
         m = (!e || !*e) ? -1 : (e[0] == 'd' ? 1 : 0);
     }
     return (m >= 0) && ((m == 1) != (is_dome != 0));
@@ -1958,7 +1958,7 @@ static void register_skyout(const ppt* poly, int pn) OP_REQUIRES(sim) {
  * @return 1 when enabled, else 0. */
 static int portal_aperture_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_PORTAL_APERTURE"); v = (e && e[0] == '0') ? 0 : 1; }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_PORTAL_APERTURE"); v = (e && e[0] == '0') ? 0 : 1; }
     return v;
 }
 /** @brief Returns the aperture margin in world units.
@@ -1982,7 +1982,7 @@ static double portal_aperture_margin_world(void) {
     static int init = 0;
     static double v = 40.0;
     if (!init) {
-        const char* e = getenv("OPENPETE_PORTAL_APERTURE_MARGIN");
+        const char* e = op_envrow_get("OPENPETE_PORTAL_APERTURE_MARGIN");
         if (e && *e) v = atof(e);
         init = 1;
     }
@@ -2327,7 +2327,7 @@ static uint32_t s_band_tint = 0;   /* nonzero overrides fan_emit_poly's gouraud 
  * variable is read once and cached.
  * @return 1 when the variable is set and not "0", else 0. */
 static int band_dbg(void) {
-    if (s_band_dbg < 0) { const char* e = getenv("OPENPETE_PORTAL_BAND_DBG"); s_band_dbg = (e && *e && *e != '0'); }
+    if (s_band_dbg < 0) { const char* e = op_envrow_get("OPENPETE_PORTAL_BAND_DBG"); s_band_dbg = (e && *e && *e != '0'); }
     return s_band_dbg;
 }
 
@@ -2611,9 +2611,9 @@ static int feed_portal_dome(CPUState* cpu, uint32_t skybox, uint32_t ot_b_hint,
         emit_clipped_gouraud(faces[i].a, faces[i].b, faces[i].c, x0, y0, x1, y1, depth, use_plane, pa, pb, pc);
     {   /* OPENPETE_PORTAL_DOME_DBG=1: per-call walk census (throttled) */
         static int dd = -1; static int lines;
-        if (dd < 0) { const char* e = getenv("OPENPETE_PORTAL_DOME_DBG"); dd = (e && *e && *e != '0'); }
+        if (dd < 0) { const char* e = op_envrow_get("OPENPETE_PORTAL_DOME_DBG"); dd = (e && *e && *e != '0'); }
         static unsigned dfrom = 0;
-        if (dd && !dfrom) { const char* e2 = getenv("OPENPETE_PORTAL_DOME_DBG_FROM"); dfrom = e2 ? (unsigned)atoi(e2) : 0; }
+        if (dd && !dfrom) { const char* e2 = op_envrow_get("OPENPETE_PORTAL_DOME_DBG_FROM"); dfrom = e2 ? (unsigned)atoi(e2) : 0; }
         if (dd && lines < 40 && openpete_frame >= dfrom) {
             lines++;
             float fx0 = 1e9f, fx1 = -1e9f, fy0 = 1e9f, fy1 = -1e9f;
@@ -2789,7 +2789,7 @@ static void derive_dome_matrix_cam(const double cam[3], double yaw, double pitch
  * @return 1 when the dome is forced, else 0. */
 static int nolod_portal_dome_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_NOLOD_PORTAL_DOME"); v = !(e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_NOLOD_PORTAL_DOME"); v = !(e && *e == '0'); }
     return openpete_no_lod && v;
 }
 
@@ -2905,7 +2905,7 @@ static void portal_rect_census(void) {
 static int portal_rect_rule_for(CPUState* cpu, uint32_t owner, int kind, const int clip[4]) {
     static int chk = -1;
     if (chk < 0) {
-        const char* e = getenv("OPENPETE_PORTAL_RECT_CHECK");
+        const char* e = op_envrow_get("OPENPETE_PORTAL_RECT_CHECK");
         chk = (e && *e && *e != '0');
         if (chk) atexit(portal_rect_census);
     }
@@ -2967,7 +2967,7 @@ static int leaf_hook(CPUState* cpu, const char* which, void (*real)(CPUState*), 
                       : (kind == PORTAL_BLENDED) ? OPENPETE_TAG_PORTAL_BLENDED
                                                  : OPENPETE_TAG_PORTAL_FLAT;
         /* TEMP: derived-vs-GTE dome matrix validation */
-        { static int md=-1; if(md<0){const char*e=getenv("OPENPETE_PORTAL_MAT_DBG");md=(e&&*e&&*e!='0');}
+        { static int md=-1; if(md<0){const char*e=op_envrow_get("OPENPETE_PORTAL_MAT_DBG");md=(e&&*e&&*e!='0');}
           if (md && is_dome) { int M[3][3], D[3][3]; read_gte_rotmatrix(cpu, M);
             derive_dome_matrix(cpu, D);
             int worst=0; for(int i2=0;i2<3;i2++)for(int j2=0;j2<3;j2++){int d=M[i2][j2]-D[i2][j2];if(d<0)d=-d;if(d>worst)worst=d;}
@@ -3047,7 +3047,7 @@ static int leaf_hook(CPUState* cpu, const char* which, void (*real)(CPUState*), 
                          flat_rgb_override, 0, fog, fog_t);
         if (forced_sb) {
             uint32_t sb = forced_sb; forced_sb = 0;
-            { static int fd=-1; if(fd<0){const char*e=getenv("OPENPETE_NOLOD_DOME_DBG");fd=(e&&*e&&*e!='0');}
+            { static int fd=-1; if(fd<0){const char*e=op_envrow_get("OPENPETE_NOLOD_DOME_DBG");fd=(e&&*e&&*e!='0');}
               if (fd) fprintf(stderr, "[nolod-dome f=%u] a0=%08X fp=%08X sb=%08X d=%d far_fog=%06X t=%.4f\n",
                               openpete_frame, a0, forced_fp, sb,
                               (int)portal_game_distance(cpu, s_view.cam_ram, forced_fp), fog, fog_t); }
@@ -3061,7 +3061,7 @@ static int leaf_hook(CPUState* cpu, const char* which, void (*real)(CPUState*), 
                 cpu->gte_ctrl[3] = (uint32_t)(uint16_t)forced_M[2][0] | ((uint32_t)(uint16_t)forced_M[2][1] << 16);
                 cpu->gte_ctrl[4] = (uint32_t)(uint16_t)forced_M[2][2];
                 int fret = feed_portal_dome(cpu, sb, 0, /*canonical=*/1, fog, fog_t);
-                { static int fd=-1; if(fd<0){const char*e=getenv("OPENPETE_NOLOD_DOME_DBG");fd=(e&&*e&&*e!='0');}
+                { static int fd=-1; if(fd<0){const char*e=op_envrow_get("OPENPETE_NOLOD_DOME_DBG");fd=(e&&*e&&*e!='0');}
                   if (fd) fprintf(stderr, "[nolod-dome f=%u] ret=%d\n", openpete_frame, fret); }
                 if (fret) { forced_dome = 1; forced_sb = sb; }
                 for (int i = 0; i < 5; i++) cpu->gte_ctrl[i] = save_gte[i];
@@ -3507,7 +3507,7 @@ static double portal_cap_fog(CPUState* cpu, const portal_cap_t* c, uint32_t* fog
     if (!c->far_fog) return c->fog_t;
     const double t = portal_far_fog_t(cpu, &s_view, c->portal, portal_forced_dome_fog_mode(), fog_rgb);
     static int dbg = -1;
-    if (dbg < 0) { const char* e = getenv("OPENPETE_REPLAY_DBG"); dbg = (e && *e && *e != '0'); }
+    if (dbg < 0) { const char* e = op_envrow_get("OPENPETE_REPLAY_DBG"); dbg = (e && *e && *e != '0'); }
     if (dbg)
         fprintf(stderr, "[replay-far-fog f=%u] portal=%08X cam=(%.1f,%.1f,%.1f) interp=%d t=%.4f cap_t=%.4f fog=%06X\n",
                 openpete_frame, c->portal, s_view.cam[0], s_view.cam[1], s_view.cam[2], s_view.cam_interp,
@@ -3558,7 +3558,7 @@ static int portal_replay_dome_matrix(double alpha, int interp_on, int M[3][3]) {
  * @return Nonzero when on. */
 static int portal_present_dbg(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_PORTAL_PRESENT_DBG"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_PORTAL_PRESENT_DBG"); on = (e && *e && *e != '0'); }
     return on;
 }
 
@@ -3702,7 +3702,7 @@ static void pcen_report(void) {
 static void pcen_begin(double alpha) {
     s_pcen_open = 0;
     if (s_pcen_k0 == -2) {
-        const char* e = getenv("OPENPETE_PORTAL_PRESENT_CENSUS");
+        const char* e = op_envrow_get("OPENPETE_PORTAL_PRESENT_CENSUS");
         s_pcen_k0 = -1;
         if (e && sscanf(e, "%d,%d", &s_pcen_k0, &s_pcen_k1) == 2 && s_pcen_k0 >= 0) {
             s_pcen_pres = (pcen_present_t*)calloc(PCEN_PRESENTS, sizeof *s_pcen_pres);
@@ -3800,7 +3800,7 @@ void portal_reextract(CPUState* cpu, double alpha, int interp_on, int hold) OP_R
     ngte_view_build(cpu, &s_view);
     {   /* OPENPETE_LOAD_CENSUS: replay-fire census (liveness-gate verification). */
         static int cen = -1;
-        if (cen < 0) { const char* e = getenv("OPENPETE_LOAD_CENSUS"); cen = (e && *e && *e != '0'); }
+        if (cen < 0) { const char* e = op_envrow_get("OPENPETE_LOAD_CENSUS"); cen = (e && *e && *e != '0'); }
         static unsigned s_fires = 0; s_fires++;
         static unsigned last = 0xFFFFFFFFu;
         if (cen && openpete_frame / 100u != last) { last = openpete_frame / 100u;
@@ -3839,7 +3839,7 @@ void portal_reextract(CPUState* cpu, double alpha, int interp_on, int hold) OP_R
          * captured rect is the fallback when no rule applies or the outline
          * lies wholly behind the camera. */
         int rc[4] = { c->clip[0], c->clip[1], c->clip[2], c->clip[3] };
-        { static int rd=-1; if(rd<0){const char*e=getenv("OPENPETE_REPLAY_DBG");rd=(e&&*e&&*e!='0');}
+        { static int rd=-1; if(rd<0){const char*e=op_envrow_get("OPENPETE_REPLAY_DBG");rd=(e&&*e&&*e!='0');}
           if (rd) fprintf(stderr, "[replay f=%u] cap portal=%08X flat_a0=%08X skybox=%08X is_dome=%d capturedrect=(%d,%d)-(%d,%d) far_fog=%d cap_t=%.4f\n",
                           openpete_frame, c->portal, c->flat_a0, c->skybox, c->is_dome,
                           c->clip[2], c->clip[0], c->clip[3], c->clip[1], c->far_fog, c->fog_t); }
@@ -3873,7 +3873,7 @@ void portal_reextract(CPUState* cpu, double alpha, int interp_on, int hold) OP_R
          * RenderPortals stopped firing during a load transition while s_pcap kept
          * its last value) is visible as a frozen s_pcap_frame. */
         static int s_dbg = -1;
-        if (s_dbg < 0) { const char* e = getenv("OPENPETE_PORTAL_REEXTRACT_DBG"); s_dbg = (e && *e && *e != '0'); }
+        if (s_dbg < 0) { const char* e = op_envrow_get("OPENPETE_PORTAL_REEXTRACT_DBG"); s_dbg = (e && *e && *e != '0'); }
         if (s_dbg && (openpete_frame % 20u) == 0) {
             double rowmag = 0.0;
             if (c->is_dome) {

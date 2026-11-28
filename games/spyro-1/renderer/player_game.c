@@ -18,6 +18,7 @@
  */
 
 #include "renderer/player_game.h"
+#include "openpete_env_rows.h"
 #include "renderer/player.h"
 #include "renderer/moby.h"          /* moby_tiledef_decode: the same texture triple */
 #include "renderer/native_gte.h"
@@ -153,7 +154,7 @@ static int s1_part_vcount(uint32_t flags, int* cursor) {
  * @return 1 when the variable is set and not "0", else 0. */
 static int s1_scratch_mat(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_SPYRO_SCRATCH_MAT"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_SPYRO_SCRATCH_MAT"); v = (e && *e && *e != '0'); }
     return v;
 }
 

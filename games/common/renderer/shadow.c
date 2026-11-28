@@ -722,7 +722,7 @@ static int shadow_screen_reject(const ngte_view* v, int32_t anchor, const int32_
  * @return 1 when on, else 0. */
 static int shadow_interp_on(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_SHADOW_INTERP"); v = !(e && *e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_SHADOW_INTERP"); v = !(e && *e && *e == '0'); }
     return v;
 }
 
@@ -1237,18 +1237,18 @@ float shadow_depth(float viewz, float scale, float bias) {
 /* shadow_bias_spyro and shadow_bias_moby are documented in shadow.h. */
 float shadow_bias_spyro(void) {
     static float b = -1.0f;
-    if (b < 0.0f) { const char* e = getenv("OPENPETE_SHADOW_BIAS_SPYRO"); b = (e && *e) ? (float)atof(e) : 1.0f; }
+    if (b < 0.0f) { const char* e = op_envrow_get("OPENPETE_SHADOW_BIAS_SPYRO"); b = (e && *e) ? (float)atof(e) : 1.0f; }
     return b;
 }
 int shadow_player_feed_enabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_SHADOW_PLAYER"); v = !(e && *e && *e == '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_SHADOW_PLAYER"); v = !(e && *e && *e == '0'); }
     return v;
 }
 
 float shadow_bias_moby(void) {
     static float b = -1.0f;
-    if (b < 0.0f) { const char* e = getenv("OPENPETE_SHADOW_BIAS_MOBY"); b = (e && *e) ? (float)atof(e) : 1.0f; }
+    if (b < 0.0f) { const char* e = op_envrow_get("OPENPETE_SHADOW_BIAS_MOBY"); b = (e && *e) ? (float)atof(e) : 1.0f; }
     return b;
 }
 
@@ -1569,7 +1569,7 @@ static void shadow_moby_compare(CPUState* cpu) OP_REQUIRES(sim) {
                     "over2px=%d/%d floorX=%d/%d floorY+-1=%d/%d dRGBmax=%d rgbMismatch=%d\n",
             openpete_frame, s_mosh_n, ft3, n, nv?sum/nv:0, worst, over2, n,
             floor_x, nv, floor_y1, nv, cmax, cbad);
-    if (getenv("OPENPETE_SHADOW_VERIFY_DETAIL")) {
+    if (op_envrow_get("OPENPETE_SHADOW_VERIFY_DETAIL")) {
         static int once = 0;
         if (!once) {
             once = 1;
@@ -1599,7 +1599,7 @@ int shadow_verify_enabled(void) {
 /* Documented at its declaration in shadow.h. */
 unsigned shadow_verify_frame(void) {
     static unsigned f = 0xFFFFFFFFu;
-    if (f == 0xFFFFFFFFu) { const char* e = getenv("OPENPETE_SHADOW_VERIFY_FRAME"); f = e ? (unsigned)strtoul(e, NULL, 0) : 0; }
+    if (f == 0xFFFFFFFFu) { const char* e = op_envrow_get("OPENPETE_SHADOW_VERIFY_FRAME"); f = e ? (unsigned)strtoul(e, NULL, 0) : 0; }
     return f;
 }
 

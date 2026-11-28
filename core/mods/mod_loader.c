@@ -2495,7 +2495,7 @@ int openpete_mods_set_mod_enabled(const char* id, int on) {
  * @return the copy, or NULL when the variable is unset, empty, or the
  *         allocation fails. */
 static char* env_dup(const char* name) {
-    const char* e = getenv(name);
+    const char* e = op_envrow_get(name);
     if (!e || !*e) return NULL;
     size_t n = strlen(e) + 1;
     char* d = (char*)malloc(n);
@@ -3407,7 +3407,7 @@ static int api_texpack_fog_shift(openpete_mod_t* self, const float scale_rgb[3],
  * @return 1 when served, 0 otherwise. */
 static int material_channel_served(int channel) {
     uint32_t mask = openpete_mods_game_desc()->channel_mask;
-    const char* env = getenv("OPENPETE_MOD_CHANNEL_MASK");
+    const char* env = op_envrow_get("OPENPETE_MOD_CHANNEL_MASK");
     if (env && *env) mask &= (uint32_t)strtoul(env, NULL, 0);
     if (channel < 0) return mask != 0;
     return channel < 32 && ((mask >> channel) & 1u);
@@ -6184,7 +6184,7 @@ const char* openpete_mods_root_dir(void) {
 static int mods_root(const openpete_options_t* opts, char* mods_dir,
                      size_t mods_dir_cap) {
     const char* src = opts && opts->mods_dir ? opts->mods_dir
-                                             : getenv("OPENPETE_MODS_DIR");
+                                             : op_envrow_get("OPENPETE_MODS_DIR");
     if (src) {
         snprintf(mods_dir, mods_dir_cap, "%s", src);
         return 0;
@@ -6208,7 +6208,7 @@ int openpete_mods_open_folder(const openpete_options_t* opts) {
 #else
     snprintf(url, sizeof url, "%s", dir);
 #endif
-    const char* stub = getenv("OPENPETE_LAUNCHER_OPEN_URL_STUB");
+    const char* stub = op_envrow_get("OPENPETE_LAUNCHER_OPEN_URL_STUB");
     if (stub && *stub && *stub != '0') {
         OPL_INFO_F("mods", "mods folder: opened %s (stubbed: nothing opened)", dir);
         return 0;
@@ -6565,7 +6565,7 @@ static int mods_discover(const openpete_options_t* opts,
      * for presence, not truthiness. */
     const char* enabled_override =
         opts && opts->mods_enabled ? opts->mods_enabled
-                                   : getenv("OPENPETE_MODS");
+                                   : op_envrow_get("OPENPETE_MODS");
     s_order_src = enabled_override ? "--mods" : "enabled.txt";
 
     mod_fvec ids, order;
@@ -6696,7 +6696,7 @@ int openpete_mods_missing_games(const openpete_options_t* opts, const char* runn
     char mods_dir[MOD_PATH_MAX];
     if (!fn || mods_root(opts, mods_dir, sizeof mods_dir) != 0) return 0;
     const char* list = opts && opts->mods_enabled ? opts->mods_enabled
-                                                  : getenv("OPENPETE_MODS");
+                                                  : op_envrow_get("OPENPETE_MODS");
     mod_fvec order;
     mod_fvec_init(&order, sizeof(mod_id_row_t), 64, NULL, 0);
     char en_path[MOD_PATH_MAX + 16];
@@ -6763,7 +6763,7 @@ static int mods_sdk_present(const char* sdk_dir) {
  * @param out Output buffer.
  * @param cap Size of @p out. */
 static void mods_compile_sdk_dir(char* out, size_t cap) {
-    const char* e = getenv("OPENPETE_MOD_SDK_DIR");
+    const char* e = op_envrow_get("OPENPETE_MOD_SDK_DIR");
     if (e && *e) {
         snprintf(out, cap, "%s", e);
         OPL_INFO_F("mods", "--compile-mods: SDK %s (OPENPETE_MOD_SDK_DIR)",

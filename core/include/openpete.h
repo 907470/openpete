@@ -1138,6 +1138,22 @@ int openpete_options_require_exe_source(const openpete_options_t* opts);
  * @param out_h Receives the height in pixels. */
 void openpete_game_window_size(const openpete_options_t* opts, int* out_w, int* out_h);
 
+/** @brief Write the process environment's boot values, once per process, before the first thread starts.
+ *
+ * The program's only writes to the process environment after main's own
+ * entry steps: the game-neutral config stage's [env] winners outside
+ * OPENPETE_* (openpete_config_export_env), the Vulkan loader's variable
+ * (rhi_loader_env_prepare) and, for a headless run, a D-Bus session-bus
+ * address that keeps SDL from autolaunching a bus. Called after the first
+ * game-neutral options parse and before the log file's thread, the
+ * launcher's window and device, and any other thread start; a later call
+ * writes nothing, since each write is skipped for a variable the
+ * environment already carries. Every OPENPETE_* variable set after this
+ * lives in the variable store (openpete_env_rows.h), which it installs as
+ * the RHI's variable source (rhi_set_env_source).
+ * @param neutral The game-neutral options. */
+void openpete_boot_environment(const openpete_options_t* neutral);
+
 /** @brief Run the program: boot the guest and drive the host loop until exit.
  *
  * Acquires the `sim` role on the calling thread (openpete_thread_roles.h),

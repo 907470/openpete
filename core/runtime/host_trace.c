@@ -1,5 +1,6 @@
 /* The host loop's decision trace; see openpete_host_trace.h. */
 #include "openpete_host_trace.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_fiber.h"
 #include "openpete_log.h"
@@ -52,7 +53,7 @@ static void write_rec(const uint8_t* rec) OP_REQUIRES(sim)
 
 void host_trace_open(int resumed, int headless) OP_REQUIRES(sim)
 {
-    const char* path = getenv("OPENPETE_LOOP_TRACE");
+    const char* path = op_envrow_get("OPENPETE_LOOP_TRACE");
     if (!path || !*path) return;
     s_fp = fopen(path, resumed ? "ab" : "wb");
     if (!s_fp) {

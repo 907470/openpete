@@ -1,6 +1,7 @@
 /* paths.c - portable-vs-user data layout. See openpete_paths.h. */
 
 #include "openpete_paths.h"
+#include "openpete_env_rows.h"
 #include "openpete_log.h"
 #include "openpete_thread_roles.h"
 
@@ -290,7 +291,7 @@ static int take_root(const char* dir, char* out, size_t cap) {
 const char* openpete_paths_sandbox(void) {
     if (!s_sb.latched) {
         s_sb.latched = 1;
-        const char* e = getenv("OPENPETE_SANDBOX");
+        const char* e = op_envrow_get("OPENPETE_SANDBOX");
         if (e && *e) {
             s_sb.from_env = 1;
             if (take_root(e, s_sb.root, sizeof s_sb.root) != 0) {
@@ -766,7 +767,7 @@ static int sandbox_check_named(int argc, char** argv, char dirs[OPP_REAL_MAX][OP
         "--screenshot-output", "--state-save-output", "--ram-dump-output", "--record",
         "--profile-out", "--halt-cpu-dump-output", "--mods-dir"};
     for (size_t i = 0; i < sizeof k_env / sizeof k_env[0]; i++)
-        if (sandbox_refuse_if_real(getenv(k_env[i]), k_env[i], dirs, n)) return 1;
+        if (sandbox_refuse_if_real(op_envrow_get(k_env[i]), k_env[i], dirs, n)) return 1;
     for (int a = 1; a < argc; a++) {
         for (size_t f = 0; f < sizeof k_flags / sizeof k_flags[0]; f++) {
             const size_t fl = strlen(k_flags[f]);
@@ -786,7 +787,7 @@ int openpete_paths_sandbox_guard(int argc, char** argv) {
     if (!s_sb.from_env) return 0;
     if (s_sb.bad) {
         fprintf(stderr, "openpete: OPENPETE_SANDBOX=%s: the root does not resolve or is too long; "
-                        "refusing to start\n", getenv("OPENPETE_SANDBOX") ? getenv("OPENPETE_SANDBOX") : "");
+                        "refusing to start\n", op_envrow_get("OPENPETE_SANDBOX") ? op_envrow_get("OPENPETE_SANDBOX") : "");
         return OPENPETE_EXIT_SANDBOX_GUARD;
     }
     char dirs[OPP_REAL_MAX][OPP_PATH_MAX];

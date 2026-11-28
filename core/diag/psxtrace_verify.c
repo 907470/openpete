@@ -1,6 +1,7 @@
 /* core/diag/psxtrace_verify.c - consumer for the .psxtrace v2 oracle. */
 
 #include "openpete_psxtrace.h"
+#include "openpete_env_rows.h"
 #include "openpete_cdrom_mmio.h"
 #include "openpete_log.h"
 #include "openpete_memcard.h"
@@ -208,12 +209,12 @@ static long gte_hash_load(const char* path, uint32_t records) {
 
 /** @brief Parse the optional OPENPETE_GTE_HASH_OUT, _DUMP and _POKE knobs into s_gh. */
 static void gte_hash_parse_knobs(void) {
-    const char* e = getenv("OPENPETE_GTE_HASH_OUT");
+    const char* e = op_envrow_get("OPENPETE_GTE_HASH_OUT");
     if (e && *e) {
         s_gh.out = fopen(e, "w");
         if (s_gh.out) fprintf(s_gh.out, "# psxtrace-gte 1 fold=fnv1a64-u32 view=read\n# rec ops hash written residue vbl\n");
     }
-    e = getenv("OPENPETE_GTE_HASH_DUMP");
+    e = op_envrow_get("OPENPETE_GTE_HASH_DUMP");
     char dpath[512];
     unsigned lo = 0, hi = 0;
     if (e && *e && sscanf(e, "%u-%u:%511s", &lo, &hi, dpath) == 3) {
@@ -221,7 +222,7 @@ static void gte_hash_parse_knobs(void) {
         s_gh.dump_lo = lo;
         s_gh.dump_hi = hi;
     }
-    e = getenv("OPENPETE_GTE_HASH_POKE");
+    e = op_envrow_get("OPENPETE_GTE_HASH_POKE");
     unsigned rec = 0, reg = 0, x = 0;
     if (e && *e && sscanf(e, "%u:%u:%i", &rec, &reg, (int*)&x) == 3 && reg < 64u && x != 0u) {
         s_gh.poke = 1;
@@ -235,7 +236,7 @@ static void gte_hash_parse_knobs(void) {
  * @param path The golden trace's path.
  * @param records The trace's record count. */
 static void gte_hash_open(const char* path, uint32_t records) {
-    const char* e = getenv("OPENPETE_GTE_HASH");
+    const char* e = op_envrow_get("OPENPETE_GTE_HASH");
     if (!(e && strcmp(e, "1") == 0)) return;
     char side[1024];
     snprintf(side, sizeof(side), "%s.gte", path);
@@ -362,7 +363,7 @@ static int psxtrace_schedule_missing(const char* path, int has_vbl_stamps) {
     static const char* const k_ext[3] = { ".vsync", ".loads", ".srand" };
     const unsigned loaded = openpete_sched_core_loaded();
     if (!has_vbl_stamps || loaded == 7u) return 0;
-    const char* un = getenv("OPENPETE_PSXTRACE_UNSCHEDULED");
+    const char* un = op_envrow_get("OPENPETE_PSXTRACE_UNSCHEDULED");
     char missing[64] = "";
     for (unsigned i = 0; i < 3u; i++) {
         if (loaded & (1u << i)) continue;
@@ -394,7 +395,7 @@ static int psxtrace_schedule_missing(const char* path, int has_vbl_stamps) {
 static int psxtrace_open_schedule(openpete_psxtrace_t* t, const char* path) {
     (void)openpete_cdrom_mmio_open(path);
     if (openpete_sched_open(path) && t->has_vbl_stamps) {
-        const char* vp = getenv("OPENPETE_PSXTRACE_VBL_POLICY");
+        const char* vp = op_envrow_get("OPENPETE_PSXTRACE_VBL_POLICY");
         if (!(vp && strcmp(vp, "log") == 0)) t->vbl_policy_exact = 1;
     }
     if (psxtrace_schedule_missing(path, t->has_vbl_stamps)) return -1;
@@ -445,7 +446,7 @@ int openpete_psxtrace_open(openpete_psxtrace_t* t, const char* path) {
      * 600 leaves ~2x headroom while still catching a permanent leak. */
     t->heal_window = 600u;
     {
-        const char* hw = getenv("OPENPETE_PSXTRACE_HEAL_WINDOW");
+        const char* hw = op_envrow_get("OPENPETE_PSXTRACE_HEAL_WINDOW");
         if (hw && *hw) {
             unsigned long v = strtoul(hw, NULL, 0);
             if (v > 0) t->heal_window = (uint32_t)v;
@@ -454,7 +455,7 @@ int openpete_psxtrace_open(openpete_psxtrace_t* t, const char* path) {
     for (uint32_t i = 0; i < OPENPETE_PSXTRACE_MAX_REGIONS; i++)
         t->transient_open_frame[i] = -1;
     {
-        const char* vp = getenv("OPENPETE_PSXTRACE_VBL_POLICY");
+        const char* vp = op_envrow_get("OPENPETE_PSXTRACE_VBL_POLICY");
         if (vp && strcmp(vp, "exact") == 0) t->vbl_policy_exact = 1;
         else if (vp && *vp && strcmp(vp, "log") != 0) {
             OPL_ERROR_F("psxtrace", "OPENPETE_PSXTRACE_VBL_POLICY=%s: wanted exact or log", vp);
@@ -635,7 +636,7 @@ int openpete_psxtrace_open(openpete_psxtrace_t* t, const char* path) {
     }
     if (t->has_vbl_stamps && !(t->flags & PSXTRACE_FLAG_HAS_RAM) && save >= 0) read_ahead_stamps(t, save);
     if (save >= 0) fseek(t->fp, save, SEEK_SET);
-    if (openpete_ratchet_load(getenv("OPENPETE_PSXTRACE_RATCHET"), getenv("OPENPETE_PSXTRACE_RATCHET_KEY")) != 0)
+    if (openpete_ratchet_load(op_envrow_get("OPENPETE_PSXTRACE_RATCHET"), op_envrow_get("OPENPETE_PSXTRACE_RATCHET_KEY")) != 0)
         goto fail;
     gte_hash_open(path, t->frame_count);
     OPL_INFO_F("psxtrace",
@@ -709,7 +710,7 @@ static void psxtrace_words_row(uint32_t rec, uint32_t vbl) {
     static unsigned s_addr = 0, s_n = 0;
     if (!s_parsed) {
         s_parsed = 1;
-        const char* e = getenv("OPENPETE_PSXTRACE_WORDS");
+        const char* e = op_envrow_get("OPENPETE_PSXTRACE_WORDS");
         char path[512];
         if (e && *e && sscanf(e, "%x:%u:%511s", &s_addr, &s_n, path) == 3 && s_n > 0 && s_n <= 64
             && (s_addr & 3u) == 0) {
@@ -929,7 +930,7 @@ int openpete_psxtrace_advance(openpete_psxtrace_t* t) {
         static uint8_t  s_poke_val = 0;
         if (!s_poke_parsed) {
             s_poke_parsed = 1;
-            const char* e = getenv("OPENPETE_PSXTRACE_POKE");
+            const char* e = op_envrow_get("OPENPETE_PSXTRACE_POKE");
             if (e && *e) {
                 unsigned a = 0, v = 0, f = 0;
                 if (sscanf(e, "%i:%i:%u", &a, &v, &f) == 3) {
@@ -977,7 +978,7 @@ int openpete_psxtrace_advance(openpete_psxtrace_t* t) {
         static int s_rd_parsed = 0; static unsigned s_rd_frame = 0; static char s_rd_path[512];
         if (!s_rd_parsed) {
             s_rd_parsed = 1;
-            const char* e = getenv("OPENPETE_PSXTRACE_RAM_DUMP");
+            const char* e = op_envrow_get("OPENPETE_PSXTRACE_RAM_DUMP");
             if (e && *e && sscanf(e, "%u:%511s", &s_rd_frame, s_rd_path) == 2) s_rd_parsed = 2;
         }
         if (s_rd_parsed == 2 && frame_no == s_rd_frame) {
@@ -996,7 +997,7 @@ int openpete_psxtrace_advance(openpete_psxtrace_t* t) {
      * total still differs due to another region, and so a heal that drops
      * the total back to matching is still observed. */
     static int s_dump = -1;
-    if (s_dump < 0) s_dump = getenv("OPENPETE_PSXTRACE_DUMP") ? 1 : 0;
+    if (s_dump < 0) s_dump = op_envrow_get("OPENPETE_PSXTRACE_DUMP") ? 1 : 0;
 
     /* A burst that opens inside a load span (a CdRead the reference issued
      * at this record, or a load burst still open) is a CD-load transient;
@@ -1121,7 +1122,7 @@ static void gameplay_burst_breakdown(const openpete_psxtrace_t* t, char* out, si
  * @param eof_reached Nonzero when every record was consumed. */
 static void ratchet_finalize(openpete_psxtrace_t* t, int eof_reached) {
     const uint32_t stale = openpete_ratchet_report(eof_reached);
-    const char* e = getenv("OPENPETE_PSXTRACE_RATCHET_STRICT");
+    const char* e = op_envrow_get("OPENPETE_PSXTRACE_RATCHET_STRICT");
     if (stale == 0 || !(e && strcmp(e, "1") == 0)) return;
     OPL_ERROR_F("psxtrace", "ratchet: %u stale entr%s under OPENPETE_PSXTRACE_RATCHET_STRICT=1; tighten the list",
                 stale, stale == 1 ? "y" : "ies");

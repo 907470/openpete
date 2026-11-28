@@ -8,7 +8,14 @@ in a BOOT function's file but another function, and a stale BOOT entry.
 Planted passes: a BOOT function's write, a write inside an extern "C" block
 and a namespace of a BOOT function, a declaration and a definition of a
 writer name, a writer name in a comment, a string and a preprocessor line,
-and an identifier that only contains a writer name. A root with no write is
+and an identifier that only contains a writer name. The functions that
+wrote the environment after the launcher's threads start (the config
+stage's portable_setenv_soft, the option parser's flag_setenv and
+env_freecam_pose_check, run_on_sim) are refused against the real BOOT
+table. Reads: getenv, std::getenv, SDL_getenv and SDL_getenv_unsafe of an
+OPENPETE_* literal, in a function and in a macro, are refused; a READ
+entry's read, op_envrow_get, a variable argument, another name and a read
+in a comment pass; a stale READ entry is refused. A root with no write is
 VACUOUS; the tree under the repository passes.
 
 Run: python3 scripts/fences/tests/test_env_write_guard.py
@@ -53,9 +60,36 @@ GOOD = {
 }
 
 
-def run(files, boot=BOOT, whole=True):
+OLD_WRITERS = {
+    "core/config/config.c": "static int portable_setenv_soft(const char *k, const char *v) {\n"
+                            "    return setenv(k, v ? v : \"\", 0);\n}\n",
+    "core/config/options.c": "static void flag_setenv(const char* name, const char* v) {\n"
+                             "    setenv(name, v, 1);\n}\n"
+                             "static int env_freecam_pose_check(void) {\n"
+                             "    unsetenv(\"OPENPETE_FREECAM_POSE\");\n    return 0;\n}\n",
+    "core/runtime/run.c": "static int run_on_sim(const openpete_options_t* opts) OP_REQUIRES(sim) {\n"
+                          "    SDL_setenv_unsafe(\"SDL_VIDEODRIVER\", \"dummy\", 1);\n    return 0;\n}\n",
+}
+
+READ_BAD = {
+    "getenv": "static int f(void) { return getenv(\"OPENPETE_A\") != 0; }\n",
+    "std": "int f() { const char* e = std::getenv( \"OPENPETE_A\"); return e != nullptr; }\n",
+    "sdl": "int f(void) { return SDL_getenv(\"OPENPETE_A\") != NULL; }\n",
+    "sdl_unsafe": "int f(void) { return SDL_getenv_unsafe(\"OPENPETE_A\") != NULL; }\n",
+    "macro": "#define KNOB() getenv(\"OPENPETE_A\")\n",
+}
+
+READ_GOOD = {
+    "store": "int f(void) { return op_envrow_get(\"OPENPETE_A\") != NULL; }\n",
+    "variable": "int f(const char* n) { return getenv(n) != NULL; }\n",
+    "other": "int f(void) { return getenv(\"HOME\") != NULL; }\n",
+    "comment": "/* getenv(\"OPENPETE_A\") */\nint f(void) { return 0; } // getenv(\"OPENPETE_B\")\n",
+}
+
+
+def run(files, boot=BOOT, whole=True, read=None):
     """Refusals and write count of the fence over {rel: text}."""
-    refused, writes, _ = g.check(sorted(files.items()), boot=boot, whole_tree=whole)
+    refused, writes, _ = g.check(sorted(files.items()), boot=boot, whole_tree=whole, read=read or {})
     return refused, writes
 
 
@@ -89,6 +123,33 @@ class EnvWriteGuardTest(unittest.TestCase):
         refused, _ = run({"core/a.c": "void boot_fn(void) { }\n"})
         self.assertEqual(len(refused), 1, refused)
         self.assertIn("holds no environment write", refused[0])
+
+    def test_old_writers_refused(self):
+        refused, writes, _ = g.check(sorted(OLD_WRITERS.items()), whole_tree=False)
+        self.assertEqual((writes, len(refused)), (4, 4), refused)
+        for fn in ("portable_setenv_soft", "flag_setenv", "env_freecam_pose_check", "run_on_sim"):
+            self.assertTrue(any("in %s," % fn in r for r in refused), (fn, refused))
+
+    def test_reads_refused(self):
+        for name, text in READ_BAD.items():
+            with self.subTest(name=name):
+                refused, _ = run({"core/b.c": text}, whole=False)
+                self.assertEqual(len(refused), 1, (name, refused))
+                self.assertIn("read it with op_envrow_get", refused[0])
+
+    def test_reads_pass(self):
+        for name, text in READ_GOOD.items():
+            with self.subTest(name=name):
+                refused, _ = run({"core/b.c": text}, whole=False)
+                self.assertEqual(refused, [], (name, refused))
+        refused, _ = run({"core/b.c": READ_BAD["getenv"]}, whole=False, read={"core/b.c": "test"})
+        self.assertEqual(refused, [])
+
+    def test_stale_read_entry(self):
+        refused, _ = run({"core/a.c": GOOD["boot"], "core/b.c": READ_GOOD["store"]},
+                         read={"core/b.c": "test"})
+        self.assertEqual(len(refused), 1, refused)
+        self.assertIn("READ entry", refused[0])
 
     def test_vacuous_and_tree(self):
         tmp = tempfile.mkdtemp()

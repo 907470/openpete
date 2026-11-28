@@ -17,6 +17,7 @@
 // (--renderer vk; scene feed); inert fall-through otherwise.
 
 #include "feature_registry.h"
+#include "openpete_env_rows.h"
 #include "openpete_vstream.h"
 #include "reextract.h"  /* sub-tick re-extract entry */
 #include "renderer/player.h"           /* per-call records of the player hooks */
@@ -178,7 +179,7 @@ static void shadow_spyro_build(CPUState* cpu) OP_REQUIRES(sim) {
          * (all three camera columns + swizzle inverse) CPU-side against the
          * anchor's known world position - the shader runs the same formulas. */
         static int s_decal_dbg = -1;   /* debug knob: read once */
-        if (s_decal_dbg < 0) s_decal_dbg = getenv("OPENPETE_SHADOW_DECAL_DEBUG") != NULL;
+        if (s_decal_dbg < 0) s_decal_dbg = op_envrow_get("OPENPETE_SHADOW_DECAL_DEBUG") != NULL;
         if (s_decal_dbg) {
             /* Validate with the PUSHED inverse - the same math the shader runs. */
             shadow_pt a2; shadow_project(C, ZERO, ofx, ofy, v, avx, avy, avz, &a2);

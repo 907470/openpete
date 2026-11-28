@@ -7,6 +7,7 @@
 // without a savestate or RAM dump per sample. Reads only.
 
 #include "state_log.h"
+#include "openpete_env_rows.h"
 
 #include "openpete_fiber.h"          /* openpete_speculative */
 #include "psx_runtime_internal.h"    /* CPUState + its read callbacks */
@@ -26,7 +27,7 @@ void spyro3_state_log_on_tick(CPUState* cpu, uint32_t frame_counter) {
     static int s_have_prev = 0;
     uint32_t cur[4];
     int i, changed = !s_have_prev;
-    if (s_enabled < 0) s_enabled = getenv("OPENPETE_S3_STATE_LOG") != NULL;
+    if (s_enabled < 0) s_enabled = op_envrow_get("OPENPETE_S3_STATE_LOG") != NULL;
     if (!s_enabled || openpete_speculative) return;
     cur[0] = cpu->read_word(S3_GAME_STATE);
     cur[1] = cpu->read_word(S3_LOAD_STAGE);

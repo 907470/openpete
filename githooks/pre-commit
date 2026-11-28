@@ -7,8 +7,9 @@
 # accessor fence (tile_census_accessor.py), the per-worker cache-line fence
 # (worker_line_guard.py), the realloc fence (realloc_guard.py: every
 # realloc result is NULL-tested before it replaces its block), the
-# environment-write fence (env_write_guard.py: the environment is written
-# only by the named boot functions), the host-control fence (host_control_coverage.py: every host control goes
+# environment fence (env_write_guard.py: the environment is written only
+# before the first thread, and an OPENPETE_* variable is read through the
+# variable store), the host-control fence (host_control_coverage.py: every host control goes
 # through its knob registry row), the provenance
 # fence (provenance_census.py: no staged line names another emulator's
 # internals), the upstream-text fence

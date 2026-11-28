@@ -809,7 +809,7 @@ static void optstr_get_str(const knob_desc_t *k, char *buf, size_t cap) {
         snprintf(buf, cap, "(none)");
         return;
     }
-    const char *env = (k->env && !cli) ? getenv(k->env) : NULL;
+    const char *env = (k->env && !cli) ? op_envrow_get(k->env) : NULL;
     snprintf(buf, cap, "%s", cli ? cli : (env ? env : "(default)"));
 }
 
@@ -871,7 +871,7 @@ static double pcnative_get(const knob_desc_t *k) { (void)k; return g_opts ? (dou
 
 /** @brief The row's env var value, or "(off)" when it is unset or empty. */
 static void injectmouse_get_str(const knob_desc_t *k, char *buf, size_t cap) {
-    const char *env = k->env ? getenv(k->env) : NULL;
+    const char *env = k->env ? op_envrow_get(k->env) : NULL;
     snprintf(buf, cap, "%s", (env && *env) ? env : "(off)");
 }
 
@@ -3862,14 +3862,14 @@ void knob_registry_init(const struct openpete_options *opts) {
             if (opts->devui_open >= 0) {
                 k->stored_num = opts->devui_open ? 1 : 0;
             } else {
-                const char *e = getenv("OPENPETE_DEVUI_OPEN");
+                const char *e = op_envrow_get("OPENPETE_DEVUI_OPEN");
                 k->stored_num = (e && *e && *e != '0') ? 1 : 0;
             }
         } else if (!strcmp(k->id, "record_fps_overlay")) {
             if (opts->record_fps_overlay >= 0) {
                 k->stored_num = opts->record_fps_overlay ? 1 : 0;
             } else {
-                const char *e = getenv("OPENPETE_FPS_IN_RECORD");
+                const char *e = op_envrow_get("OPENPETE_FPS_IN_RECORD");
                 k->stored_num = (e && *e && *e != '0') ? 1 : 0;
             }
         } else if (!strcmp(k->id, "renderer")) {

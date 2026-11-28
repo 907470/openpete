@@ -4,6 +4,7 @@
 // present thread to show on their instants.
 
 #include "eager.h"
+#include "openpete_env_rows.h"
 #include "host_loop_internal.h"
 #include "run_internal.h"
 
@@ -284,7 +285,7 @@ int eager_hold_done(void)
     static int armed = -1;
     static op_time_t until;
     if (armed < 0) {
-        const char* e = getenv("OPENPETE_EAGER_HOLD_S");
+        const char* e = op_envrow_get("OPENPETE_EAGER_HOLD_S");
         armed = (e && *e) ? 1 : 0;
         until = op_now() + (op_time_t)(armed ? atof(e) * 1e9 : 0); /* clock-guard: wall */
         if (armed) OPL_INFO_F("eager", "held off for %.3f s (OPENPETE_EAGER_HOLD_S)", atof(e));
@@ -311,33 +312,33 @@ static void eager_init(void) OP_REQUIRES(sim)
     static int inited;
     if (inited) return;
     inited = 1;
-    const char *p = getenv("OPENPETE_EAGER_POLICY");
+    const char *p = op_envrow_get("OPENPETE_EAGER_POLICY");
     s_eager.policy = (p && !strcmp(p, "greedy")) ? 1 : 0;
-    const char *l = getenv("OPENPETE_EAGER_LEVEL");
+    const char *l = op_envrow_get("OPENPETE_EAGER_LEVEL");
     s_eager.pinned = (l && *l) ? atoi(l) : 0;
     if (s_eager.pinned > 0) s_eager.level = s_eager.ladder.level = s_eager.pinned;
-    const char *f = getenv("OPENPETE_EAGER_AFFORD");
+    const char *f = op_envrow_get("OPENPETE_EAGER_AFFORD");
     s_eager.afford_pin = (f && *f) ? atoi(f) : 0;
-    const char *cap = getenv("OPENPETE_EAGER_CAP");
+    const char *cap = op_envrow_get("OPENPETE_EAGER_CAP");
     s_eager.cap_on = !(cap && *cap == '0');
     if (!s_eager.cap_on) OPL_INFO_F("eager", "%s", "presenter cap off (OPENPETE_EAGER_CAP=0)");
-    const char *ab = getenv("OPENPETE_EAGER_CAP_AB");
+    const char *ab = op_envrow_get("OPENPETE_EAGER_CAP_AB");
     s_eager.ab.window = (ab && *ab) ? (op_time_t)atoll(ab) * 1000000 : 0;
-    const char *abn = getenv("OPENPETE_EAGER_CAP_AB_NULL");
+    const char *abn = op_envrow_get("OPENPETE_EAGER_CAP_AB_NULL");
     s_eager.ab.null_ab = abn && *abn && *abn != '0';
     s_eager.ab.cap_cfg = s_eager.cap_on;
-    const char *g = getenv("OPENPETE_EAGER_LAG_US");
+    const char *g = op_envrow_get("OPENPETE_EAGER_LAG_US");
     s_eager.lag_pin = (g && *g) ? (op_time_t)atoll(g) * 1000 : 0;
-    const char *rw = getenv("OPENPETE_EAGER_REWARM");
+    const char *rw = op_envrow_get("OPENPETE_EAGER_REWARM");
     s_eager.rewarm_on = !(rw && *rw == '0');
-    const char *re = getenv("OPENPETE_EAGER_REWARM_EDGE");
+    const char *re = op_envrow_get("OPENPETE_EAGER_REWARM_EDGE");
     s_eager.rewarm_edge_on = re && *re && *re != '0';
     s_eager.edges_seen = openpete_native_level_edges();
-    const char *cs = getenv("OPENPETE_EAGER_COUNT_SPARE");
+    const char *cs = op_envrow_get("OPENPETE_EAGER_COUNT_SPARE");
     if (cs && *cs && atoi(cs) >= 0) s_eager.count_spare = atoi(cs);
-    const char *cr = getenv("OPENPETE_EAGER_COUNT_RUNS");
+    const char *cr = op_envrow_get("OPENPETE_EAGER_COUNT_RUNS");
     if (cr && *cr && atoi(cr) >= 1) s_eager.count_runs = atoi(cr);
-    const char *rp = getenv("OPENPETE_EAGER_REPLAN");
+    const char *rp = op_envrow_get("OPENPETE_EAGER_REPLAN");
     s_eager.replan_on = !(rp && *rp == '0');
     if (!s_eager.replan_on) OPL_INFO_F("eager", "free-span re-plan off (OPENPETE_EAGER_REPLAN=0)");
     if (s_eager.count_spare != EAGER_COUNT_SPARE || s_eager.count_runs != EAGER_COUNT_RUNS)
@@ -568,7 +569,7 @@ static void eager_plan_dbg(op_time_t now, op_time_t first_in, op_time_t end_in, 
                            op_time_t budget, int afford)
 {
     static int dbg = -1;
-    if (dbg < 0) { const char *e = getenv("OPENPETE_EAGER_DBG"); dbg = (e && *e) ? atoi(e) : 0; }
+    if (dbg < 0) { const char *e = op_envrow_get("OPENPETE_EAGER_DBG"); dbg = (e && *e) ? atoi(e) : 0; }
     if (dbg <= 0) return;
     if (s_eager.span_cut || s_eager.level != s_eager.dbg_level || s_eager.level != s_eager.ladder.level ||
         s_eager.tick_late > 0) {
@@ -1343,7 +1344,7 @@ static int eager_produce(op_time_t deadline, op_time_t period) OP_REQUIRES(sim)
         if (!canonical && now + tail > deadline) {
             s_eager.stop = OP_EAGER_CUT_DEADLINE;
             static int dbg = -1;
-            if (dbg < 0) { const char *e = getenv("OPENPETE_EAGER_DBG"); dbg = (e && *e && *e != '0'); }
+            if (dbg < 0) { const char *e = op_envrow_get("OPENPETE_EAGER_DBG"); dbg = (e && *e && *e != '0'); }
             if (dbg) fprintf(stderr, "[eager f=%u] stop: %d/%d produced, deadline in %.2fms, tail %.3fms\n",
                              openpete_frame, s_eager.i, s_eager.n, (double)(deadline - now) / 1e6, (double)tail / 1e6);
             break;

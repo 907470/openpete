@@ -933,7 +933,7 @@ static int run_mip_minify(rhi_device *dev, rhi_buffer *vb)
     bool ok = mm_case(dev, pipe, vb, SC_W, SC_H);
     ok &= mm_case(dev, pipe, vb, SC_W - 3, SC_H - 1);
     printf("rhi_smoketest: mip minify: %s\n", ok ? "PASS" : "FAIL");
-    if (getenv("OPENPETE_SMOKE_MIP_TIMING")) mm_timing(dev);
+    if (rhi_env("OPENPETE_SMOKE_MIP_TIMING")) mm_timing(dev);
     rhi_wait_idle(dev);
     rhi_destroy_pipeline(dev, pipe);
     return ok ? 0 : 1;
@@ -945,7 +945,7 @@ static int run_mip_minify(rhi_device *dev, rhi_buffer *vb)
  * @return Its value, or NULL when unset. */
 static const char *smoke_knob(const char *name)
 {
-    const char *v = getenv(name);
+    const char *v = rhi_env(name);
     if (!v && strcmp(name, "OPENPETE_GPU_TIMERS") == 0) return "1";
     return v;
 }

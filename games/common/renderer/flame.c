@@ -24,6 +24,7 @@
 // (--renderer vk; scene feed); inert fall-through otherwise.
 
 #include "feature_registry.h"
+#include "openpete_env_rows.h"
 #include "psx_runtime_internal.h"   /* full CPUState (gte_ctrl, read_word, a0..) */
 #include "openpete_native_render.h"
 #include "openpete_log.h"  /* OPL_ERROR_F - ABR/blend FIXME runtime alarms */
@@ -547,7 +548,7 @@ static void flame_build_strip(CPUState* cpu) {
     double ofx = v->ofx, ofy = v->ofy;
 
     static int dbg = -1;
-    if (dbg < 0) { const char* e = getenv("OPENPETE_FLAME_DEBUG"); dbg = (e && *e && *e != '0'); }
+    if (dbg < 0) { const char* e = op_envrow_get("OPENPETE_FLAME_DEBUG"); dbg = (e && *e && *e != '0'); }
     static int dbg_n = 0;
     int do_dbg = dbg && dbg_n < 3;
 
@@ -814,7 +815,7 @@ static void flame_feed_native(CPUState* cpu, int slot, const char* src) OP_REQUI
 static int flame_verify_enabled(void) {
     OP_ROLE_ASSERT(sim);
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_FLAME_VERIFY"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_FLAME_VERIFY"); v = (e && *e && *e != '0'); }
     return v;
 }
 /** @brief First VBL at which the verify dump and comparison run.
@@ -824,7 +825,7 @@ static int flame_verify_enabled(void) {
  * @return The VBL number. */
 static unsigned flame_verify_frame(void) {
     static unsigned f = 0xFFFFFFFFu;
-    if (f == 0xFFFFFFFFu) { const char* e = getenv("OPENPETE_FLAME_VERIFY_FRAME"); f = e ? (unsigned)strtoul(e, NULL, 0) : 0; }
+    if (f == 0xFFFFFFFFu) { const char* e = op_envrow_get("OPENPETE_FLAME_VERIFY_FRAME"); f = e ? (unsigned)strtoul(e, NULL, 0) : 0; }
     return f;
 }
 

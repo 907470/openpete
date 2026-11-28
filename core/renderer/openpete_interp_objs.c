@@ -10,6 +10,7 @@
  */
 
 #include "openpete_interp_objs.h"
+#include "openpete_env_rows.h"
 #include "openpete_interp.h"   /* openpete_interp_enabled() - shared gate */
 #include "openpete_time.h"     /* op_now() - per-object distinct-roll timestamps */
 
@@ -209,7 +210,7 @@ static uint32_t s_unshown_replaced;   /* cumulative unshown-spawn replacements *
 int openpete_interp_objs_keylog(void) {
     static int s_keylog = -1;
     if (s_keylog < 0) {
-        const char* e = getenv("OPENPETE_INTERP_OBJS_KEYLOG");
+        const char* e = op_envrow_get("OPENPETE_INTERP_OBJS_KEYLOG");
         s_keylog = (e && *e && *e != '0') ? 1 : 0;
     }
     return s_keylog;
@@ -236,7 +237,7 @@ unsigned long openpete_interp_objs_collisions(void) { return s_collisions; }
  * @param len The captured length. */
 static void collision_note(const openpete_interp_obj_t* e, uint32_t len) {
     static int on = -1;
-    if (on < 0) { const char* v = getenv("OPENPETE_INTERP_OBJS_COLLIDE"); on = (v && *v && *v != '0'); }
+    if (on < 0) { const char* v = op_envrow_get("OPENPETE_INTERP_OBJS_COLLIDE"); on = (v && *v && *v != '0'); }
     s_collisions++;
     if (on && s_collisions <= 2000ul)
         fprintf(stderr, "[interp-collide] f=%u key=%08x held_len=%u new_len=%u n=%lu\n",

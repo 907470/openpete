@@ -10,6 +10,7 @@
  * Host-side only; nothing here reads or writes PSX RAM.
  */
 #include "openpete_tile_census.h"
+#include "openpete_env_rows.h"
 #include "openpete_atomic_file.h"
 #include "openpete_log.h"
 #include "openpete_thread_roles.h"
@@ -141,7 +142,7 @@ int tile_census_on(void)
     static OP_ONCE_INT on = -1;
     int v = op_once_int_get(&on);
     if (v < 0) {
-        const char *e = getenv("OPENPETE_TILE_CENSUS");
+        const char *e = op_envrow_get("OPENPETE_TILE_CENSUS");
         v = op_once_int_fill(&on, (e && *e && strcmp(e, "0") != 0) ? 1 : 0);
     }
     return v;
@@ -151,7 +152,7 @@ int tile_census_on(void)
  * @return The tree text. */
 static const char *census_tree(void)
 {
-    const char *e = getenv("OPENPETE_TILE_CENSUS");
+    const char *e = op_envrow_get("OPENPETE_TILE_CENSUS");
     if (!e || strlen(e) != 40) return "unrecorded";
     for (const char *p = e; *p; p++)
         if (!((*p >= '0' && *p <= '9') || (*p >= 'a' && *p <= 'f'))) return "unrecorded";

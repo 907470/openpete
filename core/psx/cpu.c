@@ -12,6 +12,7 @@
 #define _GNU_SOURCE   /* memfd_create */
 #endif
 #include "openpete_psx.h"
+#include "openpete_env_rows.h"
 #include "openpete_cdrom_mmio.h"
 #include "openpete_memcard.h"
 #include "openpete_log.h"
@@ -125,7 +126,7 @@ static void present_ro_segv(int sig, siginfo_t* si, void* uc) {
 static void present_ro_init(void) {
     static OP_ONCE_INT s_read = -1;
     if (op_once_int_get(&s_read) >= 0) return;
-    const char* e = getenv("OPENPETE_PRESENT_RAM_ASSERT");
+    const char* e = op_envrow_get("OPENPETE_PRESENT_RAM_ASSERT");
     if (!op_once_int_fill(&s_read, (e && *e && *e != '0') ? 1 : 0)) return;
     const int fd = memfd_create("openpete-guest-ram", 0);
     if (fd < 0) { OPL_WARN_F("present-ram", "%s", "memfd_create failed: write refusal off"); return; }
@@ -385,7 +386,7 @@ static void mirror_census_emit(FILE* f) {
 /** @brief Report the mirror site census at exit to stderr and, when OPENPETE_MIRROR_CENSUS is a path, to that file. */
 static void mirror_census_report(void) {
     mirror_census_emit(stderr);
-    const char* e = getenv("OPENPETE_MIRROR_CENSUS");
+    const char* e = op_envrow_get("OPENPETE_MIRROR_CENSUS");
     if (e && strcmp(e, "1") != 0) {
         FILE* f = fopen(e, "a");
         if (f) { mirror_census_emit(f); fclose(f); }
@@ -799,7 +800,7 @@ static void census_report(void) {
     const char* control[CP_POOLS];
     for (unsigned p = 0; p < CP_POOLS; p++) control[p] = census_probe(p, probe[p]);
     census_emit(stderr, &before, probe, control);
-    const char* e = getenv("OPENPETE_ARENA_CENSUS");
+    const char* e = op_envrow_get("OPENPETE_ARENA_CENSUS");
     if (e && strcmp(e, "1") != 0) {
         FILE* f = fopen(e, "a");
         if (f) { census_emit(f, &before, probe, control); fclose(f); }
@@ -811,12 +812,12 @@ static void census_init(void) {
     static int armed = 0;
     if (armed) return;
     armed = 1;
-    const char* m = getenv("OPENPETE_MIRROR_CENSUS");
+    const char* m = op_envrow_get("OPENPETE_MIRROR_CENSUS");
     if (m && *m && *m != '0') {
         s_mc_on = 1;
         atexit(mirror_census_report);
     }
-    const char* e = getenv("OPENPETE_ARENA_CENSUS");
+    const char* e = op_envrow_get("OPENPETE_ARENA_CENSUS");
     if (!e || !*e || *e == '0') return;
     s_census_on = 1;
     atexit(census_report);

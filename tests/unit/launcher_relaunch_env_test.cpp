@@ -6,16 +6,18 @@
  * changed or removed is left at its entry state and named as reverted; the
  * carried variable takes its new value; Windows names fold case. Then two
  * sessions through the real config layer: the entry snapshot is taken with
- * relaunch_process_environment, game A's full stage exports its global and
- * [game.spyro-1.env] values into the process, and the relaunch environment
- * holds neither. The process environment is then replaced by that
- * environment (as execve gives it) and game B's full stage resolves its own
- * [game.spyro-2.env] value, and leaves a variable only A's scope sets
- * unset; the inherited environment, the control, shows A's value outranking
- * B's. On POSIX the computed list is handed to execve of /bin/sh, which
- * prints what the new image sees. */
+ * relaunch_process_environment, game A's full stage publishes its global
+ * and [game.spyro-1.env] values in the variable store and writes none of
+ * them to the process, so the relaunch environment reverts nothing. The
+ * process environment is then replaced by that environment (as execve
+ * gives it) and game B's full stage resolves its own [game.spyro-2.env]
+ * value, and leaves a variable only A's scope sets unset; the control, an
+ * environment that carries A's values as exported variables, shows A's
+ * value outranking B's. On POSIX the computed list is handed to execve of
+ * /bin/sh, which prints what the new image sees. */
 #include "launcher_relaunch_env.h"
 #include "openpete_config.h"
+#include "openpete_env_rows.h"
 #include "openpete_keymap.h"
 
 #include <cstdio>
@@ -115,12 +117,21 @@ void set_process_environment(const std::vector<std::string>& vars) {
     for (const std::string& kv : vars) putenv(strdup(kv.c_str()));
 }
 
-/** @brief Return a variable's value in the process, or "(unset)".
+/** @brief Return a variable's value in the process environment, or "(unset)".
  *
  * @param name The variable.
  * @return The value. */
 std::string env_of(const char* name) {
     const char* v = std::getenv(name);
+    return v ? v : "(unset)";
+}
+
+/** @brief Return a variable's value as the program reads it (the variable store, else the process environment), or "(unset)".
+ *
+ * @param name The variable.
+ * @return The value. */
+std::string read_of(const char* name) {
+    const char* v = op_envrow_get(name);
     return v ? v : "(unset)";
 }
 
@@ -131,7 +142,7 @@ constexpr const char* kBody =
     "[game.spyro-1.env]\nOPENPETE_TEXPACK_DIR = \"packs-a\"\nOPENPETE_MODS = \"mods-a\"\n"
     "[game.spyro-2.env]\nOPENPETE_MODS = \"mods-b\"\n";
 
-/** @brief Check two sessions through the config layer: A's exports are not in the relaunch environment, and B resolves its own values in it. */
+/** @brief Check two sessions through the config layer: A's values never reach the process environment, and B resolves its own values in the relaunch environment. */
 void case_two_sessions() {
     for (const char* n : {"OPENPETE_NOTEX", "OPENPETE_TEXPACK_DIR", "OPENPETE_MODS", "OPENPETE_LAUNCHER_RETURN"})
         unsetenv(n);
@@ -139,32 +150,38 @@ void case_two_sessions() {
     check(!entry.empty(), "two sessions: the entry snapshot holds the process environment");
 
     check(full_stage("spyro-1", kBody) >= 0, "session A: the full stage resolves");
-    check(env_of("OPENPETE_TEXPACK_DIR") == "packs-a" && env_of("OPENPETE_MODS") == "mods-a" &&
-              env_of("OPENPETE_NOTEX") == "1",
-          "session A: the full stage exports A's scope and the global [env] into the process");
+    check(read_of("OPENPETE_TEXPACK_DIR") == "packs-a" && read_of("OPENPETE_MODS") == "mods-a" &&
+              read_of("OPENPETE_NOTEX") == "1",
+          "session A: the full stage publishes A's scope and the global [env] in the store");
+    check(env_of("OPENPETE_TEXPACK_DIR") == "(unset)" && env_of("OPENPETE_MODS") == "(unset)" &&
+              env_of("OPENPETE_NOTEX") == "(unset)",
+          "session A: the full stage writes nothing to the process environment");
     const std::vector<std::string> after_a = relaunch_process_environment();
 
     const RelaunchEnv r = relaunch_environment(entry, after_a, "OPENPETE_LAUNCHER_RETURN=1:spyro-1", false);
-    check(r.reverted == std::vector<std::string>{"OPENPETE_MODS", "OPENPETE_NOTEX", "OPENPETE_TEXPACK_DIR"},
-          "relaunch: the reverted names are A's exports: got " + join(r.reverted));
+    check(r.reverted.empty(), "relaunch: no variable to revert: got " + join(r.reverted));
     for (const char* n : {"OPENPETE_NOTEX", "OPENPETE_TEXPACK_DIR", "OPENPETE_MODS"})
         check(!relaunch_env_find(r.vars, n, false), std::string("relaunch: ") + n + " is not handed to the new image");
     check(r.vars.size() == entry.size() + 1, "relaunch: the entry's variables and the carried one");
 
-    /* Control: the session environment inherited whole, as before the fix. */
-    set_process_environment(after_a);
+    /* Control: a session environment carrying A's values as exported
+     * variables, as a full stage that wrote the environment left it. */
+    std::vector<std::string> exported = after_a;
+    exported.push_back("OPENPETE_MODS=mods-a");
+    exported.push_back("OPENPETE_TEXPACK_DIR=packs-a");
+    set_process_environment(exported);
     check(full_stage("spyro-2", kBody) >= 0, "control: session B resolves");
-    const bool control_leaks = env_of("OPENPETE_MODS") == "mods-a" && env_of("OPENPETE_TEXPACK_DIR") == "packs-a";
-    check(control_leaks, "control: the inherited environment carries A's scope into B (mods " +
-                             env_of("OPENPETE_MODS") + ", texpack " + env_of("OPENPETE_TEXPACK_DIR") + ")");
+    const bool control_leaks = read_of("OPENPETE_MODS") == "mods-a" && read_of("OPENPETE_TEXPACK_DIR") == "packs-a";
+    check(control_leaks, "control: exported variables carry A's scope into B (mods " +
+                             read_of("OPENPETE_MODS") + ", texpack " + read_of("OPENPETE_TEXPACK_DIR") + ")");
 
     set_process_environment(r.vars);
     check(env_of("OPENPETE_LAUNCHER_RETURN") == "1:spyro-1", "session B: the carried variable arrives");
     check(full_stage("spyro-2", kBody) >= 0, "session B resolves");
-    check(env_of("OPENPETE_MODS") == "mods-b", "session B: its own scope's value wins, got " + env_of("OPENPETE_MODS"));
-    check(env_of("OPENPETE_TEXPACK_DIR") == "(unset)",
-          "session B: a variable only A's scope sets stays unset, got " + env_of("OPENPETE_TEXPACK_DIR"));
-    check(env_of("OPENPETE_NOTEX") == "1", "session B: the global [env] value still applies");
+    check(read_of("OPENPETE_MODS") == "mods-b", "session B: its own scope's value wins, got " + read_of("OPENPETE_MODS"));
+    check(read_of("OPENPETE_TEXPACK_DIR") == "(unset)",
+          "session B: a variable only A's scope sets stays unset, got " + read_of("OPENPETE_TEXPACK_DIR"));
+    check(read_of("OPENPETE_NOTEX") == "1", "session B: the global [env] value still applies");
 
     /* What execve hands the new image, read back by a child shell. */
     std::vector<char*> ev;

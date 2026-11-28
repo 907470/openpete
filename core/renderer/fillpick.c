@@ -4,6 +4,7 @@
 // (games/common/renderer/terrain.c).
 
 #include "openpete_fillpick.h"
+#include "openpete_env_rows.h"
 #include "openpete_atomic_file.h"
 #include "openpete_log.h"
 
@@ -95,7 +96,7 @@ int openpete_fillpick_lookup(int level, int sec, int face) {
 
 const char* openpete_fillpick_session_path(void) {
     if (!s_path_ready) {
-        const char* e = getenv("OPENPETE_FILLPICK_OUT");
+        const char* e = op_envrow_get("OPENPETE_FILLPICK_OUT");
         snprintf(s_path, sizeof s_path, "%s", (e && *e) ? e : "fill-tags.session");
         s_path_ready = 1;
     }

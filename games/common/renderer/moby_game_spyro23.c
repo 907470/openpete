@@ -24,6 +24,7 @@
  */
 
 #include "renderer/moby_game.h"
+#include "openpete_env_rows.h"
 #include "renderer/moby_game_spyro23.h"   /* the per-game constants and the shared decoders */
 #include "renderer/moby.h"            /* the simple models' shared emit */
 #include "renderer/native_gte.h"       /* ngte_read_matrix, ngte_mac, ngte_mat_mul3, ngte_dpcs_ch */
@@ -221,7 +222,7 @@ int s23_decode_faces_stride(CPUState* cpu, uint32_t fb, uint32_t bytecount,
      * colour divergence can be tested against the bit that would explain it. */
     {
         static int s_fb = -1;
-        if (s_fb < 0) { const char* e = getenv("OPENPETE_MOBY_FACEBITS"); s_fb = (e && *e && *e != '0'); }
+        if (s_fb < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_FACEBITS"); s_fb = (e && *e && *e != '0'); }
         if (s_fb) {
             int tris = 0, b4 = 0, b5 = 0;
             for (int i = 0; i < n; i++) {
@@ -591,7 +592,7 @@ static void s23_env_face_uv(CPUState* cpu, uint32_t moby, const moby_face_rec_t*
  * @return 1 for IR0 from the vertex colour sum, 0 for the per-moby IR0. */
 static int s23_mode0_ir0_sum(void) {
     static int s = -2;
-    if (s == -2) { const char* e = getenv("OPENPETE_MOBY_MODE0_IR0_SUM");
+    if (s == -2) { const char* e = op_envrow_get("OPENPETE_MOBY_MODE0_IR0_SUM");
                    s = (e && *e) ? (*e != '0') : -1; }
     return s >= 0 ? s : moby_game_s23.mode0_ir0_from_colour_sum;
 }
@@ -613,7 +614,7 @@ static int s23_mode0_ir0_sum(void) {
  * @return 1 when the word selects the tint, else 0. */
 static int s23_material_tint(uint32_t mat, int fc[3], int* ir0) {
     static int s_off = -1;
-    if (s_off < 0) { const char* e = getenv("OPENPETE_MOBY_TINT_OFF"); s_off = (e && *e && *e != '0'); }
+    if (s_off < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_TINT_OFF"); s_off = (e && *e && *e != '0'); }
     if (s_off || ((mat >> 28) & 7u) != 3u) return 0;
     fc[0] = (int)((mat <<  4) & 0xFF0u);   /* sll 4,  andi 0xFF0 -> ctc2 RFC */
     fc[1] = (int)((mat >>  4) & 0xFF0u);   /* srl 4,  andi 0xFF0 -> ctc2 GFC */
@@ -629,7 +630,7 @@ static int s23_material_tint(uint32_t mat, int fc[3], int* ir0) {
  * @return 1 when set, else 0. */
 static int s23_mirror_disabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_MIRROR_OFF"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_MIRROR_OFF"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -660,7 +661,7 @@ static int s23_record_face_sign(uint32_t mat) {
  * @return 1 when set, else 0. */
 static int s23_water_plane_disabled(void) {
     static int v = -1;
-    if (v < 0) { const char* e = getenv("OPENPETE_MOBY_VERIFY_NOPLANE"); v = (e && *e && *e != '0'); }
+    if (v < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_VERIFY_NOPLANE"); v = (e && *e && *e != '0'); }
     return v;
 }
 
@@ -709,7 +710,7 @@ static int s23_water_plane(CPUState* cpu, uint32_t mat, uint32_t moby, uint32_t 
     /* OPENPETE_MOBY_WPLANE_CENSUS=1: one line per split record per walk pass,
      * the census of the mobys a corpus tile draws split. */
     static int s_cen = -1;
-    if (s_cen < 0) { const char* e = getenv("OPENPETE_MOBY_WPLANE_CENSUS"); s_cen = (e && *e && *e != '0'); }
+    if (s_cen < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_WPLANE_CENSUS"); s_cen = (e && *e && *e != '0'); }
     if (s_cen)
         fprintf(stderr, "[moby-wplane vbl=%u key=%u] moby=%08X cls=%03X mat=%08X plane=%.0f drop=%d\n",
                 openpete_frame, openpete_feed_key_now(), moby, cpu->read_half(moby + game_layout.moby.class_off) & 0xFFFu,
@@ -1423,7 +1424,7 @@ static _Atomic(long) s_simple_base_exact[2], s_simple_base_kept[2];
  * @return Nonzero when the record's base is kept. */
 static int s23_simple_record_base_forced(void) {
     static _Atomic(int) s = -1;
-    if (s < 0) { const char* e = getenv("OPENPETE_SIMPLE_RECORD_BASE"); s = (e && *e && *e != '0'); }
+    if (s < 0) { const char* e = op_envrow_get("OPENPETE_SIMPLE_RECORD_BASE"); s = (e && *e && *e != '0'); }
     return s;
 }
 
@@ -1484,7 +1485,7 @@ static int s23_simple_base(CPUState* cpu, int r, int bracketed, const double dmo
 static void s23_simple_base_census(void) {
     static _Atomic(int) on = -1;
     static _Atomic(unsigned) last = ~0u;
-    if (on < 0) { const char* e = getenv("OPENPETE_SIMPLE_BASE_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_SIMPLE_BASE_CENSUS"); on = (e && *e && *e != '0'); }
     if (!on || last == openpete_frame) return;
     last = openpete_frame;
     fprintf(stderr, "[simple-base vbl=%u] canon exact=%ld kept=%ld sub exact=%ld kept=%ld\n", openpete_frame,
@@ -1900,7 +1901,7 @@ static double s23_matrix_stretch(const float R[3][3]) {
  * @return 1 when s23_simple_postrace prints for some class. */
 static int s23_postrace_on(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_MOBY_POSTRACE_CLS"); on = e && strtol(e, NULL, 0) >= 0; }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_MOBY_POSTRACE_CLS"); on = e && strtol(e, NULL, 0) >= 0; }
     return on;
 }
 
@@ -1921,7 +1922,7 @@ static int s23_postrace_on(void) {
 static void s23_simple_postrace(CPUState* cpu, uint32_t moby, const float (*vscr)[2], int nv,
                                 const int R[3][3], uint32_t rot, const double dmob[3]) {
     static int s_cls = -2;
-    if (s_cls == -2) { const char* e = getenv("OPENPETE_MOBY_POSTRACE_CLS"); s_cls = e ? (int)strtol(e, NULL, 0) : -1; }
+    if (s_cls == -2) { const char* e = op_envrow_get("OPENPETE_MOBY_POSTRACE_CLS"); s_cls = e ? (int)strtol(e, NULL, 0) : -1; }
     /* The class read stays inside the enable: the decode calls this per
      * record per present. */
     if (s_cls < 0) return;
@@ -3323,7 +3324,7 @@ static int cutpath_continues(const double step[3], double len, const double seg[
 static void cutpath_census(uint32_t moby, const int32_t pp[3], const int32_t cp[3], int located,
                            double len, const double nb[2], const double cs[2], int jump) {
     static int s_on = -1;
-    if (s_on < 0) { const char* e = getenv("OPENPETE_CUTPATH_CENSUS"); s_on = (e && *e && *e != '0'); }
+    if (s_on < 0) { const char* e = op_envrow_get("OPENPETE_CUTPATH_CENSUS"); s_on = (e && *e && *e != '0'); }
     if (!s_on) return;
     /* The verdict is taken at the capture and again on presents. */
     static uint32_t s_moby[64], s_pos[64];

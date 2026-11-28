@@ -7,6 +7,7 @@
 // The panel's fill follows the sky: it fades in with the first dome and is
 // not drawn over the flat background, where the text draws alone.
 #include "launcher_internal.h"
+#include "openpete_env_rows.h"
 #include "launcher_shapes.h"
 #include "launcher_sky.h"
 
@@ -89,7 +90,7 @@ void measure(Line& l, float wrap) {
  * NSWorkspace on macOS. A failure is logged.
  * @param url The URL. */
 void open_url(const char* url) {
-    const char* stub = getenv("OPENPETE_LAUNCHER_OPEN_URL_STUB");
+    const char* stub = op_envrow_get("OPENPETE_LAUNCHER_OPEN_URL_STUB");
     if (stub && *stub && *stub != '0') {
         OPL_INFO_F("launcher", "error panel link: opened %s (stubbed: nothing opened)", url);
         return;

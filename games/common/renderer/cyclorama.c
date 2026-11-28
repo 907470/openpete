@@ -30,6 +30,7 @@
 // cyclorama_native_extract_faded, which transition.c feeds.
 
 #include "feature_registry.h"
+#include "openpete_env_rows.h"
 #include "psx_runtime_internal.h"   /* full CPUState (gte_ctrl, a0/a1/a2, read_word) */
 #include "openpete_psx.h"
 #include "openpete_subtick_view.h"  /* openpete_subtick_host_span (present-time DRAWENV read) */
@@ -271,7 +272,7 @@ static void cyc_capture_visibility(CPUState* cpu) OP_REQUIRES(sim) {
  * @param cpu The guest CPU state, read only. */
 static void cyc_vis_census(CPUState* cpu) OP_REQUIRES(sim) {
     static int on OP_GUARDED_BY(sim) = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_SKY_VIS_CENSUS"); on = e && *e == '1'; }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_SKY_VIS_CENSUS"); on = e && *e == '1'; }
     if (!on || !game_layout.env.vis_aspect_independent || !game_layout.cyc.visibility) return;
     sector_pvs_tree_refresh(&s_sky_tree, cpu, cpu->read_word(game_layout.cyc.occ_groups));
     const uint32_t xe = game_layout.cam.xform_end;
@@ -737,7 +738,7 @@ static void hex_dump(CPUState* cpu, uint32_t a0, uint32_t a1, uint32_t a2,
 static int cyc_verify_enabled(void) {
     OP_ROLE_ASSERT(sim);
     static int s OP_GUARDED_BY(sim) = -1;   /* thread-roles: read by the hook bracket on sim */
-    if (s < 0) { const char* v = getenv("OPENPETE_CYC_VERIFY"); s = (v && v[0] && v[0] != '0') ? 1 : 0; }
+    if (s < 0) { const char* v = op_envrow_get("OPENPETE_CYC_VERIFY"); s = (v && v[0] && v[0] != '0') ? 1 : 0; }
     return s;
 }
 /** @brief First VBL at which the float-versus-GTE comparison runs.
@@ -747,7 +748,7 @@ static int cyc_verify_enabled(void) {
 static unsigned cyc_verify_frame(void) OP_REQUIRES(sim) {
     static unsigned f OP_GUARDED_BY(sim) = 0;  /* thread-roles: read by the sky-draw hook on sim */
     static int init OP_GUARDED_BY(sim) = 0;    /* thread-roles: read by the sky-draw hook on sim */
-    if (!init) { const char* v = getenv("OPENPETE_CYC_VERIFY_FRAME"); f = v ? (unsigned)atoi(v) : 2000u; init = 1; }
+    if (!init) { const char* v = op_envrow_get("OPENPETE_CYC_VERIFY_FRAME"); f = v ? (unsigned)atoi(v) : 2000u; init = 1; }
     return f;
 }
 
@@ -1061,7 +1062,7 @@ static int cur_db_shown_content(int disp[4]) {
  * @return 1 when every repeat present logs its site, env and verdict. */
 static int repeat_census_on(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_REPEAT_CENSUS"); on = (e && *e && *e != '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_REPEAT_CENSUS"); on = (e && *e && *e != '0'); }
     return on;
 }
 
@@ -1070,7 +1071,7 @@ static int repeat_census_on(void) {
  * @return 0 under OPENPETE_REPEAT_SHOWN=0, else 1. */
 static int repeat_shown_on(void) {
     static int on = -1;
-    if (on < 0) { const char* e = getenv("OPENPETE_REPEAT_SHOWN"); on = !(e && *e == '0'); }
+    if (on < 0) { const char* e = op_envrow_get("OPENPETE_REPEAT_SHOWN"); on = !(e && *e == '0'); }
     return on;
 }
 
