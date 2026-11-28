@@ -1535,6 +1535,24 @@ if(OPENPETE_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/CMake
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
     endforeach()
 
+    # Moby sub-tick presence. Per row of
+    # games/<slug>/corpus/moby-flick-corpus.manifest, one headless run with
+    # an intermediate present captured every tick of the span, and every
+    # animated moby's presence read per present: a moby drawn before and
+    # after a run of one to three presents and absent on that run is a flick.
+    # Fails on more flicks than the row's bound, vacuous on fewer drawn
+    # moby-presents than its floor.
+    foreach(_flick_game spyro-1 spyro-2 spyro-3)
+        add_test(NAME moby_flick_${_flick_game}
+                 COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/harness/check_moby_flick.sh
+                         --game ${_flick_game} --build-dir=${CMAKE_BINARY_DIR})
+        set_tests_properties(moby_flick_${_flick_game} PROPERTIES
+            LABELS "presentation;moby"
+            TIMEOUT 900
+            SKIP_RETURN_CODE 64
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    endforeach()
+
     # Moby sub-tick pose cache. One headless capture per game with sixteen
     # sub-tick re-extracts at each of two VBLs under OPENPETE_MOBY_POSE_CACHE=2:
     # every decode the cache would read back decodes again and compares its

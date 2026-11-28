@@ -379,7 +379,11 @@ int openpete_interp_objs_capture_serial(uint32_t key, const void* data, uint32_t
          * byte-identical to last tick's curr means the game logic did not
          * advance the object (30 Hz logic on a 60 Hz VBL), so prev stays
          * pinned to the last distinct state. Rolling here would lose the real
-         * prev and the object would lead the deduped camera ring. */
+         * prev and the object would lead the deduped camera ring.
+         * A shown tick also clears curr_unshown: the state curr holds has
+         * now been drawn, so a later change pairs from it (rolls) rather
+         * than replacing it as an unshown spawn's curr. */
+        if (shown) e->curr_unshown = 0;
         e->seen         = 1;
         e->curr_seen_ns = objs_tick_stamp();
         return 0;                     /* unchanged - keep prev/curr + their roll timestamps */

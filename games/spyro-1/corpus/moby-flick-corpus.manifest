@@ -1,0 +1,12 @@
+# moby-flick-corpus.manifest - rows of tests/harness/check_moby_flick.sh.
+#   <name> | <lo>-<hi> | drawn=<n> [flick=<n>] [lod=original|extended] [| <launch>]
+#   name   a movie under games/spyro-1/bk2 (with .bk2), or a label for a
+#          movie-less row whose launch field carries the scene
+#   span   intermediate-capture frames, two apart, at most 64
+#
+# Stone Hill from the level entry under extended LOD: the reveal draws
+# static mobys the game's cull starts drawing as Spyro closes in (classes
+# 0x14b, 0x0fa, 0x150, 0x156 and 0x1f5 at 1736-1762, the two class 0x00a
+# mobys at 1832; classes 0x0de and 0x0c2 at 2384-2422).
+stone-hill-entry.bk2 | 1730-1856 | drawn=600 lod=extended
+stone-hill-entry.bk2 | 2380-2506 | drawn=300 lod=extended

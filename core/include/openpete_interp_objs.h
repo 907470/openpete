@@ -66,7 +66,7 @@ typedef struct {
                           * (two back from curr) - enables cubic/pred1 interp
                           * with a centered start-tangent, else fall back to
                           * the linear prev->curr lerp. */
-    uint8_t  curr_unshown;  /* 1 iff curr was captured from a record that was not shown */
+    uint8_t  curr_unshown;  /* 1 iff no tick that captured curr's state showed the record */
     uint8_t  prev_unshown;  /* curr_unshown of the state prev holds, copied when curr rolls into prev */
     uint16_t blob_len;   /* valid bytes in prev/curr/prev2 (<= the registered size) */
     uint16_t curr_serial_off;  /* offset of the serial word the capture declared in curr, 0 = none */
@@ -160,7 +160,9 @@ void openpete_interp_objs_capture(uint32_t key, const void* data, uint32_t len);
 /** @brief Record object @p key's current blob, with whether the record was shown on this tick.
  *
  * openpete_interp_objs_capture with @p shown 1. With @p shown 0 the entry
- * remembers that curr holds a state that was not shown. A changed blob with
+ * remembers that curr holds a state that was not shown; an unchanged blob
+ * with @p shown 1 clears that mark, since the state curr holds was drawn on
+ * this tick. A changed blob with
  * @p shown 1 on an entry that has never rolled (have_prev 0) whose curr is
  * unshown replaces curr and keeps have_prev 0: a record spawned unshown and
  * placed into view on a later tick pairs from its placed state, so every

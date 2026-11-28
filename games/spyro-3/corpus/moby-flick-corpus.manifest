@@ -1,0 +1,10 @@
+# moby-flick-corpus.manifest - rows of tests/harness/check_moby_flick.sh.
+#   <name> | <lo>-<hi> | drawn=<n> [flick=<n>] [lod=original|extended] [| <launch>]
+#   name   a movie under games/spyro-3/bk2 (with .bk2), or a label for a
+#          movie-less row whose launch field carries the scene
+#   span   intermediate-capture VBLs, two apart, at most 64
+#
+# Dino Mines walk under extended LOD: the reveal draws mobys 80191db8,
+# 80191e10 and 80191e68 on ticks the game's cull leaves them undrawn.
+dino-mines-walk-scan.bk2 | 1600-1726 | drawn=1800 lod=extended
+dino-mines-walk-scan.bk2 | 2400-2526 | drawn=1300 lod=extended

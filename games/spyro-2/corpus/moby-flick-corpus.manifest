@@ -1,0 +1,13 @@
+# moby-flick-corpus.manifest - rows of tests/harness/check_moby_flick.sh.
+#   <name> | <lo>-<hi> | drawn=<n> [flick=<n>] [lod=original|extended] [| <launch>]
+#   name   a movie under games/spyro-2/bk2 (with .bk2), or a label for a
+#          movie-less row whose launch field carries the scene
+#   span   intermediate-capture VBLs, two apart, at most 64
+#
+# Skelos Badlands, the freecam closing on the class 0x047 eggs from about
+# 64k view-Z: extended LOD's reveal draws the static eggs from level load,
+# and the game's cull starts drawing each near 51k view-Z (ticks 989, 1009
+# and 1015, keys 1562, 1582 and 1588). The record change at that tick
+# restamped a reveal-drawn egg as a spawn, and the late switch dropped it from
+# the interval's presents: one flick per egg.
+skelos-egg-reveal | 1560-1686 | drawn=2000 lod=extended | --skip-to-level skelos_badlands --freecam-path @games/spyro-2/corpus/paths/skelos-egg-reveal.path
