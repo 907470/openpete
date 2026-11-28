@@ -918,6 +918,29 @@ function(openpete_add_game GAME_ID)
         add_executable(${_exe} ${_list_c} $<TARGET_OBJECTS:openpete_game_common> ${_objects})
         target_include_directories(${_exe} PRIVATE ${_common})
         _openpete_game_exe_link(${_exe})
+        if(IOS)
+            # iOS: an app bundle with file sharing on (Info.plist), so the player
+            # copies their own disc image in with the Files app. MoltenVK.framework
+            # is embedded (OPENPETE_MOLTENVK_FRAMEWORK, core/rhi/CMakeLists.txt)
+            # and loaded through SDL at run time.
+            string(REGEX REPLACE "^spyro([0-9])$" "Spyro \\1" _ios_title "${_tag}")
+            set_target_properties(${_exe} PROPERTIES
+                MACOSX_BUNDLE TRUE
+                MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/cmake/ios/Info.plist.in
+                MACOSX_BUNDLE_GUI_IDENTIFIER "com.example.openpete.${_tag}"
+                MACOSX_BUNDLE_BUNDLE_NAME "OpenPete ${_ios_title}"
+                MACOSX_BUNDLE_SHORT_VERSION_STRING "0.0.1"
+                MACOSX_BUNDLE_BUNDLE_VERSION "1"
+                XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "@executable_path/Frameworks"
+                XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+            if(OPENPETE_MOLTENVK_FRAMEWORK)
+                set_target_properties(${_exe} PROPERTIES
+                    XCODE_EMBED_FRAMEWORKS "${OPENPETE_MOLTENVK_FRAMEWORK}"
+                    XCODE_EMBED_FRAMEWORKS_CODE_SIGN_ON_COPY OFF)
+            else()
+                message(WARNING "OPENPETE_MOLTENVK_FRAMEWORK not set: the iOS app will not embed MoltenVK")
+            endif()
+        endif()
         if(G_MODULE_LINKAGE STREQUAL "static")
             target_link_libraries(${_exe} PRIVATE ${_module})
         else()
