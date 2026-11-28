@@ -342,10 +342,16 @@ int main(int argc, char** argv) {
         if (spyro1_splash_open() == 0) {
             const char* dropped = spyro1_splash_wait_for_disc();
             if (!dropped) return 0;   /* user closed the window */
+#if defined(__APPLE__) && TARGET_OS_IOS
+            /* Run the disc in place from Documents; ingesting would copy
+             * ~700 MB into the app's library for nothing. */
+            opts.disc_path = dropped;
+#else
             opts.ingest_path = dropped;
             if (spyro1_library_resolve(&opts, library_module_path,
                                        sizeof library_module_path) != 0)
                 return fatal_start(1, "The disc image could not be added to the game library.");
+#endif
         }
     }
 

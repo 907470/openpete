@@ -25,6 +25,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if defined(__APPLE__) && TARGET_OS_IOS
+#include <dirent.h>
+#include <strings.h>
+#include <sys/stat.h>
+#endif
 
 /* ---- tiny original 5x7 font (uppercase + digits + punctuation) ------- */
 
@@ -475,10 +483,75 @@ int spyro1_splash_run_task(spyro1_task_fn fn, void* ud) {
 
 /* ---- drop mode --------------------------------------------------------- */
 
+#if defined(__APPLE__) && TARGET_OS_IOS
+/* iOS has no drag-and-drop and no file browser here: the player copies their
+ * disc into the app's Documents folder with the Files app. This looks there
+ * for a .cue (preferred) or a bare image, and reports it only once the image
+ * has stopped growing, so a copy still in progress is not mistaken for a
+ * finished one. Returns the path in out, or 0 when nothing is ready. */
+static int ios_scan_documents(char* out, size_t cap) {
+    static long long last_size = -1;
+    static int stable = 0;
+    const char* home = getenv("HOME");
+    if (!home) return 0;
+    char docs[1024];
+    snprintf(docs, sizeof docs, "%s/Documents", home);
+    char cue[1280] = "", img[1280] = "";
+    DIR* d = opendir(docs);
+    if (!d) return 0;
+    while (struct dirent* e = readdir(d)) {
+        const char* dot = strrchr(e->d_name, '.');
+        if (!dot || e->d_name[0] == '.') continue;
+        if (!strcasecmp(dot, ".cue") && !cue[0])
+            snprintf(cue, sizeof cue, "%s/%s", docs, e->d_name);
+        else if ((!strcasecmp(dot, ".bin") || !strcasecmp(dot, ".iso") ||
+                  !strcasecmp(dot, ".img")) && !img[0])
+            snprintf(img, sizeof img, "%s/%s", docs, e->d_name);
+    }
+    closedir(d);
+    if (!img[0]) { last_size = -1; stable = 0; return 0; }
+    struct stat st;
+    if (stat(img, &st) != 0 || st.st_size < (1 << 20)) { stable = 0; return 0; }
+    if ((long long)st.st_size == last_size) stable++;
+    else { last_size = (long long)st.st_size; stable = 0; }
+    if (stable < 4) return 0;   /* ~0.4 s unchanged between polls */
+    snprintf(out, cap, "%s", cue[0] ? cue : img);
+    return 1;
+}
+#endif
+
 const char* spyro1_splash_wait_for_disc(void) {
     if (!s_win) return NULL;
     for (;;) {
         frame_begin();
+#if defined(__APPLE__) && TARGET_OS_IOS
+        draw_text_centered(120 + YOFF, 2, "ADD YOUR SPYRO DISC", 255, 255, 255);
+        draw_text_centered(146 + YOFF, 1, "THE GAME CANNOT SEE YOUR FILES YET", 220, 210, 240);
+        draw_text_centered(184 + YOFF, 1, "1. OPEN THE FILES APP", 255, 255, 255);
+        draw_text_centered(204 + YOFF, 1, "2. TAP ON MY IPHONE (OR IPAD), THEN OPENPETE SPYRO", 255, 255, 255);
+        draw_text_centered(224 + YOFF, 1, "3. COPY YOUR SPYRO .CUE AND .BIN FILES INTO IT", 255, 255, 255);
+        draw_text_centered(244 + YOFF, 1, "4. COME BACK HERE - THE GAME STARTS BY ITSELF", 255, 255, 255);
+        draw_text_centered(284 + YOFF, 1,
+            "YOUR OWN DISC IS REQUIRED. NOTHING IS DOWNLOADED.",
+            150, 130, 190);
+        draw_text_centered(304 + YOFF, 1,
+            "LARGE FILES TAKE A MINUTE TO COPY. KEEP THIS APP OPEN.",
+            110, 95, 150);
+        frame_end("drop");
+        {
+            char found[1280];
+            if (ios_scan_documents(found, sizeof found)) {
+                snprintf(s_drop_path, sizeof s_drop_path, "%s", found);
+                return s_drop_path;
+            }
+        }
+        {
+            SDL_Event e;
+            while (SDL_WaitEventTimeout(&e, 100))
+                if (e.type == SDL_EVENT_QUIT) return NULL;
+        }
+        continue;
+#endif
         draw_text_centered(160 + YOFF, 2, "DRAG YOUR SPYRO THE DRAGON", 255, 255, 255);
         draw_text_centered(186 + YOFF, 2, "DISC IMAGE (.CUE / .BIN) HERE", 255, 255, 255);
         draw_text_centered(232 + YOFF, 1, "OR PRESS SPACE / (A) TO BROWSE",
