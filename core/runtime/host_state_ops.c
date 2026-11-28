@@ -11,6 +11,7 @@
 #include "openpete.h"
 #include "openpete_fiber.h"
 #include "openpete_handoff.h"
+#include "openpete_hold.h"
 #include "openpete_bugrec.h"
 #include "openpete_bugreport.h"
 #include "openpete_bugreport_replay.h"
@@ -608,31 +609,33 @@ static bool rewind_key_held(const openpete_options_t* opts, int live, bool pause
     return k;
 }
 
-/* The rewind_hold row's remaining ticks (openpete_rewind_hold_request). */
-static SDL_AtomicInt s_rewind_hold_row;
+/* The rewind_hold row's holders and their remaining ticks
+ * (openpete_rewind_hold_request). */
+static openpete_hold_set_t s_rewind_holds;
 
-int openpete_rewind_hold_request(int ticks) {
+int openpete_rewind_hold_request(const char* holder, int ticks) {
     if (ticks < 0 || (ticks > 0 && !openpete_rewind_enabled())) return -1;
-    SDL_SetAtomicInt(&s_rewind_hold_row,
-                     ticks > OPENPETE_REWIND_HOLD_MAX ? OPENPETE_REWIND_HOLD_MAX : ticks);
-    return 0;
+    if (ticks > openpete_rewind_hold_capacity()) return -1;
+    return openpete_hold_put(&s_rewind_holds, holder, ticks);
 }
 
 int openpete_rewind_hold_value(void) {
-    const int row = SDL_GetAtomicInt(&s_rewind_hold_row);
-    return hc_held(OPK_REWIND, HC_GATE_NONE) ? OPENPETE_REWIND_HOLD_MAX : row;
+    const int row = openpete_hold_max(&s_rewind_holds);
+    const int key = hc_held(OPK_REWIND, HC_GATE_NONE) ? openpete_rewind_hold_capacity() : 0;
+    return key > row ? key : row;
 }
 
-/** @brief Settle the rewind_hold row's remaining ticks after a seek, unless a new request replaced the count meanwhile.
+/** @brief Settle the rewind_hold holders after a seek: one tick off every holder on a seek that moved, every holder released on an exhausted window, a deferred seek keeping the counts.
  *
- * A seek that moved counts one tick off; an exhausted window releases the
- * hold; a deferred seek keeps the count.
- * @param seen The count read before the seek.
  * @param r The seek's result. */
-static void rewind_hold_row_settle(int seen, rewind_seek_t r) {
-    if (r == SEEK_MOVED) (void)SDL_CompareAndSwapAtomicInt(&s_rewind_hold_row, seen, seen - 1);
-    else if (r == SEEK_EXHAUSTED && SDL_CompareAndSwapAtomicInt(&s_rewind_hold_row, seen, 0))
-        OPL_INFO_F("rewind", "rewind_hold released with %d tick(s) left: window exhausted", seen);
+static void rewind_hold_settle(rewind_seek_t r) {
+    if (r == SEEK_MOVED) {
+        openpete_hold_step(&s_rewind_holds);
+    } else if (r == SEEK_EXHAUSTED) {
+        OPL_INFO_F("rewind", "rewind_hold released with %d tick(s) left: window exhausted",
+                   openpete_hold_max(&s_rewind_holds));
+        openpete_hold_clear(&s_rewind_holds);
+    }
 }
 
 /** @brief Drop every rewind keyframe when a card write reached the card file since the last call.
@@ -684,7 +687,7 @@ static void rewind_intervention_clear(void) OP_REQUIRES(sim) {
 bool rewind_step(const openpete_options_t* opts, bool paused, bool bk2_active) OP_REQUIRES(sim) {
     rewind_intervention_clear();
     if (!openpete_rewind_enabled()) {
-        SDL_SetAtomicInt(&s_rewind_hold_row, 0);
+        openpete_hold_clear(&s_rewind_holds);
         static bool hinted = false;
         if (!hinted && hc_held(OPK_REWIND, HC_GATE_MENU)) {
             hinted = true;
@@ -696,11 +699,11 @@ bool rewind_step(const openpete_options_t* opts, bool paused, bool bk2_active) O
     rewind_card_commit_clear();
     const int live = game_is_gameplay_live(&g_game.cpu);
     openpete_rewind_on_iter(&g_game.cpu, openpete_frame, live);
-    const int row = SDL_GetAtomicInt(&s_rewind_hold_row);
-    const bool held = rewind_key_held(opts, live, paused) || row > 0;
+    const bool row = openpete_hold_max(&s_rewind_holds) > 0;
+    const bool held = rewind_key_held(opts, live, paused) || row;
     if (!held || !live || paused || !rewind_mods_allow()) return false;
     const rewind_seek_t r = rewind_seek_one_tick(bk2_active);
-    if (row > 0) rewind_hold_row_settle(row, r);
+    if (row) rewind_hold_settle(r);
     return r == SEEK_MOVED;
 }
 

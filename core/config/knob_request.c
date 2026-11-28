@@ -136,10 +136,17 @@ static void kq_written(knob_desc_t *k, knob_writer_t w, int rc, double v, const 
     if (obs) obs(k, w, rc, v, s);
 }
 
+/** @brief Report whether a writer writes as a mod's holder: a mod's write or a restore made for a mod. */
+static int kq_mod_writer(knob_writer_t w)
+{
+    return w.kind == KNOB_WRITER_MOD || w.kind == KNOB_WRITER_RESTORE;
+}
+
 int knob_write_num(knob_desc_t *k, double v, knob_writer_t w)
 {
     if (!k || !k->set_num) return -1;
-    const int rc = k->set_num(k, v);
+    const int rc = k->set_hold ? k->set_hold(k, v, kq_mod_writer(w) ? w.mod : NULL)
+                               : k->set_num(k, v);
     kq_written(k, w, rc, v, NULL);
     return rc;
 }
@@ -152,7 +159,17 @@ int knob_write_str(knob_desc_t *k, const char *v, knob_writer_t w)
     return rc;
 }
 
+/** @brief Report whether two writers hold one hold: the same mod's writes, or two writers that are not mods. */
+static int kq_same_holder(knob_writer_t a, knob_writer_t b)
+{
+    const char *ha = kq_mod_writer(a) ? a.mod : NULL, *hb = kq_mod_writer(b) ? b.mod : NULL;
+    return ha == hb || (ha && hb && !strcmp(ha, hb));
+}
+
 /** @brief Report whether a later request of the batch writes the same row's value, so this one is replaced.
+ *
+ * On a HOLD row only a later request of the same holder replaces it, since
+ * each holder's write sets its own hold.
  * @param b The batch.
  * @param n Its length.
  * @param i The request's index. */
@@ -161,8 +178,11 @@ static int kq_replaced(const kq_entry_t *b, int n, int i)
     if (b[i].kind == KQ_CALL) return 0;
     const knob_desc_t *k = knob_registry_find(b[i].id);
     if (!k || k->type == KNOB_ACTION) return 0;
+    const int hold = k->set_hold != NULL;
     for (int j = i + 1; j < n; j++)
-        if (b[j].kind == b[i].kind && !strcmp(b[j].id, b[i].id)) return 1;
+        if (b[j].kind == b[i].kind && !strcmp(b[j].id, b[i].id) &&
+            (!hold || kq_same_holder(b[j].w, b[i].w)))
+            return 1;
     return 0;
 }
 

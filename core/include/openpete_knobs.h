@@ -239,6 +239,14 @@ typedef struct knob_desc {
     unsigned char last_writer;
     const char   *last_writer_mod;
     unsigned      last_tick;
+
+    /* KNOB_FLAG_HOLD rows: set_num with the writer as holder, the mod id
+     * for a mod's write or a restore made for a mod, NULL for every other
+     * writer. A holder's write replaces or releases its own hold only, and
+     * the row's live value combines the holders as the largest.
+     * knob_write_num calls it in place of set_num when set; set_num stays
+     * the NULL-holder form. */
+    int (*set_hold)(struct knob_desc *k, double v, const char *holder);
 } knob_desc_t;
 
 /* Arity of a row's flag: the default, a flag that takes no value

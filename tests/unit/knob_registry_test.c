@@ -178,9 +178,9 @@ int    openpete_freecam_pending_active(void)   { return -1; }
 int    openpete_freecam_speed_index(void)      { return 2; }
 void   openpete_freecam_request_speed(int s)   { (void)s; }
 void   openpete_camlock_request(bool on)       { (void)on; }
-void   openpete_turbo_hold(int on)             { (void)on; }
+void   openpete_turbo_hold(const char *h, int on) { (void)h; (void)on; }
 int    openpete_turbo_held(void)               { return 0; }
-int    openpete_rewind_hold_request(int t)     { (void)t; return 0; }
+int    openpete_rewind_hold_request(const char *h, int t) { (void)h; (void)t; return 0; }
 int    openpete_rewind_hold_value(void)        { return 0; }
 void   openpete_fillpick_mark(int verdict)     { (void)verdict; }
 void   openpete_fillpick_undo(void)            { }
@@ -467,6 +467,28 @@ static int classes_declared(void) {
     return rc;
 }
 
+/** @brief The rewind_hold row's range is 0 to the ticks the rewind window holds, floor(seconds x 1125000/37609), at boot and after a live resize; both 0 while rewind is off.
+ * @param opts The options knob_registry_init was last given; re-applied at the end.
+ * @return 0 when every check holds, else 1. */
+static int rewind_hold_range(const openpete_options_t *opts) {
+    const knob_desc_t *hold = find_row("rewind_hold", NULL);
+    knob_desc_t *win = (knob_desc_t *)find_row("rewind", NULL);
+    if (!hold || !win || !win->set_num) return fail("rewind or rewind_hold row missing");
+    int rc = 0;
+    if (hold->num_min != 0.0f || hold->num_max != 0.0f)
+        rc |= fail("rewind_hold has a range with rewind off");
+    (void)win->set_num(win, 30.0);
+    if (hold->num_max != 897.0f) rc |= fail("rewind_hold's maximum is not the 30 s window's 897 ticks");
+    (void)win->set_num(win, 0.0);
+    if (hold->num_max != 0.0f) rc |= fail("rewind_hold kept a range after rewind went off");
+    openpete_options_t wopts = *opts;
+    wopts.rewind_window = 5;
+    knob_registry_init(&wopts);
+    if (hold->num_max != 149.0f) rc |= fail("rewind_hold's boot maximum is not the 5 s window's 149 ticks");
+    knob_registry_init(opts);
+    return rc;
+}
+
 int main(void) {
     int rc = 0;
 
@@ -517,6 +539,8 @@ int main(void) {
     k = find_row("test_action", NULL);
     if (!k) return fail("row vanished across knob_registry_init");
     if (k->boot_num != 0.0) rc |= fail("action row got a boot value stamped");
+
+    rc |= rewind_hold_range(&opts);
 
     /* The value column of an action row shows its status, not a number. */
     char buf[KNOB_STR_MAX];

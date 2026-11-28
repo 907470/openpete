@@ -140,6 +140,9 @@ static SDL_Mutex    *s_pose_mx;
 static atomic_int s_pose_once;
 static struct { int pending; unsigned mask; double v[6]; } s_pose_req OP_GUARDED_BY_CAP(s_pose_lock);  /* under s_pose_mx */
 static struct { unsigned gen; double v[6]; int valid; } s_pose_pub OP_GUARDED_BY_CAP(s_pose_lock);      /* under s_pose_mx */
+/* The drive's pose at its latest stamp of any tick kind: committed,
+ * speculative or rewind-replay. */
+static struct { unsigned gen; double v[6]; int valid; } s_pose_tick OP_GUARDED_BY_CAP(s_pose_lock);     /* under s_pose_mx */
 
 /** @brief Lock the pose slot, creating its mutex on first use from any thread. */
 static void pose_lock(void) OP_ACQUIRE_CAP(s_pose_lock) OP_NO_THREAD_SAFETY_ANALYSIS {
@@ -189,6 +192,22 @@ void openpete_freecam_publish_pose(const double v[6]) {
     s_pose_pub.gen   = atomic_load(&s_engage_gen);
     s_pose_pub.valid = 1;
     pose_unlock();
+}
+
+void openpete_freecam_stamp_pose(const double v[6]) {
+    pose_lock();
+    memcpy(s_pose_tick.v, v, sizeof s_pose_tick.v);
+    s_pose_tick.gen   = atomic_load(&s_engage_gen);
+    s_pose_tick.valid = 1;
+    pose_unlock();
+}
+
+int openpete_freecam_tick_pose(double v[6]) {
+    pose_lock();
+    const int valid = s_pose_tick.valid && s_pose_tick.gen == atomic_load(&s_engage_gen);
+    memcpy(v, s_pose_tick.v, sizeof s_pose_tick.v);
+    pose_unlock();
+    return valid;
 }
 
 int openpete_freecam_published_pose(double v[6]) {

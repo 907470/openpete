@@ -1266,32 +1266,44 @@ int  openpete_sim_paused(void);
  * host loop's pause site, so the frame_step row's gate reads this.
  * @return 1 when a step can be requested, else 0. */
 int  openpete_sim_step_ready(void);
-/** @brief Hold or release turbo from a row write, beside the turbo key; callable from any thread.
+/** @brief Hold or release turbo for one holder from a row write, beside the turbo key; callable from any thread.
  *
- * The host loop runs unpaced while the key or this hold is held. Pacing
+ * The host loop runs unpaced while the key or any holder holds it. Pacing
  * only: the VBL count is yield-driven, so turbo never changes game state.
- * @param on Nonzero holds, 0 releases. */
-void openpete_turbo_hold(int on);
-/** @brief Report whether turbo is held, by the key or by openpete_turbo_hold.
+ * @param holder The holder: a mod id, or NULL for a writer that is not a mod.
+ * @param on Nonzero holds, 0 releases this holder's hold only. */
+void openpete_turbo_hold(const char* holder, int on);
+/** @brief Report whether turbo is held, by the key or by any openpete_turbo_hold holder.
  *
  * @return 1 while held, else 0. */
 int  openpete_turbo_held(void);
-/** @brief Hold rewind for a count of ticks from a row write, beside the rewind key; callable from any thread.
+/** @brief Hold rewind for a count of ticks for one holder from a row write, beside the rewind key; callable from any thread.
  *
  * The host loop's rewind site seeks one tick back per iteration while the
- * count lasts, under the key's own conditions (live gameplay, not paused,
- * every enabled mod declaring a state posture), and counts down once per
- * iteration it seeks. A later request replaces the remaining count; 0
- * releases. Refused while rewind is disabled.
- * @param ticks Ticks to seek back, at most OPENPETE_REWIND_HOLD_MAX.
- * @return 0 when accepted, -1 when rewind is disabled or ticks is negative. */
-int  openpete_rewind_hold_request(int ticks);
-/** @brief Report the rewind hold: OPENPETE_REWIND_HOLD_MAX while the key is held, else the row's remaining count, whichever is larger.
+ * largest holder's count lasts, under the key's own conditions (live
+ * gameplay, not paused, every enabled mod declaring a state posture); each
+ * seek that moves counts every holder down by one, and an exhausted window
+ * releases every holder. A holder's later request replaces its own
+ * remaining count; 0 releases that holder only. Refused while rewind is
+ * disabled.
+ * @param holder The holder: a mod id, or NULL for a writer that is not a mod.
+ * @param ticks Ticks to seek back, at most openpete_rewind_hold_capacity().
+ * @return 0 when accepted, -1 when rewind is disabled or ticks is negative or over the capacity. */
+int  openpete_rewind_hold_request(const char* holder, int ticks);
+/** @brief Report the rewind hold: the capacity while the key is held, else the largest holder's remaining count.
  *
  * @return Ticks still to seek back, 0 when not held. */
 int  openpete_rewind_hold_value(void);
-/* The rewind hold's row maximum, which the held key reads as: 300 s of ticks. */
-#define OPENPETE_REWIND_HOLD_MAX 9000
+/** @brief Return the ticks a rewind window of a length holds: floor(seconds x the tick rate), 0 for 0 or less.
+ * @param seconds The window length in seconds.
+ * @return The ticks. */
+static inline int openpete_rewind_window_ticks(int seconds) {
+    return seconds > 0 ? (int)((double)seconds * (1125000.0 / 37609.0)) : 0;
+}
+/** @brief Report the ticks the rewind window holds, the rewind_hold row's maximum; callable from any thread.
+ *
+ * @return floor(window seconds x the tick rate), 0 while rewind is off. */
+int  openpete_rewind_hold_capacity(void);
 /** @brief Request a player screenshot from any thread; the next canonical present takes it, as the screenshot key does. */
 void openpete_screenshot_request(void);
 /** @brief Report whether a screenshot request waits for the next present.

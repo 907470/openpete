@@ -39,6 +39,7 @@
 #include "openpete_render_res.h"
 #include "no_lod.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdatomic.h>
@@ -669,6 +670,12 @@ static double step_ready(const knob_desc_t *k) { (void)k; return openpete_sim_st
 /** @brief Request one tick of the paused sim, as the step key does. */
 static int step_fire(knob_desc_t *k, double v) { (void)k; (void)v; openpete_sim_step_request(); return 0; }
 
+/** @brief Set the rewind_hold row's range to 0 through the ticks a window of `seconds` holds; both 0 while rewind is off, when the row is not writable. */
+static void rewindhold_range_set(int seconds) {
+    knob_desc_t *h = knob_registry_find("rewind_hold");
+    if (h) h->num_max = (float)openpete_rewind_window_ticks(seconds);
+}
+
 /** @brief Request a rewind window of `v` seconds, truncated to int.
  *
  * Returns -1, changing nothing, when `v` is negative. Otherwise the host loop
@@ -678,6 +685,7 @@ static int rewind_set(knob_desc_t *k, double v) {
     if (v < 0) return -1;
     openpete_rewind_window_set((int)v);
     k->stored_num = (int)v;
+    rewindhold_range_set((int)v);
     return 0;
 }
 
@@ -1161,16 +1169,28 @@ static int fcspeed_set(knob_desc_t *k, double v) {
 }
 /** @brief 1 while turbo is held by its key or this row, else 0. */
 static double turbo_get(const knob_desc_t *k) { (void)k; return openpete_turbo_held() ? 1.0 : 0.0; }
-/** @brief Hold turbo (`v` nonzero) or release the row's hold; the key holds it independently. */
-static int turbo_set(knob_desc_t *k, double v) { (void)k; openpete_turbo_hold(v != 0.0); return 0; }
-/** @brief The rewind hold's remaining ticks; the held key reads as the maximum. */
-static double rewindhold_get(const knob_desc_t *k) { (void)k; return (double)openpete_rewind_hold_value(); }
-/** @brief Hold rewind for `v` ticks; refused while rewind is disabled. */
-static int rewindhold_set(knob_desc_t *k, double v) {
+/** @brief Hold turbo (`v` nonzero) or release the hold of the writer `holder` alone; the key and other holders hold it independently. */
+static int turbo_set_hold(knob_desc_t *k, double v, const char *holder) {
     (void)k;
-    if (!(v >= 0.0)) return -1;
-    return openpete_rewind_hold_request(v > OPENPETE_REWIND_HOLD_MAX ? OPENPETE_REWIND_HOLD_MAX : (int)v);
+    openpete_turbo_hold(holder, v != 0.0);
+    return 0;
 }
+/** @brief Hold or release turbo as the holder of every writer that is not a mod. */
+static int turbo_set(knob_desc_t *k, double v) { (void)k; openpete_turbo_hold(NULL, v != 0.0); return 0; }
+/** @brief The rewind hold's largest remaining count; the held key reads as the window's capacity. */
+static double rewindhold_get(const knob_desc_t *k) { (void)k; return (double)openpete_rewind_hold_value(); }
+/** @brief Request a rewind hold of `v` ticks for `holder`; -1 for a negative or non-finite count, else openpete_rewind_hold_request's result. */
+static int rewindhold_request(double v, const char *holder) {
+    if (!(v >= 0.0) || v > (double)INT_MAX) return -1;
+    return openpete_rewind_hold_request(holder, (int)v);
+}
+/** @brief Hold rewind for `v` ticks for the writer `holder`, replacing that holder's count; refused while rewind is disabled or over the window's capacity. */
+static int rewindhold_set_hold(knob_desc_t *k, double v, const char *holder) {
+    (void)k;
+    return rewindhold_request(v, holder);
+}
+/** @brief Hold rewind for `v` ticks as the holder of every writer that is not a mod. */
+static int rewindhold_set(knob_desc_t *k, double v) { (void)k; return rewindhold_request(v, NULL); }
 
 /* ---- the fill-tag inspector's verdicts ---- */
 
@@ -1805,7 +1825,7 @@ static const knob_desc_t g_builtin[] = {
     { .id = "turbo", .label = "Turbo", .section = "Pacing",
       .help = "Run unpaced (fast-forward) while checked or while the turbo "
               "key is held. Changes only how fast ticks run.",
-      .type = KNOB_BOOL, .mut = KNOB_LIVE, .get_num = turbo_get, .set_num = turbo_set,
+      .type = KNOB_BOOL, .mut = KNOB_LIVE, .get_num = turbo_get, .set_num = turbo_set, .set_hold = turbo_set_hold,
       .def_str = "off",
       .replay = KNOB_REPLAY_HOST, .effect = KNOB_EFFECT_PACE, .flags = KNOB_FLAG_HOLD },
 
@@ -1843,8 +1863,8 @@ static const knob_desc_t g_builtin[] = {
       .help = "Rewind this many ticks, one per host iteration, as holding the "
               "rewind key does; reads the maximum while the key is held. "
               "Needs a rewind window.",
-      .type = KNOB_INT, .mut = KNOB_LIVE, .num_min = 0, .num_max = OPENPETE_REWIND_HOLD_MAX,
-      .get_num = rewindhold_get, .set_num = rewindhold_set,
+      .type = KNOB_INT, .mut = KNOB_LIVE, .num_min = 0, .num_max = 0,
+      .get_num = rewindhold_get, .set_num = rewindhold_set, .set_hold = rewindhold_set_hold,
       .def_str = "0",
       .replay = KNOB_REPLAY_SIM, .effect = KNOB_EFFECT_GAMEPLAY, .flags = KNOB_FLAG_HOLD },
 
@@ -3822,6 +3842,7 @@ void knob_registry_init(const struct openpete_options *opts) {
             k->stored_num = opts->render_fps;
         } else if (!strcmp(k->id, "rewind")) {
             k->stored_num = opts->rewind_window;
+            rewindhold_range_set(opts->rewind_window);
         } else if (!strcmp(k->id, "tick_scale")) {
             k->stored_num = opts->tick_scale;
         } else if (!strcmp(k->id, "runahead")) {

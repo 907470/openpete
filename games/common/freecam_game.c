@@ -259,7 +259,7 @@ static void solve_rx_ry_rz(int32_t yaw, int32_t pitch, int32_t roll, int32_t out
     out[2] = angle_wrap((int32_t)lround(c));
 }
 
-static void freecam_publish(void);
+static void freecam_publish(int committed);
 
 /** @brief Write the host pose into the game's camera bytes.
  *
@@ -293,7 +293,7 @@ static void pose_stamp(CPUState* cpu) {
     s_stamped.valid = 1;
     s_stamped.yaw = s_pose.yaw; s_stamped.pitch = s_pose.pitch; s_stamped.roll = s_pose.roll;
     memcpy(s_stamped.stored, st, sizeof st);
-    if (!openpete_speculative && !openpete_replaying) freecam_publish();
+    freecam_publish(!openpete_speculative && !openpete_replaying);
 }
 
 /** @brief Report whether a level is running.
@@ -923,14 +923,16 @@ static void freecam_take_mod_pose(void) {
     openpete_rewind_note_intervention("free camera pose");
 }
 
-/** @brief Publish the host pose in the drive's logical convention for the mod api's pose read. */
-static void freecam_publish(void) {
+/** @brief Record the host pose in the drive's logical convention for the mod api's pose reads: the tick record at every stamp, the published record at a committed one.
+ * @param committed The stamp is on a committed tick. */
+static void freecam_publish(int committed) {
     const double v[6] = {
         s_pose.x, s_pose.y, s_pose.z,
         (double)((s_pose.yaw - D->yaw_offset) * D->yaw_sign),
         (double)(s_pose.pitch * D->pitch_sign), (double)s_pose.roll,
     };
-    openpete_freecam_publish_pose(v);
+    openpete_freecam_stamp_pose(v);
+    if (committed) openpete_freecam_publish_pose(v);
 }
 
 /** @brief Move the host pose for one tick and stamp it into the camera bytes.

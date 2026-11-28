@@ -15,6 +15,7 @@
 #include "openpete_fiber.h"
 #include "openpete_fillpick.h"
 #include "openpete_freecam.h"
+#include "openpete_hold.h"
 #include "openpete_host_mouse.h"
 #include "openpete_interp.h"
 #include "openpete_keymap.h"
@@ -54,13 +55,13 @@ int  openpete_sim_step_ready(void)
            !SDL_GetAtomicInt(&s_step_req);
 }
 
-/* The turbo row's hold, ORed with the turbo key by openpete_turbo_held. */
-static SDL_AtomicInt s_turbo_row;
+/* The turbo row's holders, ORed with the turbo key by openpete_turbo_held. */
+static openpete_hold_set_t s_turbo_holds;
 
-void openpete_turbo_hold(int on) { SDL_SetAtomicInt(&s_turbo_row, on ? 1 : 0); }
+void openpete_turbo_hold(const char* holder, int on) { (void)openpete_hold_put(&s_turbo_holds, holder, on ? 1 : 0); }
 int  openpete_turbo_held(void)
 {
-    return hc_held(OPK_TURBO, HC_GATE_NONE) || SDL_GetAtomicInt(&s_turbo_row) != 0;
+    return hc_held(OPK_TURBO, HC_GATE_NONE) || openpete_hold_max(&s_turbo_holds) != 0;
 }
 
 /* Scripted pause for windowed harnesses, OPENPETE_PAUSE_AT_VBL=N[,M[,K]]:

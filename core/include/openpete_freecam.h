@@ -213,7 +213,16 @@ void openpete_freecam_clear_pose_request(void);
  * @param v x, y, z, yaw, pitch, roll. */
 void openpete_freecam_publish_pose(const double v[6]);
 
-/** @brief Read the pose the drive published at its last stamp, from any thread.
+/** @brief Record the drive's logical pose at a stamp of any tick kind, for openpete_freecam_tick_pose.
+ * @param v x, y, z, yaw, pitch, roll. */
+void openpete_freecam_stamp_pose(const double v[6]);
+
+/** @brief Read the drive's pose at its latest stamp of any tick kind (committed, speculative or rewind-replay), for a read from tick context.
+ * @param v Receives x, y, z, yaw, pitch, roll.
+ * @return 1 when a stamp has been recorded since the last engage, else 0. */
+int openpete_freecam_tick_pose(double v[6]);
+
+/** @brief Read the pose the drive published at its last committed stamp, from any thread.
  * @param v Receives x, y, z, yaw, pitch, roll.
  * @return 1 when a stamp has published since the last engage, else 0. */
 int openpete_freecam_published_pose(double v[6]);

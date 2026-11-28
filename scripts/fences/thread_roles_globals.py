@@ -43,9 +43,11 @@ ATOMIC_RE = re.compile(r"^(_Atomic\(|std::(__\w+::)?atomic<|std::atomic_|SDL_Ato
 # Exempt by type: a check site must be reachable from the wrong thread, and a
 # lock object or a handle to one orders its own users, so no form names an
 # owner above it. A lock handle's creation is ordered by openpete_mutex_once
-# or by the seal of the group that creates it.
+# or by the seal of the group that creates it. openpete_hold_set_t
+# (openpete_hold.h) carries its own lock: every access goes through its
+# functions, which take it.
 EXEMPT_TYPES = ("op_role_site", "op_seal", "op_lock_cap", "SDL_Mutex *", "SDL_Condition *",
-                "SDL_RWLock *", "SDL_Semaphore *")
+                "SDL_RWLock *", "SDL_Semaphore *", "openpete_hold_set_t")
 ASSIGN = ("=",)
 BINARY = ("+", "-", "*", "/", "%", "<<", ">>", "<", ">", "<=", ">=", "==", "!=", "&", "^",
           "|", "&&", "||", ",")

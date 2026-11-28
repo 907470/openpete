@@ -854,6 +854,25 @@ set_target_properties(mod_bus_test PROPERTIES C_STANDARD 11)
 add_test(NAME mod_bus_test COMMAND mod_bus_test)
 set_tests_properties(mod_bus_test PROPERTIES LABELS "mods")
 
+# mod_hostctl_test - the host-control entries' context classes over the
+# dispatch sites (a site under a shutdown hook or save-record callback
+# refuses, under a UI section takes its class) and freecam_pose_get's two
+# forms. Includes core/mods/mod_chain.c and mod_host_control.c whole; the
+# registry, queue and host services are stubs.
+add_executable(mod_hostctl_test
+    mod_hostctl_test.c
+    ${CMAKE_SOURCE_DIR}/core/mods/mod_vec.c
+    ${CMAKE_SOURCE_DIR}/core/diag/log.c)
+target_include_directories(mod_hostctl_test PRIVATE
+    ${CMAKE_SOURCE_DIR}/core/include
+    ${CMAKE_SOURCE_DIR}/core/include/psxrt
+    ${CMAKE_SOURCE_DIR}/core/mods)
+target_compile_definitions(mod_hostctl_test PRIVATE OPENPETE_ENGINE_BUILD)
+target_link_libraries(mod_hostctl_test PRIVATE SDL3::SDL3-static Threads::Threads)
+set_target_properties(mod_hostctl_test PROPERTIES C_STANDARD 11)
+add_test(NAME mod_hostctl_test COMMAND mod_hostctl_test)
+set_tests_properties(mod_hostctl_test PROPERTIES LABELS "mods")
+
 # knob_queue_test - the knob request queue (core/config/knob_request.c)
 # and the camera-lock pose mailbox (core/ui/camlock.c): queue order,
 # same-row coalescing, fires, re-queue inside a drain, the writer stamp;
@@ -864,6 +883,7 @@ set_tests_properties(mod_bus_test PROPERTIES LABELS "mods")
 set(KNOB_QUEUE_SOURCES
     knob_queue_test.c
     ${CMAKE_SOURCE_DIR}/core/config/knob_request.c
+    ${CMAKE_SOURCE_DIR}/core/runtime/host_hold.c
     ${CMAKE_SOURCE_DIR}/core/ui/camlock.c
     ${CMAKE_SOURCE_DIR}/core/runtime/thread_roles.c
     ${CMAKE_SOURCE_DIR}/core/diag/log.c)

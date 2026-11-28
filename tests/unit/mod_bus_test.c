@@ -133,6 +133,7 @@ static void reset(void) {
     s_site.ctx = OPENPETE_MODS_CTX_GUEST;
     s_site.depth = 0;
     s_site.tick = 0;
+    s_site.refuse = 0;
     s_log_n = 0;
     s_stop_at = s_neg_at = -1;
     s_no_sim = 0;

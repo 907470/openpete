@@ -20,6 +20,9 @@ static int s_ring_n   = 0;   /* capacity (window seconds + 1) */
 static int s_head     = 0;   /* next slot to write */
 static unsigned s_next_due = 0;  /* frame at/after which the next kf fires */
 static int s_registered = 0;
+/* floor(window seconds x the tick rate): the rewind_hold row's maximum,
+ * read from any thread. */
+static SDL_AtomicInt s_hold_capacity;
 
 /** @brief Invalidate every keyframe when a savestate load replaces the timeline.
  *
@@ -87,6 +90,7 @@ void openpete_rewind_configure(int window_seconds) {
     s_ring = NULL;
     s_tab = NULL;
     s_ring_n = 0;
+    SDL_SetAtomicInt(&s_hold_capacity, 0);
     if (was_on) {
         const unsigned long before = rss_kib();
         const uint32_t slabs = rwp_store_trim();
@@ -103,6 +107,7 @@ void openpete_rewind_configure(int window_seconds) {
         s_ring_n = 0;
         return;
     }
+    SDL_SetAtomicInt(&s_hold_capacity, openpete_rewind_window_ticks(window_seconds));
     if (!s_registered) {
         s_registered = 1;
         (void)openpete_on_guest_discontinuity(rewind_on_guest_discontinuity);
@@ -112,6 +117,8 @@ void openpete_rewind_configure(int window_seconds) {
 }
 
 int openpete_rewind_enabled(void) { return s_ring_n > 0; }
+
+int openpete_rewind_hold_capacity(void) { return SDL_GetAtomicInt(&s_hold_capacity); }
 
 void openpete_rewind_clear(void) {
     for (int i = 0; i < s_ring_n; i++) slot_drop(i);

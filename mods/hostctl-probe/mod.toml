@@ -5,7 +5,9 @@
 # rows, runahead forced off while it is enabled), and a copy with
 # runahead = "host-fx" (presentation and pace rows; every gameplay write
 # from a tick hook must return -1). The determinism-matrix mod scenario
-# loads the host-fx copy with mode 3.
+# loads the host-fx copy with mode 3. The holds leg runs two copies of the
+# manifest in one process, ids hostctl-probe and hostctl-probe-b, with
+# mode 4 and hold_role 1 and 2.
 # Never enable it to play.
 
 [mod]
@@ -21,9 +23,9 @@ key = "mode"
 type = "int"
 default = 1
 min = 1
-max = 3
+max = 4
 label = "Mode"
-help = "1 presentation and pace rows, 2 gameplay rows, 3 the determinism-matrix schedule (presentation and pace rows cycled, no pause or frame_step)."
+help = "1 presentation and pace rows, 2 gameplay rows, 3 the determinism-matrix schedule (presentation and pace rows cycled, no pause or frame_step), 4 the two-mod hold schedule (hold_role)."
 
 [[config]]
 key = "start"
@@ -60,3 +62,12 @@ min = 0
 max = 1000000
 label = "Hold tick"
 help = "Tick-hook call number at which the tick hook writes fov = 90 and leaves it, for the restore-on-disable case; 0 never."
+
+[[config]]
+key = "hold_role"
+type = "int"
+default = 1
+min = 1
+max = 2
+label = "Hold role"
+help = "Mode 4: 1 for the first copy, 2 for the second; the two write turbo and rewind_hold on one schedule and read each other's holds."

@@ -102,6 +102,7 @@ add_library(openpete_core STATIC
     runtime/host_loop.c
     runtime/host_present.c
     runtime/host_hotkeys.c
+    runtime/host_hold.c
     runtime/host_control.c
     runtime/eager.c
     runtime/host_session.c

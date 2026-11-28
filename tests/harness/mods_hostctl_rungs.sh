@@ -22,6 +22,13 @@
 #   restore  the fx copy holds fov 90 and is disabled by the toggle
 #            schedule: the engine restores fov; re-enabled, it reads it.
 #   menu     the fx leg's walk with the settings menu open from boot.
+#   holds    two copies (mode 4, ids hostctl-probe and hostctl-probe-b)
+#            hold and release turbo in turn: one copy's release leaves the
+#            other's hold; both hold rewind_hold in one tick (20, then
+#            5) and the timeline moves back by the larger; rewind_hold's range
+#            is the --rewind 5 window's 149 ticks and a write past it is
+#            refused; disabling the first copy releases its turbo hold
+#            and leaves the second's.
 
 HC_KEEP="${HC_KEEP:-}"
 HC_FRAMES="${HC_FRAMES:-2400}"
@@ -139,3 +146,34 @@ L="$(mktemp "$WORK/hc-mn.XXXXXX.log")"
 OPENPETE_MENU_DEMO=1 run_game "$D" "$HC_FRAMES" > "$L" 2>&1
 hc_keep "$L"
 hc_walk "menu" "$L"
+
+say "hostctl: holds leg (two mods holding turbo and rewind_hold)"
+D="$WORK/hc-hd"
+hc_mods "$D" - "mode = 4" "start = 60" "rewind_ticks = 20" "hold_role = 1"
+cp -r "$D/hostctl-probe" "$D/hostctl-probe-b"
+sed -i 's/^id      = "hostctl-probe"/id      = "hostctl-probe-b"/' "$D/hostctl-probe-b/mod.toml"
+printf '%s\n' "mode = 4" "start = 60" "rewind_ticks = 20" "hold_role = 2" > "$D/hostctl-probe-b/config.toml"
+printf '%s\n' hostctl-probe hostctl-probe-b > "$D/enabled.txt"
+L="$(mktemp "$WORK/hc-hd.XXXXXX.log")"
+OPENPETE_MODS_TOGGLE="1550:hostctl-probe:0" RUN_TIMEOUT=900 run_game "$D" 3400 --skip-to-level 10 --rewind 5 > "$L" 2>&1
+hc_keep "$L"
+if grep -q "hc: holds role=1 read t=10 turbo=1" "$L" && grep -q "hc: holds role=2 read t=20 turbo=1" "$L" &&
+   grep -q "hc: holds role=1 read t=25 turbo=0" "$L"; then
+    ok "holds: one mod's turbo release left the other's hold; turbo released when neither held"
+else bad "holds: turbo reads: $(grep -o 'hc: holds role=[12] read.*' "$L" | paste -sd'|' -)"; fi
+moved="$(grep -o 'rewind: seeks that moved: [0-9]*' "$L" | grep -o '[0-9]*$')"
+if grep -q "hc: holds role=2 tick=[0-9]* rewind_hold 20 rc=0" "$L" &&
+   grep -q "hc: holds role=1 tick=[0-9]* rewind_hold 5 rc=0" "$L" && [ "${moved:-0}" = 20 ]; then
+    ok "holds: rewind_hold 20, then 5 from a second mod in the same tick, moved the timeline back 20 seeks"
+else bad "holds: rewind_hold: $(grep -o 'hc: holds role=[12] tick=[0-9]* rewind_hold.*' "$L" | paste -sd'|' -), seeks moved ${moved:-none}"; fi
+if grep -q "hc: holds rewind_hold range 0..149" "$L" && grep -q "hc: holds rewind_hold over the range rc=-1" "$L"; then
+    ok "holds: rewind_hold's range is the 5 s window's 149 ticks; a write past it is refused"
+else bad "holds: range: $(grep -o 'hc: holds rewind_hold.*' "$L" | paste -sd'|' -)"; fi
+stage_b="$(grep -o 'mod:hostctl-probe-b: hostctl-probe: summary .*' "$L" | grep -o 'hold_stage=[0-9]*' | cut -d= -f2)"
+turbo_b="$(grep -o 'mod:hostctl-probe-b: hostctl-probe: summary .*' "$L" | grep -o 'turbo_last=[-0-9]*' | cut -d= -f2)"
+if grep -q "host control turbo restored for disabled mod hostctl-probe (rc 0)" "$L" &&
+   [ "${stage_b:-0}" = 3 ] && [ "${turbo_b:-}" = 1 ] &&
+   [ "$(grep -n 'hc: holds role=1 tick=[0-9]* turbo 1 rc=0' "$L" | tail -1 | cut -d: -f1)" -lt \
+     "$(grep -n 'host control turbo restored for disabled mod hostctl-probe ' "$L" | head -1 | cut -d: -f1)" ]; then
+    ok "holds: disabling the first mod released its turbo hold; the second mod's hold stayed"
+else bad "holds: disable: stage_b=${stage_b:-none} turbo_b=${turbo_b:-none} $(grep -o 'host control turbo restored.*' "$L" | head -1)"; fi

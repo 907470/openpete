@@ -48,7 +48,7 @@ void openpete_mods_guard_leave(void) {}
  * @return the enclosing site, always NONE here. */
 openpete_mods_site_t openpete_mods_site_open(openpete_mods_ctx ctx) {
     (void)ctx;
-    const openpete_mods_site_t none = {OPENPETE_MODS_CTX_NONE, 0, 0};
+    const openpete_mods_site_t none = {OPENPETE_MODS_CTX_NONE, 0, 0, 0};
     return none;
 }
 /** @brief Stub: close a dispatch site.

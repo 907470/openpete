@@ -835,6 +835,8 @@ openpete_mods_site_t openpete_mods_site_open(openpete_mods_ctx ctx) {
     s_site.ctx   = ctx;
     s_site.depth = s_frame_depth;
     s_site.tick  = ctx_tick_kind(ctx) && (base || prev.tick);
+    s_site.refuse = ctx == OPENPETE_MODS_CTX_SHUTDOWN || ctx == OPENPETE_MODS_CTX_SAVE_RECORD ||
+                    prev.refuse;
     return prev;
 }
 
@@ -843,9 +845,10 @@ void openpete_mods_site_close(openpete_mods_site_t prev) { s_site = prev; }
 openpete_mods_site_t openpete_mods_site_now(void) { return s_site; }
 
 void openpete_mods_site_claim_guest(void) {
-    s_site.ctx   = OPENPETE_MODS_CTX_GUEST;
-    s_site.depth = 0;
-    s_site.tick  = 0;
+    s_site.ctx    = OPENPETE_MODS_CTX_GUEST;
+    s_site.depth  = 0;
+    s_site.tick   = 0;
+    s_site.refuse = 0;
 }
 
 /** @brief Register an override link at the front of the chain for a guest function.

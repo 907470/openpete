@@ -46,7 +46,7 @@ Scope of the scans: C and C++ under core/ and games/, the decomp checkouts
 member is VACUOUS and fails.
 
   setters every call of a row setter through the row (`->set_num(`,
-          `->set_str(`) is in core/config/knob_request.c (knob_write_num,
+          `->set_str(`, `->set_hold(`) is in core/config/knob_request.c (knob_write_num,
           knob_write_str); a direct call, by name, of a function the
           registry table defines as a row setter (`static int f(knob_desc_t
           *k, ...)` in core/config/knob_registry.c) is refused everywhere
@@ -89,7 +89,7 @@ REGISTRY_C = os.path.join("core", "config", "knob_registry.c")
 MOD_API_H = os.path.join("core", "include", "openpete_mod_api.h")
 HC_C = os.path.join("core", "mods", "mod_host_control.c")
 LEDGER = os.path.join("baselines", "mod", "host-controls.tsv")
-SETTER_CALL = re.compile(r"->\s*set_(?:num|str)\s*\(")
+SETTER_CALL = re.compile(r"->\s*set_(?:num|str|hold)\s*\(")
 TYPED_TAG = re.compile(r"Host control: `([a-z0-9_]+)`")
 ALIAS_ROW = re.compile(r'\{\s*"([a-z0-9_]+)"\s*,\s*"([a-z0-9_]+)"\s*\}')
 SURFACE_GLOB = os.path.join("packaging", "surface", "*.json")

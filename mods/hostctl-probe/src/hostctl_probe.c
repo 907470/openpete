@@ -3,7 +3,9 @@
 // distinct from the current one (alternately from the tick hook and from
 // the host hook), reads it back three ticks later, writes the original
 // back, and logs one hc-rb line per row; ACTION rows have their ready gate
-// read. The shutdown hook logs the summary line the harness parses.
+// read. Mode 4 runs in two copies that hold and release turbo and
+// rewind_hold on one schedule. The shutdown hook logs the summary line the
+// harness parses.
 
 #include <openpete_mod_api.h>
 
@@ -15,8 +17,9 @@
 
 static const openpete_mod_api_t* g_api;
 static openpete_mod_t*           g_self;
-static int      g_mode;               /* 1 fx, 2 gameplay, 3 matrix */
+static int      g_mode;               /* 1 fx, 2 gameplay, 3 matrix, 4 holds */
 static unsigned g_start, g_pause_at, g_rewind, g_hold_at;
+static int      g_role;               /* mode 4: 1 or 2 */
 
 static unsigned s_tick;               /* tick-hook calls */
 static int      s_rows[MAX_ROWS];     /* handles under test */
@@ -35,7 +38,9 @@ static int s_steps_left = -1, s_steps_fired;
 static unsigned s_pause_seen, s_resumed_at;
 static int s_host_probed, s_rewind_done, s_fc_state, s_dup_ok;
 static unsigned s_live_ticks;        /* consecutive tick-hook calls with gameplay live */
-static int h_pause, h_step, h_slot, h_teleport, h_rewind_hold, h_freecam, h_fov;
+static int h_pause, h_step, h_slot, h_teleport, h_rewind_hold, h_freecam, h_fov, h_turbo;
+static int s_hold_stage;              /* mode 4: rewind hold 0 waiting, 1 written, 2 run out, 3 turbo held */
+static double s_turbo_last = -1.0;    /* mode 4: the turbo value read at the last tick */
 
 /** @brief Report whether a row id is left out of the walk, with the reason in the comment. */
 static int skipped_id(const char* id) {
@@ -218,6 +223,57 @@ static void gameplay_cases(CPUState* cpu) {
     }
 }
 
+/** @brief Mode 4: read a row's live value, -1 when the read is refused. */
+static double hold_read(int h) {
+    double v = -1.0;
+    if (h < 0 || g_api->host_control_get_num(g_self, h, &v) != 0) return -1.0;
+    return v;
+}
+
+/** @brief Mode 4: write a row and log the write with the value read before it. */
+static int hold_write(const char* id, int h, double v) {
+    const int rc = g_api->host_control_set_num(g_self, h, v);
+    g_api->log(g_self, OP_MOD_LOG_INFO, "hc: holds role=%d tick=%u %s %g rc=%d", g_role,
+               s_tick, id, v, rc);
+    return rc;
+}
+
+/** @brief Mode 4, offset 0-25: two copies hold and release turbo in turn; each read logs the value one copy sees after the other's write. */
+static void holds_turbo_steps(unsigned t) {
+    if (t == 0 && g_role == 1) {
+        openpete_mod_host_control_t c = { .struct_size = sizeof c };
+        if (h_rewind_hold >= 0 && g_api->host_control_info_at(g_self, h_rewind_hold, &c) == 0)
+            g_api->log(g_self, OP_MOD_LOG_INFO, "hc: holds rewind_hold range %g..%g", c.num_min, c.num_max);
+        const int over = g_api->host_control_set_num(g_self, h_rewind_hold, (double)c.num_max + 1.0);
+        (void)g_api->host_control_set_num(g_self, h_rewind_hold, 0.0);
+        g_api->log(g_self, OP_MOD_LOG_INFO, "hc: holds rewind_hold over the range rc=%d", over);
+    }
+    if ((t == 0 && g_role == 1) || (t == 10 && g_role == 2)) hold_write("turbo", h_turbo, 1.0);
+    if ((t == 5 && g_role == 2) || (t == 15 && g_role == 1)) hold_write("turbo", h_turbo, 0.0);
+    if ((t == 10 && g_role == 1) || (t == 20 && g_role == 2) || (t == 25 && g_role == 1))
+        g_api->log(g_self, OP_MOD_LOG_INFO, "hc: holds role=%d read t=%u turbo=%g", g_role, t,
+                   hold_read(h_turbo));
+    if (t == 20 && g_role == 2) hold_write("turbo", h_turbo, 0.0);
+}
+
+/** @brief Mode 4: the turbo steps, then once keyframes span the hold both copies hold the rewind in one tick (role 2, whose override runs first, for g_rewind ticks; role 1 for a quarter of it), then both hold turbo for the disable case. */
+static void holds_cases(CPUState* cpu) {
+    const unsigned t = s_tick - g_start;
+    s_live_ticks = g_api->gameplay_live(g_self, cpu) ? s_live_ticks + 1u : 0u;
+    s_turbo_last = hold_read(h_turbo);
+    if (t <= 25u) { holds_turbo_steps(t); return; }
+    if (s_hold_stage == 0 && g_rewind && s_live_ticks >= 4u * g_rewind + 120u) {
+        hold_write("rewind_hold", h_rewind_hold, g_role == 2 ? (double)g_rewind : (double)(g_rewind / 4u));
+        s_hold_stage = 1;
+    } else if (s_hold_stage == 1 && hold_read(h_rewind_hold) == 0.0) {
+        s_hold_stage = 2;
+        s_at = s_tick;
+    } else if (s_hold_stage == 2 && s_tick >= s_at + 10u) {
+        hold_write("turbo", h_turbo, 1.0);
+        s_hold_stage = 3;
+    }
+}
+
 /** @brief Tick hook on GamestateDraw: count the tick, run the schedule, continue the chain. */
 static void on_tick(CPUState* cpu) {
     s_tick++;
@@ -232,7 +288,9 @@ static void on_tick(CPUState* cpu) {
         const int rc = g_api->host_control_set_num(g_self, h_fov, 90.0);
         g_api->log(g_self, OP_MOD_LOG_INFO, "hc: fov hold 90 tick=%u rc=%d before=%g", s_tick, rc, before);
     }
-    if (s_tick >= g_start) {
+    if (s_tick >= g_start && g_mode == 4) {
+        holds_cases(cpu);
+    } else if (s_tick >= g_start) {
         if (g_mode == 2) gameplay_cases(cpu);
         else gameplay_probe();
         walk_step(0);
@@ -254,7 +312,7 @@ static void on_host(openpete_mod_t* self) {
         g_api->log(self, OP_MOD_LOG_INFO, "hc: host hook bus_call rc=%d guest=%s gameplay set rc=%d",
                    b, gp ? "ptr" : "NULL", gw);
     }
-    if (s_tick >= g_start) walk_step(1);
+    if (s_tick >= g_start && g_mode != 4) walk_step(1);
     if (s_steps_left < 0) return;
     double paused = 0.0;
     if (g_api->host_control_get_num(self, h_pause, &paused) != 0 || paused == 0.0) return;
@@ -290,9 +348,10 @@ static void on_toggle(CPUState* cpu, int on) {
 static void on_shutdown(void) {
     g_api->log(g_self, OP_MOD_LOG_INFO,
                "hostctl-probe: summary mode=%d rows=%d changed=%d failed=%d skipped=%d "
-               "gp_refused=%d gp_accepted=%d ready=%d host_runs=%u steps=%d",
+               "gp_refused=%d gp_accepted=%d ready=%d host_runs=%u steps=%d role=%d "
+               "hold_stage=%d turbo_last=%g",
                g_mode, s_nrows, s_changed, s_failed, s_skipped, s_gp_refused, s_gp_accepted,
-               s_ready, s_host_runs, s_steps_fired);
+               s_ready, s_host_runs, s_steps_fired, g_role, s_hold_stage, s_turbo_last);
 }
 
 int openpete_mod_entry(const openpete_mod_api_t* api, openpete_mod_t* self) {
@@ -302,6 +361,7 @@ int openpete_mod_entry(const openpete_mod_api_t* api, openpete_mod_t* self) {
     g_pause_at = (unsigned)api->config_int(self, "pause_at", 0);
     g_rewind   = (unsigned)api->config_int(self, "rewind_ticks", 0);
     g_hold_at  = (unsigned)api->config_int(self, "hold_at", 0);
+    g_role     = (int)api->config_int(self, "hold_role", 1);
     h_pause       = api->host_control_find(self, "pause");
     h_step        = api->host_control_find(self, "frame_step");
     h_slot        = api->host_control_find(self, "state_slot");
@@ -309,6 +369,7 @@ int openpete_mod_entry(const openpete_mod_api_t* api, openpete_mod_t* self) {
     h_rewind_hold = api->host_control_find(self, "rewind_hold");
     h_freecam     = api->host_control_find(self, "freecam");
     h_fov         = api->host_control_find(self, "fov");
+    h_turbo       = api->host_control_find(self, "turbo");
     s_host_write  = g_mode != 2;
     enumerate();
     if (api->register_host_hook(self, on_host) != 0) return -1;

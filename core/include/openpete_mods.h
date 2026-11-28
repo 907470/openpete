@@ -1148,6 +1148,9 @@ typedef struct {
                 * or NONE, or under an enclosing site of tick class; 0 for
                 * GUEST and NONE, whose class a query derives from the
                 * frames above depth */
+    int refuse; /* 1 when this site or an enclosing one is a shutdown hook
+                 * or save-record callback: a site opened under a refusing
+                 * site keeps that class whatever its own kind */
 } openpete_mods_site_t;
 
 /** @brief Open a coarse dispatch site on the calling thread and return the site it replaces.

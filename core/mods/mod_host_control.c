@@ -151,14 +151,15 @@ typedef enum {
     HC_OTHER         /* present hook, UI section, refine, host hook, mod thread */
 } hc_ctx_t;
 
-/** @brief Classify the calling thread's dispatch site for the host-control rules. */
+/** @brief Classify the calling thread's dispatch site for the host-control rules.
+ *
+ * A shutdown hook, a save-record callback and every site opened under one
+ * refuse; a site of tick kind opened under another non-tick site is HC_OTHER. */
 static hc_ctx_t hc_ctx(void)
 {
     const openpete_mods_site_t site = openpete_mods_site_now();
+    if (site.refuse) return HC_REFUSE;
     switch (site.ctx) {
-    case OPENPETE_MODS_CTX_SHUTDOWN:
-    case OPENPETE_MODS_CTX_SAVE_RECORD:
-        return HC_REFUSE;
     case OPENPETE_MODS_CTX_GUEST:
         return openpete_mods_site_frames(OPENPETE_MODS_FRAME_OVERRIDE) > 0 ? HC_TICK
                                                                             : HC_OTHER;
@@ -410,7 +411,10 @@ static void hc_mod_applied(knob_desc_t *k, knob_writer_t w, double v, const char
         openpete_bugrec_taint(BUGREC_TAINT_MOD_HOST_CONTROL);
 }
 
-/** @brief The registry's write observer: keeps the ledger and posts a mod write's toast. */
+/** @brief The registry's write observer: keeps the ledger and posts a mod write's toast.
+ *
+ * A write by a writer that is not a mod drops the row's entries, except on
+ * a HOLD row, where that writer's hold is its own and every mod keeps its. */
 static void hc_observe(knob_desc_t *k, knob_writer_t w, int rc, double v, const char *s)
 {
     if (w.kind == KNOB_WRITER_RESTORE) return;
@@ -419,7 +423,7 @@ static void hc_observe(knob_desc_t *k, knob_writer_t w, int rc, double v, const 
         else hc_mod_applied(k, w, v, s);
         return;
     }
-    if (rc != 0) return;
+    if (rc != 0 || (k->flags & KNOB_FLAG_HOLD)) return;
     hc_lock();
     hc_ledger_drop_row_locked(k->id);
     hc_unlock();
@@ -441,17 +445,18 @@ void openpete_mods_hc_init(void)
 
 /* ---- restore on disable ------------------------------------------------ */
 
-/** @brief Restore one ledger entry at the drain, unless the row no longer holds the mod's last value.
+/** @brief Restore one ledger entry at the drain: release the mod's own hold on a HOLD row, else write the prior value back unless the row no longer holds the mod's last value.
  * @param e The entry, copied out of the ledger. */
 static void hc_restore_entry(const hc_ledger_t *e)
 {
     knob_desc_t *k = knob_registry_find(e->row);
     if (!k || !e->last_set) return;
-    if (!hc_row_holds(k, e->is_str, e->last_num, e->last_str)) return;
+    const int hold = (k->flags & KNOB_FLAG_HOLD) != 0;
+    if (!hold && !hc_row_holds(k, e->is_str, e->last_num, e->last_str)) return;
     const knob_writer_t w = { KNOB_WRITER_RESTORE, e->mod };
     int rc;
     if (e->is_str) rc = knob_write_str(k, e->prior_str, w);
-    else rc = knob_write_num(k, (k->flags & KNOB_FLAG_HOLD) ? 0.0 : e->prior_num, w);
+    else rc = knob_write_num(k, hold ? 0.0 : e->prior_num, w);
     atomic_fetch_add(&s_n_restored, 1);
     OPL_INFO_F("mods", "host control %s restored for disabled mod %s (rc %d)", k->id, e->mod, rc);
 }
@@ -881,10 +886,12 @@ int openpete_mods_hc_freecam_pose_get(openpete_mod_t *self, CPUState *cpu,
                                       openpete_mod_cam_pose_t *out)
 {
     (void)self;
-    (void)cpu;
-    if (!out || out->struct_size != sizeof *out || hc_ctx() == HC_REFUSE) return -1;
+    const hc_ctx_t ctx = hc_ctx();
+    if (!out || out->struct_size != sizeof *out || ctx == HC_REFUSE) return -1;
     double v[6];
-    if (!openpete_freecam_active() || !openpete_freecam_published_pose(v)) return -1;
+    const int got = cpu && ctx == HC_TICK ? openpete_freecam_tick_pose(v)
+                                          : openpete_freecam_published_pose(v);
+    if (!openpete_freecam_active() || !got) return -1;
     hc_pose_fill(out, v, HC_POSE_ALL);
     return 0;
 }

@@ -5,7 +5,9 @@
 // entries; a value write replaced by a later write to the same row in one
 // drain is skipped, so the last applies at its own position; an ACTION
 // fires once per request; a request queued by a call the drain makes waits
-// for the next drain; the writer stamp and the pending-value peek.
+// for the next drain; the writer stamp and the pending-value peek; a HOLD
+// row (core/runtime/host_hold.c) keeps one hold per holder through the
+// queue and combines them as the largest.
 // Thread cases: four producer threads queue call requests carrying
 // (thread, sequence) while the main thread drains; every request applies
 // once and each thread's sequence applies in order. Four threads set
@@ -18,6 +20,7 @@
 #include "openpete_knobs.h"
 #include "openpete_camlock.h"
 #include "openpete_freecam.h"
+#include "openpete_hold.h"
 #include "openpete_thread_roles.h"
 
 #include <SDL3/SDL.h>
@@ -48,7 +51,21 @@ static int s_set(knob_desc_t *k, const char *v) { (void)k; snprintf(s_s, sizeof 
 /** @brief Row go's fire. */
 static int go_fire(knob_desc_t *k, double v) { (void)k; (void)v; s_fires++; note("!"); return 0; }
 
-static knob_desc_t s_rows[4];
+/* The HOLD row's holders and the count of its setter calls. */
+static openpete_hold_set_t s_holds;
+static int s_hold_calls;
+/** @brief The HOLD row's setter: set the writer's own hold. */
+static int h_set_hold(knob_desc_t *k, double v, const char *holder)
+{
+    (void)k;
+    s_hold_calls++;
+    return openpete_hold_put(&s_holds, holder, (int)v);
+}
+/** @brief The HOLD row's NULL-holder setter. */
+static int h_set(knob_desc_t *k, double v) { return h_set_hold(k, v, NULL); }
+
+#define N_ROWS 5
+static knob_desc_t s_rows[N_ROWS];
 
 /** @brief Fill the stub registry. */
 static void rows_init(void)
@@ -58,11 +75,13 @@ static void rows_init(void)
     s_rows[1].id = "b";  s_rows[1].type = KNOB_INT;    s_rows[1].mut = KNOB_LIVE; s_rows[1].set_num = b_set;
     s_rows[2].id = "s";  s_rows[2].type = KNOB_STRING; s_rows[2].mut = KNOB_LIVE; s_rows[2].set_str = s_set;
     s_rows[3].id = "go"; s_rows[3].type = KNOB_ACTION; s_rows[3].mut = KNOB_LIVE; s_rows[3].set_num = go_fire;
+    s_rows[4].id = "h";  s_rows[4].type = KNOB_INT;    s_rows[4].mut = KNOB_LIVE; s_rows[4].set_num = h_set;
+    s_rows[4].set_hold = h_set_hold; s_rows[4].flags = KNOB_FLAG_HOLD;
 }
 
 knob_desc_t *knob_registry_find(const char *id)
 {
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < N_ROWS; i++)
         if (!strcmp(s_rows[i].id, id)) return &s_rows[i];
     return NULL;
 }
@@ -225,11 +244,51 @@ static void thread_cases(void) OP_REQUIRES(sim)
 
 /** @brief The drain's thread: binds sim, as the host loop's thread holds it, and runs every case.
  * @param p Unused. */
+/** @brief A HOLD row keeps one hold per holder: one holder's write never replaces or releases another's, in one drain or across drains, and the row reads the largest. */
+static void hold_cases(void) OP_REQUIRES(sim)
+{
+    const knob_writer_t m1 = { KNOB_WRITER_MOD, "m1" }, m2 = { KNOB_WRITER_MOD, "m2" };
+    const knob_writer_t r1 = { KNOB_WRITER_RESTORE, "m1" };
+    const knob_writer_t ov = knob_writer(KNOB_WRITER_OVERLAY);
+    rows_init();
+    openpete_hold_clear(&s_holds);
+    s_hold_calls = 0;
+    knob_request_num(&s_rows[4], 1, m1);
+    knob_request_num(&s_rows[4], 0, m2);        /* m2 holds nothing: releases nothing of m1's */
+    knob_queue_drain();
+    expect(s_hold_calls == 2 && openpete_hold_max(&s_holds) == 1,
+           "two holders in one drain both apply; a release by one leaves the other's hold");
+    knob_request_num(&s_rows[4], 20, m1);
+    knob_request_num(&s_rows[4], 5, m2);
+    knob_queue_drain();
+    expect(openpete_hold_max(&s_holds) == 20 && openpete_hold_of(&s_holds, "m2") == 5,
+           "holds combine as the largest remaining count");
+    for (int i = 0; i < 5; i++) openpete_hold_step(&s_holds);
+    expect(openpete_hold_max(&s_holds) == 15 && openpete_hold_of(&s_holds, "m2") == 0,
+           "a step counts every holder down; m2 runs out first");
+    s_hold_calls = 0;
+    knob_request_num(&s_rows[4], 3, m2);
+    knob_request_num(&s_rows[4], 7, m2);        /* replaces m2's 3 */
+    knob_request_num(&s_rows[4], 2, ov);
+    knob_queue_drain();
+    expect(s_hold_calls == 2 && openpete_hold_of(&s_holds, "m2") == 7 &&
+           openpete_hold_of(&s_holds, NULL) == 2,
+           "a holder's later request in one drain replaces its own; the overlay holds as NULL");
+    knob_request_num(&s_rows[4], 0, r1);        /* a restore for m1 releases m1's hold only */
+    knob_queue_drain();
+    expect(openpete_hold_of(&s_holds, "m1") == 0 && openpete_hold_max(&s_holds) == 7,
+           "a restore made for a mod releases that mod's hold alone");
+    expect(openpete_hold_put(&s_holds, "m1", -1) == -1, "a negative count is refused");
+    openpete_hold_clear(&s_holds);
+    expect(openpete_hold_max(&s_holds) == 0, "clear releases every holder");
+}
+
 static int drain_main(void *p)
 {
     (void)p;
     OP_ROLE_BIND(sim);
     single_thread_cases();
+    hold_cases();
     thread_cases();
     return 0;
 }
