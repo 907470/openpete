@@ -1349,7 +1349,8 @@ add_test(NAME disc_cache_short_read_test COMMAND disc_cache_short_read_test)
 # disc_cache_auto_test - --disc-cache auto end to end on a synthetic image:
 # a fast file detaches and a cold burst re-attaches it through the watchdog;
 # a slow file keeps the cache. The link wraps pread (and pread64) with the
-# test's, which injects the latency.
+# test's, which injects the latency into a test clock, and op_now with that
+# clock, so no decision reads wall time.
 if(NOT WIN32)
     add_executable(disc_cache_auto_test
         disc_cache_auto_test.c
@@ -1365,7 +1366,7 @@ if(NOT WIN32)
         ${CMAKE_SOURCE_DIR}/core/include/psxrt
         ${CMAKE_SOURCE_DIR}/third_party/PsyCross/include)
     target_link_libraries(disc_cache_auto_test PRIVATE SDL3::SDL3-static)
-    target_link_options(disc_cache_auto_test PRIVATE -Wl,--wrap=pread,--wrap=pread64)
+    target_link_options(disc_cache_auto_test PRIVATE -Wl,--wrap=pread,--wrap=pread64,--wrap=op_now)
     set_target_properties(disc_cache_auto_test PROPERTIES C_STANDARD 11 CXX_STANDARD 20)
     add_test(NAME disc_cache_auto_test_fast COMMAND disc_cache_auto_test fast)
     add_test(NAME disc_cache_auto_test_slow COMMAND disc_cache_auto_test slow)

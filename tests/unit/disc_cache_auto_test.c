@@ -2,19 +2,22 @@
  * synthetic image in the temp dir, with latency injected into every file
  * read.
  *
- * The target links with pread and pread64 wrapped (ld --wrap): every
- * pread of disc_image.c and disc_fs_probe.c reaches dc_test_pread, which
- * sleeps s_delay_us and then
- * generates the image's bytes: the probe's uncached reads and the readers'
- * file reads both pay the delay, and no device time enters. The loader's
- * buffered fill (fread) reads the real file.
+ * The target links with pread, pread64 and op_now wrapped (ld --wrap):
+ * every pread of disc_image.c and disc_fs_probe.c reaches dc_test_pread,
+ * which advances the test clock by s_delay_us and copies the image's
+ * bytes, and every op_now of the cache, the image reader and the trace
+ * reads that clock. The probe's uncached reads and the readers' file reads
+ * therefore measure exactly the injected delay: neither the device nor the
+ * machine's load enters a decision. The loader's buffered fill (fread)
+ * reads the real file and advances no clock.
  * OPENPETE_DISC_CACHE_TEST_DELAY_US sets the starting delay; it is read
  * here only.
  *
  * fast (delay 0): auto measures the file fast and detaches; reads are
  * direct and match the file; warm reads over five ticks do not wake the
  * watchdog. Then the delay rises to 3 ms: the third cold demand read in
- * one tick passes the quarter-tick ceiling, the cache attaches again, the
+ * one tick (9 ms of test clock) passes the quarter-tick ceiling (8.36 ms),
+ * the cache attaches again, the
  * loader starts at that read's chunk, and the reads become hits with the
  * file's bytes.
  *
@@ -27,6 +30,7 @@
 #include "psx/libcd.h"
 #include <SDL3/SDL.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,6 +40,7 @@
 #define SECTORS 7400u   /* 17.4 MB: three 8 MB chunks, past OPENPETE_DISC_PROBE_MIN */
 
 static SDL_AtomicInt s_delay_us;
+static _Atomic int64_t s_clock_ns;   /* the test clock: the sum of every injected read delay, ns */
 static SDL_AtomicInt s_vbl;
 static int s_fail;
 
@@ -44,15 +49,15 @@ static uint8_t byte_at(uint64_t i) { return (uint8_t)(i * 131u + (i >> 11)); }
 
 static uint8_t* s_image;   /* the image's bytes, as write_image wrote them */
 
-/** @brief pread of the image: s_delay_us of latency, then the image's bytes copied from s_image.
+/** @brief pread of the image: the test clock advances by s_delay_us, then the image's bytes are copied from s_image.
  *
- * The bytes are the ones write_image put in the file, so the device's own
- * speed never enters the measurement; the injected delay is the only
- * latency the probe and the watchdog see. */
+ * The bytes are the ones write_image put in the file and the read takes no
+ * test-clock time beyond the delay, so the injected delay is the only
+ * latency the probe and the watchdog see, at any machine load. */
 static ssize_t dc_test_pread(int fd, void* buf, size_t n, int64_t off) {
     (void)fd;
     const int us = SDL_GetAtomicInt(&s_delay_us);
-    if (us > 0) SDL_DelayPrecise((Uint64)us * 1000u);
+    if (us > 0) atomic_fetch_add(&s_clock_ns, (int64_t)us * 1000);
     const uint64_t size = (uint64_t)SECTORS * 2352u;
     if ((uint64_t)off >= size) return 0;
     if (n > size - (uint64_t)off) n = (size_t)(size - (uint64_t)off);
@@ -67,6 +72,13 @@ ssize_t __wrap_pread(int fd, void* buf, size_t n, off_t off) { return dc_test_pr
 ssize_t __wrap_pread64(int fd, void* buf, size_t n, int64_t off);
 /** @brief The linker's replacement for pread64. */
 ssize_t __wrap_pread64(int fd, void* buf, size_t n, int64_t off) { return dc_test_pread(fd, buf, n, off); }
+
+/** @brief The linker's replacement for op_now: the test clock.
+ *
+ * @return The sum of the delays injected so far, ns. */
+int64_t __wrap_op_now(void);
+/** @brief The linker's replacement for op_now: the test clock. */
+int64_t __wrap_op_now(void) { return atomic_load(&s_clock_ns); }
 
 /** @brief PsyCross stub: the read callback is not exercised here. */
 void PsyX_CDFS_SetMemRead(int (*cb)(void*, size_t, size_t, int)) { (void)cb; }
@@ -164,10 +176,9 @@ static void fast_case(disc_image_t* img) {
         if (openpete_disc_cache_active()) flipped_at = i;
     }
     printf("disc_cache_auto_test: watchdog attached the cache on cold read %d\n", flipped_at);
-    /* A sleep never returns early, so three 3 ms reads always pass the 8.36 ms
-     * quarter tick; under load a sleep overruns, and one read can pass it alone.
-     * The exact read count is asserted on synthetic timings in disc_fs_probe_test. */
-    check(flipped_at >= 0 && flipped_at <= 2, "the cache attaches by the third 3 ms read in one tick");
+    /* Two 3 ms reads sum to 6 ms, under the 8.36 ms quarter tick; the third
+     * passes it. The loader is detached, so no other read advances the clock. */
+    check(flipped_at == 2, "the cache attaches on the third 3 ms read in one tick");
     SDL_SetAtomicInt(&s_delay_us, 0);
     check(wait_hit(img, cold, 10000), "the missed chunk becomes resident");
     check(wait_hit(img, 10, 20000), "the whole image becomes resident");
