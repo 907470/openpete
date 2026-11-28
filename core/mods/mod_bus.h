@@ -43,6 +43,16 @@ int mod_owner_sim_neutral(const openpete_mod_t* m);
  * @param m the mod.
  * @return the tag. */
 const char* mod_owner_tag(const openpete_mod_t* m);
+/** @brief Return a mod's id, a string that outlives the process.
+ *
+ * @param m the mod.
+ * @return the id. */
+const char* mod_owner_id(const openpete_mod_t* m);
+/** @brief Return a mod's runahead posture: 0 undeclared, 'p' pure, 'h' host-fx.
+ *
+ * @param m the mod.
+ * @return the posture. */
+int mod_owner_posture(const openpete_mod_t* m);
 
 /* ---- the key table --------------------------------------------------- */
 

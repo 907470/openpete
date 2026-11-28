@@ -554,9 +554,11 @@ typedef struct openpete_mod_material_key {
  * block. Example: the selector prunes to class 42, the callback claims
  * only instances that are burning.
  *
- * The callback runs during extraction in tick context: guest RAM is
+ * The callback runs on the sim thread during extraction: guest RAM is
  * readable through `api->guest()` and `op_read_*`; host render state is
- * off limits. It is asked once per tick per key, and the outcome is
+ * off limits. It is not tick context: a host-control call from it follows
+ * the refine-callback row of the context rules (presentation and pace
+ * rows only). It is asked once per tick per key, and the outcome is
  * replayed on the presents the tick's sub-tick re-extracts build, so the
  * callback must be a pure function of the key and tick-stable guest
  * state; the call count is not part of the contract.
@@ -645,6 +647,132 @@ static inline uint32_t openpete_mod_key_of(const char* id) {
     return h;
 }
 /** @} */
+
+/** @brief The api version that added the host-control entries (openpete_mod_api::host_control_count and the entries after it); guard their use with `#ifdef`. */
+#define OPENPETE_MOD_HOST_CONTROL_API 13u
+/** @name Host-control value types (openpete_mod_host_control_t::type)
+ * @{ */
+/** @brief 0 or 1, through host_control_get_num and host_control_set_num. @since api 13 */
+#define OPENPETE_MOD_HC_BOOL   1u
+/** @brief An integral value, through host_control_get_num and host_control_set_num. @since api 13 */
+#define OPENPETE_MOD_HC_INT    2u
+/** @brief A real value, through host_control_get_num and host_control_set_num. @since api 13 */
+#define OPENPETE_MOD_HC_FLOAT  3u
+/**
+ * @brief One token of the row's vocabulary.
+ *
+ * host_control_get_str and host_control_set_str take and return the
+ * token; host_control_get_num and host_control_set_num the token's index
+ * in this session's token array, an order that is not mod ABI.
+ * @since api 13
+ */
+#define OPENPETE_MOD_HC_ENUM   4u
+/** @brief Text, through host_control_get_str and host_control_set_str; a row with a vocabulary lists its tokens through host_control_token. @since api 13 */
+#define OPENPETE_MOD_HC_STRING 5u
+/** @brief No value: host_control_fire runs it, host_control_ready reports whether it can run. @since api 13 */
+#define OPENPETE_MOD_HC_ACTION 6u
+/** @} */
+
+/** @name Host-control flags (openpete_mod_host_control_t::flags)
+ * A row with neither #OPENPETE_MOD_HC_PRESENTATION nor
+ * #OPENPETE_MOD_HC_PACE is gameplay class. A flag the mod does not know
+ * is ignored.
+ * @{ */
+/** @brief A mod may write or fire the row in this run; clear on a restart-only row and on `rewind_hold` while rewind is off. @since api 13 */
+#define OPENPETE_MOD_HC_WRITABLE     (1u << 0)
+/** @brief A hold row: a mod's write holds it until the mod releases it (section 6.6). @since api 13 */
+#define OPENPETE_MOD_HC_HOLD         (1u << 1)
+/** @brief Presentation class: the row's effect never reaches gameplay-readable guest state. @since api 13 */
+#define OPENPETE_MOD_HC_PRESENTATION (1u << 2)
+/** @brief Pace class: the row changes when ticks run (pause, frame_step, turbo, tick_scale, runahead), not what a tick computes. @since api 13 */
+#define OPENPETE_MOD_HC_PACE         (1u << 3)
+/** @brief The dev overlay shows the row in this run: the row acts on something the run has. @since api 13 */
+#define OPENPETE_MOD_HC_VISIBLE      (1u << 4)
+/** @} */
+
+/**
+ * @brief One host control as described by openpete_mod_api::host_control_info_at.
+ *
+ * Set `struct_size` to `sizeof(openpete_mod_host_control_t)` before the
+ * call; the engine refuses any other size. The strings are owned by the
+ * engine and stay valid for the session. `label` and `section` are
+ * display text and may change between releases; `id` is the control's
+ * stable name.
+ * @since api 13
+ */
+typedef struct openpete_mod_host_control {
+    uint32_t    struct_size; /**< sizeof(openpete_mod_host_control_t) at the mod's compile time. */
+    const char* id;          /**< The control id ("lod", "pause"); host_control_find takes it. */
+    const char* label;       /**< The dev overlay's display name. */
+    const char* section;     /**< The dev overlay's section ("Display", "Pacing"). */
+    uint32_t    type;        /**< OPENPETE_MOD_HC_BOOL, _INT, _FLOAT, _ENUM, _STRING or _ACTION. */
+    uint32_t    flags;       /**< OPENPETE_MOD_HC_* flags, read at the call. */
+    int32_t     token_count; /**< Tokens of an ENUM row, or of a STRING row with a vocabulary; 0 otherwise. Read each with host_control_token. */
+    float       num_min;     /**< Lower bound of a numeric row; with num_max 0, no range. */
+    float       num_max;     /**< Upper bound of a numeric row; with num_min 0, no range. */
+} openpete_mod_host_control_t;
+
+/**
+ * @brief A host-control handle: an index into the session's control table.
+ *
+ * Every value 0..host_control_count()-1 is a handle, and a handle names
+ * the same control for the whole session. Handles are not stable across
+ * sessions or builds: resolve them by id with host_control_find at entry.
+ * -1 is never a handle.
+ * @since api 13
+ */
+typedef int32_t openpete_mod_hc_t;
+
+/** @name Camera pose fields (openpete_mod_cam_pose_t::present)
+ * @{ */
+/** @brief x, y and z are set. @since api 13 */
+#define OPENPETE_MOD_POSE_POS   (1u << 0)
+/** @brief yaw is set. @since api 13 */
+#define OPENPETE_MOD_POSE_YAW   (1u << 1)
+/** @brief pitch is set. @since api 13 */
+#define OPENPETE_MOD_POSE_PITCH (1u << 2)
+/** @brief roll is set. @since api 13 */
+#define OPENPETE_MOD_POSE_ROLL  (1u << 3)
+/** @} */
+
+/**
+ * @brief A camera pose, read and set by the free-camera and camera-lock pose entries.
+ *
+ * Set `struct_size` to `sizeof(openpete_mod_cam_pose_t)` before the call;
+ * the engine refuses any other size. Position is the game's world units,
+ * z up, the space openpete_mod_pose_t uses. Angles are 4096 per turn in
+ * the free camera's convention on every game: yaw 0 looks along +x, pitch
+ * positive looks down, roll positive turns the view clockwise.
+ *
+ * On a set, `present` names the fields the call carries. An absent
+ * position, yaw or pitch keeps the camera's current value; an absent roll
+ * is 0, the `--freecam-pose` rule. A set with no bit, or with a bit
+ * outside the four OPENPETE_MOD_POSE_* bits, is refused. On a get the
+ * engine sets `present` to the fields it filled.
+ * @since api 13
+ */
+typedef struct openpete_mod_cam_pose {
+    uint32_t struct_size; /**< sizeof(openpete_mod_cam_pose_t) at the mod's compile time. */
+    uint32_t present;     /**< OPENPETE_MOD_POSE_* mask. */
+    double   x, y, z;     /**< World position, game units. */
+    double   yaw;         /**< 4096 per turn; 0 looks along +x. */
+    double   pitch;       /**< 4096 per turn; positive looks down. */
+    double   roll;        /**< 4096 per turn. */
+} openpete_mod_cam_pose_t;
+
+/**
+ * @brief Host-loop callback (openpete_mod_api::register_host_hook).
+ *
+ * Runs once per host-loop iteration on the sim thread, between ticks,
+ * after the drain, while the game runs and while it is paused, headless
+ * or windowed. It receives no CPUState: guest reads and writes, api->call,
+ * base() and registration are refused inside it. Presentation and pace
+ * host controls may be read, written and fired from it; gameplay ones
+ * are refused.
+ * @param self The registering mod's handle.
+ * @since api 13
+ */
+typedef void (*openpete_mod_host_fn)(openpete_mod_t* self);
 
 /** @brief The api version this header describes. */
 #define OPENPETE_MOD_API_VERSION 13u
@@ -1695,7 +1823,8 @@ typedef struct openpete_mod_api {
      * only. A scanner moby's key is its data block (the word at the
      * moby record's offset 0); the walks take the OP_SCAN_KEY_* keys. A
      * scanner's state is kept until the level's overlay is replaced.
-     * Legal from tick context (overrides, refine callbacks).
+     * Legal from tick context (overrides) and from refine callbacks,
+     * which run on the sim thread during extraction.
      * @param key OP_SCAN_KEY_BOOT, OP_SCAN_KEY_TITLE, OP_SCAN_KEY_LOADING,
      *        or a scanner moby's data block.
      * @param out Receives the state; its `struct_size` must equal
@@ -1881,6 +2010,288 @@ typedef struct openpete_mod_api {
      */
     int (*svc_list)(openpete_mod_t* self, const char* name, uint32_t major,
                     uint32_t* keys_out, int cap);
+    /** @} */
+
+    /** @name Host controls
+     * The host's live controls, addressed by id: the knob registry's LIVE
+     * and restart-only rows on the mod surface and the keymap's host
+     * actions. Reads return the applied value; writes and fires are
+     * requests the engine applies at the next drain, at the top of the
+     * next host-loop iteration, in the order they were made. A row's class
+     * (openpete_mod_host_control_t::flags) decides which contexts may
+     * write it: presentation and pace rows from every context but a
+     * shutdown hook and a save-record callback, gameplay rows only from a
+     * committed tick in tick context. The generated control-id reference
+     * lists every id, its type, class, tokens and the games and builds
+     * that carry it.
+     * @{ */
+    /**
+     * @brief The number of host controls this session offers.
+     *
+     * Every value 0..count-1 is a handle. The count covers the controls
+     * the running game and build carry and does not change after the
+     * first mod entry runs. Legal from any context but a shutdown hook and
+     * a save-record callback.
+     * @return The count, or -1 from a refused context.
+     * @since api 13
+     */
+    int (*host_control_count)(openpete_mod_t* self);
+    /**
+     * @brief Describe the host control whose handle is @p i.
+     *
+     * Legal from any context but a shutdown hook and a save-record
+     * callback. `flags` is read at the call: #OPENPETE_MOD_HC_WRITABLE
+     * and #OPENPETE_MOD_HC_VISIBLE may change during a session.
+     * @param i A handle, 0..host_control_count()-1.
+     * @param out `out->struct_size` must be `sizeof(openpete_mod_host_control_t)`.
+     * @return 0 when @p out was filled; -1, writing nothing, for a handle
+     *         out of range, a NULL @p out, a wrong `struct_size`, or a
+     *         refused context.
+     * @since api 13
+     */
+    int (*host_control_info_at)(openpete_mod_t* self, int i,
+                                openpete_mod_host_control_t* out);
+    /**
+     * @brief Resolve a control id, or a retired id's alias, to its handle.
+     *
+     * Ids are lowercase, as the control-id reference and
+     * openpete_mod_host_control_t::id spell them. A retired id resolves
+     * to the handle of the control that replaced it. Legal from any
+     * context but a shutdown hook and a save-record callback.
+     * @param id The control id.
+     * @return The handle; -1 for NULL, an unknown id, an id this game or
+     *         build does not carry, a row outside the mod surface, or a
+     *         refused context.
+     * @since api 13
+     */
+    openpete_mod_hc_t (*host_control_find)(openpete_mod_t* self,
+                                           const char* id);
+    /**
+     * @brief Read a BOOL, INT, FLOAT or ENUM control's applied value.
+     *
+     * The value the row holds now: a request queued and not yet drained
+     * does not show in it. An ENUM row reads as the index of its token in
+     * this session's token array; a hold row reads as its combined live
+     * value (section 6.6). A read from tick context marks a bug-report
+     * recording as mod-input dependent, as binding_down does: host state
+     * is not restored by rewind or runahead. Legal from any context but a
+     * shutdown hook and a save-record callback.
+     * @param h The handle.
+     * @param out Receives the value.
+     * @return 0; -1 for a bad handle, a NULL @p out, a STRING or ACTION
+     *         row, or a refused context; #OPENPETE_MOD_ERR_UNSUPPORTED for
+     *         a control the running game does not serve (`camlock` on
+     *         Spyro 2 and 3).
+     * @since api 13
+     */
+    int (*host_control_get_num)(openpete_mod_t* self, openpete_mod_hc_t h,
+                                double* out);
+    /**
+     * @brief Read an ENUM control's token or a STRING control's text.
+     *
+     * The applied value, as host_control_get_num reads it; an ENUM row
+     * reads as its token, never its display text. Copies at most
+     * @p cap - 1 bytes plus NUL; @p buf may be NULL when @p cap is 0, to
+     * probe the length. A read from tick context marks a bug-report
+     * recording as host_control_get_num does. Legal from any context but
+     * a shutdown hook and a save-record callback.
+     * @param h The handle.
+     * @param buf Receives the text.
+     * @param cap Size of @p buf.
+     * @return The length of the whole value in bytes, without the NUL (a
+     *         value of @p cap or more was truncated); -1 for a bad handle,
+     *         a BOOL, INT, FLOAT or ACTION row, or a refused context.
+     * @since api 13
+     */
+    int (*host_control_get_str)(openpete_mod_t* self, openpete_mod_hc_t h,
+                                char* buf, uint32_t cap);
+    /**
+     * @brief Queue a write of a BOOL, INT, FLOAT or ENUM control.
+     *
+     * BOOL takes 0 or 1, INT an integral value, FLOAT a finite value, ENUM
+     * a token index; a ranged row takes values in [num_min, num_max], and
+     * a row whose 0 is a distinct mode (`fov` 0, the game's projection)
+     * takes 0 as well. On a hold row the write is this mod's hold (section
+     * 6.6). The value applies at the next drain, in queue order; the row's
+     * own setter may refuse it there, which the engine logs once per mod
+     * and row. Context: section 7.
+     * @param h The handle.
+     * @param v The value.
+     * @return 0 when queued, or as a no-op on a rewind-replay tick or (a
+     *         presentation or pace row) on a speculative tick; -1 for a
+     *         bad handle, a STRING or ACTION row, a row without
+     *         #OPENPETE_MOD_HC_WRITABLE, a value outside the row's range,
+     *         a context the row's class refuses, a `pause` write while the
+     *         bug-report tester note is open, or a disabled mod outside its
+     *         toggle hook; #OPENPETE_MOD_ERR_UNSUPPORTED for a control the
+     *         running game does not serve.
+     * @since api 13
+     */
+    int (*host_control_set_num)(openpete_mod_t* self, openpete_mod_hc_t h,
+                                double v);
+    /**
+     * @brief Queue a write of an ENUM control by token, or of a STRING control.
+     *
+     * An ENUM row takes one of its tokens; a STRING row with a vocabulary
+     * takes text built from its tokens (a comma list for `render_paths`).
+     * Copies @p v on call. Applies as host_control_set_num does. Context:
+     * section 7.
+     * @param h The handle.
+     * @param v The token or text.
+     * @return As host_control_set_num, with -1 also for NULL @p v, a token
+     *         outside the row's vocabulary, and a BOOL, INT, FLOAT or
+     *         ACTION row.
+     * @since api 13
+     */
+    int (*host_control_set_str)(openpete_mod_t* self, openpete_mod_hc_t h,
+                                const char* v);
+    /**
+     * @brief Queue one firing of an ACTION control.
+     *
+     * The action runs at the next drain, or at its keymap site in the
+     * same host-loop iteration (section 6.5), behind the same gate the key
+     * passes; a firing the gate refuses there is dropped and logged once
+     * per mod and row. A `frame_step` firing skips the key's repeat delay.
+     * Context: section 7.
+     * @param h The handle.
+     * @return 0 when queued, or as a no-op on a rewind-replay tick or (a
+     *         presentation or pace row) on a speculative tick; -1 for a
+     *         bad handle, a row that is not an ACTION, a row without
+     *         #OPENPETE_MOD_HC_WRITABLE, a context the row's class refuses,
+     *         a second firing of one gameplay row within one tick, a
+     *         `screenshot` firing while a screenshot is pending, or a
+     *         disabled mod outside its toggle hook.
+     * @since api 13
+     */
+    int (*host_control_fire)(openpete_mod_t* self, openpete_mod_hc_t h);
+    /**
+     * @brief Whether an ACTION control can run now: the gate the dev overlay greys its button on.
+     *
+     * A pre-check: the gate is read again when the firing is applied. A
+     * call from tick context marks a bug-report recording as
+     * host_control_get_num does. Legal from any context but a shutdown
+     * hook and a save-record callback.
+     * @param h The handle.
+     * @return 1 when the action can run, 0 when it cannot; -1 for a bad
+     *         handle, a row that is not an ACTION, or a refused context.
+     * @since api 13
+     */
+    int (*host_control_ready)(openpete_mod_t* self, openpete_mod_hc_t h);
+    /**
+     * @brief Copy token @p i of an ENUM control, or of a STRING control with a vocabulary.
+     *
+     * Index @p i is valid for this session only. Copies at most @p cap - 1
+     * bytes plus NUL; @p buf may be NULL when @p cap is 0. Legal from any
+     * context but a shutdown hook and a save-record callback.
+     * @param h The handle.
+     * @param i The token index, 0..token_count-1.
+     * @param buf Receives the token.
+     * @param cap Size of @p buf.
+     * @return The token's length without the NUL; -1 for a bad handle, a
+     *         row with no tokens, an index out of range, or a refused
+     *         context.
+     * @since api 13
+     */
+    int (*host_control_token)(openpete_mod_t* self, openpete_mod_hc_t h,
+                              int i, char* buf, uint32_t cap);
+    /** @} */
+
+    /** @name Camera poses
+     * @{ */
+    /**
+     * @brief Read the camera lock's pose.
+     *
+     * The pose the lock holds after its last extraction. Fills position,
+     * yaw and pitch (`present` = POS | YAW | PITCH). Spyro 1 only. Legal
+     * from any context but a shutdown hook and a save-record callback.
+     * Host control: `camlock`.
+     * @param out `out->struct_size` must be `sizeof(openpete_mod_cam_pose_t)`.
+     * @return 0 when @p out was filled; -1, writing nothing, for a wrong
+     *         `struct_size`, a refused context, or until the engaged lock
+     *         has latched a pose; #OPENPETE_MOD_ERR_UNSUPPORTED on Spyro 2
+     *         and 3.
+     * @since api 13
+     */
+    int (*camlock_pose_get)(openpete_mod_t* self,
+                            openpete_mod_cam_pose_t* out);
+    /**
+     * @brief Set the camera lock's pose.
+     *
+     * Bypasses the request queue: the pose replaces the lock's current
+     * pose at the next scene extraction, so a mod may set it once per
+     * present. The last set before an extraction wins. A pose set while
+     * the lock is disengaged waits and applies when the `camlock` row next
+     * engages it; the set does not engage the lock. Presentation class:
+     * legal from every context but a shutdown hook and a save-record
+     * callback, and a no-op on a speculative tick. Spyro 1 only.
+     * Host control: `camlock`.
+     * @param p `p->struct_size` must be `sizeof(openpete_mod_cam_pose_t)`.
+     * @return 0 when stored, or as a no-op on a speculative tick; -1 for a
+     *         NULL @p p, a wrong `struct_size`, a bad `present` mask, a
+     *         nonzero roll, or a refused context;
+     *         #OPENPETE_MOD_ERR_UNSUPPORTED on Spyro 2 and 3.
+     * @since api 13
+     */
+    int (*camlock_pose_set)(openpete_mod_t* self,
+                            const openpete_mod_cam_pose_t* p);
+    /**
+     * @brief Read the free camera's pose while it is engaged.
+     *
+     * With a non-NULL @p cpu from tick context, the pose the free camera
+     * drives for the current tick; with @p cpu NULL, or from any other
+     * context, the pose sampled at the last canonical tick boundary. The
+     * guest camera bytes hold the game's own angle convention and are
+     * overwritten by the drive later in the tick; this entry returns the
+     * drive's pose. Fills every field (`present` = all four bits). Legal
+     * from any context but a shutdown hook and a save-record callback.
+     * Host control: `freecam`.
+     * @param cpu The tick hook's CPU, or NULL for the sampled record.
+     * @param out `out->struct_size` must be `sizeof(openpete_mod_cam_pose_t)`.
+     * @return 0 when @p out was filled; -1, writing nothing, for a wrong
+     *         `struct_size`, a refused context, or while the free camera
+     *         is disengaged.
+     * @since api 13
+     */
+    int (*freecam_pose_get)(openpete_mod_t* self, CPUState* cpu,
+                            openpete_mod_cam_pose_t* out);
+    /**
+     * @brief Place the free camera, engaging it when it is disengaged.
+     *
+     * Queued as a gameplay request: an engage goes through the free-camera
+     * key's path, so it is refused while a bk2 replays or records, and the
+     * pose is stamped at the next tick's camera-follow point once a level
+     * is live. Applying it clears the rewind history. Gameplay class:
+     * legal only from tick context on a committed tick, for a mod with no
+     * `runahead` posture (section 7).
+     * Host control: `freecam`.
+     * @param p `p->struct_size` must be `sizeof(openpete_mod_cam_pose_t)`.
+     * @return 0 when queued, or as a no-op on a rewind-replay tick; -1 for
+     *         a NULL @p p, a wrong `struct_size`, a bad `present` mask, a
+     *         refused context, or a disabled mod outside its toggle hook.
+     * @since api 13
+     */
+    int (*freecam_pose_set)(openpete_mod_t* self,
+                            const openpete_mod_cam_pose_t* p);
+    /** @} */
+
+    /** @name Host hooks
+     * @{ */
+    /**
+     * @brief Register the host-loop callback.
+     *
+     * The callback runs once per host-loop iteration after the drain, as
+     * openpete_mod_host_fn describes, while the mod is enabled. A hot
+     * reload drops it; the reloaded entry registers again. Requests made
+     * inside it apply at the next iteration's drain. Legal from entry and
+     * tick context.
+     * @param fn The callback, or NULL to clear it. One registration per
+     *           mod; re-registering replaces.
+     * @return 0, or -1 for a NULL self or a call from a present hook, a UI
+     *         section, a refine callback, a host hook, a thread the mod
+     *         started, a shutdown hook or a save-record callback.
+     * @since api 13
+     */
+    int (*register_host_hook)(openpete_mod_t* self, openpete_mod_host_fn fn);
     /** @} */
 } openpete_mod_api_t;
 

@@ -838,6 +838,15 @@ int  openpete_mods_set_mod_enabled(const char* id, int on);
  *        guest access is legal.
  * @param canonical_tick The running canonical-tick counter. */
 void openpete_mods_tick_boundary(CPUState* cpu, unsigned canonical_tick);
+
+/** @brief Drain the live-toggle queue between ticks while the host is paused, so a disable made while paused applies and its host-control restore is queued.
+ *
+ * Runs only the toggle queue of openpete_mods_tick_boundary, in its order
+ * (one request flipped, then its hook, the bus members snapshot published
+ * after each flip): no game-state sample, config schedule, hot reload or
+ * canonical tick count. The paused game fiber is parked between ticks.
+ * @param cpu Live game CPU, for the toggle hook. */
+void openpete_mods_toggle_drain_paused(CPUState* cpu);
 /** @brief Run the exit pass: every mod's shutdown hook in reverse load order, then close the mod api.
  *
  * Runs once; a later call returns at once. For each mod, last-loaded

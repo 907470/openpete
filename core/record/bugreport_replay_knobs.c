@@ -103,9 +103,10 @@ static int rk_apply(const char* id, const char* value, const char* raw)
 {
     knob_desc_t* k = knob_registry_find(id);
     if (!k || k->mut != KNOB_LIVE) return -1;
-    if (k->type == KNOB_STRING) return k->set_str ? k->set_str(k, value) : -1;
+    if (k->type == KNOB_STRING)
+        return k->set_str ? knob_write_str(k, value, knob_writer(KNOB_WRITER_REPLAY)) : -1;
     if (!k->set_num || !strcmp(raw, "-")) return -1;
-    return k->set_num(k, strtod(raw, NULL));
+    return knob_write_num(k, strtod(raw, NULL), knob_writer(KNOB_WRITER_REPLAY));
 }
 
 /** @brief Name why a class is not applied; NULL is a row this build lacks. */

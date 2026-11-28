@@ -81,6 +81,7 @@ int    openpete_interp_toggle_on(void)         { return 1; }
 void   openpete_interp_toggle_set(int on)      { (void)on; }
 void   openpete_sim_step_request(void)         { }
 int    openpete_sim_paused(void)               { return 0; }
+int    openpete_sim_step_ready(void)           { return 0; }
 int    openpete_native_fullscreen_active(void) { return 0; }
 void   openpete_native_toggle_fullscreen(void) { }
 void   openpete_native_request_fullscreen_toggle(void) { }

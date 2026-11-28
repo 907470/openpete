@@ -51,6 +51,7 @@ add_library(openpete_core STATIC
     config/identify.c
     config/game_registry.c
     config/knob_registry.c
+    config/knob_request.c
     config/settings_save.c
     config/paths.c
     config/build_id.c
@@ -215,6 +216,7 @@ add_library(openpete_core STATIC
     mods/mod_vec.c
     mods/mod_bus.c
     mods/mod_svc.c
+    mods/mod_host_control.c
     mods/mod_chain.c
     mods/mod_save.c
     mods/handoff.c

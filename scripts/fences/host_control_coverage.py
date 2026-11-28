@@ -45,9 +45,30 @@ Scope of the scans: C and C++ under core/ and games/, the decomp checkouts
 (games/<g>/<g>/), generated/ and third_party/ excluded. A leg with no
 member is VACUOUS and fails.
 
+  setters every call of a row setter through the row (`->set_num(`,
+          `->set_str(`) is in core/config/knob_request.c (knob_write_num,
+          knob_write_str); a direct call, by name, of a function the
+          registry table defines as a row setter (`static int f(knob_desc_t
+          *k, ...)` in core/config/knob_registry.c) is refused everywhere
+          but its definition. A tree with no call in the owner is VACUOUS.
+  typed   every `Host control: \`<row>\`` line of core/include/
+          openpete_mod_api.h (the typed entries that act on a row) names a
+          row of a surface baseline; a header with none is VACUOUS.
+  ids     the host-control ids of each baseline (every live or
+          restart-only row that is not an OPENPETE_* variable row and not
+          flagged no_mod), with their ENUM and vocabulary tokens, include
+          every row of baselines/mod/host-controls.tsv for that game: a
+          removed id is refused unless the alias table of core/mods/
+          mod_host_control.c maps it to an id that exists, and a removed
+          token is refused (a row flagged content_tokens records none).
+          `host_control_coverage.py seed [root]` rewrites the ledger from
+          the baselines, for an added id or token. An empty ledger is
+          VACUOUS.
+
 Run:
   python3 scripts/fences/host_control_coverage.py tree [root]   the working tree (build target)
   python3 scripts/fences/host_control_coverage.py hook          the index, when a staged path is in scope
+  python3 scripts/fences/host_control_coverage.py seed [root]   rewrite the ids ledger from the baselines
 Exit: 0 clean, 66 a refusal, 65 VACUOUS, 64 an input is missing.
 
 rumble-guard: no-launch, wslenv-guard: no-launch
@@ -63,6 +84,14 @@ import tempfile
 
 KEYMAP_H = os.path.join("core", "include", "openpete_keymap.h")
 DEVUI = os.path.join("core", "ui", "devui.cpp")
+SETTER_OWNER = os.path.join("core", "config", "knob_request.c")
+REGISTRY_C = os.path.join("core", "config", "knob_registry.c")
+MOD_API_H = os.path.join("core", "include", "openpete_mod_api.h")
+HC_C = os.path.join("core", "mods", "mod_host_control.c")
+LEDGER = os.path.join("baselines", "mod", "host-controls.tsv")
+SETTER_CALL = re.compile(r"->\s*set_(?:num|str)\s*\(")
+TYPED_TAG = re.compile(r"Host control: `([a-z0-9_]+)`")
+ALIAS_ROW = re.compile(r'\{\s*"([a-z0-9_]+)"\s*,\s*"([a-z0-9_]+)"\s*\}')
 SURFACE_GLOB = os.path.join("packaging", "surface", "*.json")
 EXTS = (".c", ".h", ".cpp", ".hpp", ".cc")
 # The keymap's own store and the helpers read the latch directly.
@@ -406,6 +435,112 @@ def leg_menu(surf, problems):
     return n
 
 
+def leg_setters(root, problems):
+    """Refuse a row setter call outside knob_write_*; return the calls in the owner."""
+    setters = set(SETTER_DEF.findall(read(os.path.join(root, REGISTRY_C)))) \
+        if os.path.isfile(os.path.join(root, REGISTRY_C)) else set()
+    named = re.compile(r"\b(" + "|".join(sorted(setters)) + r")\s*\(") if setters else None
+    owned = 0
+    for rel in scope_files(root):
+        text = strip_comments(read(os.path.join(root, rel)))
+        for m in SETTER_CALL.finditer(text):
+            if rel == SETTER_OWNER:
+                owned += 1
+                continue
+            line = text.count("\n", 0, m.start()) + 1
+            problems.append(f"setters: {rel}:{line}: a row setter called outside knob_write_* "
+                            f"({SETTER_OWNER}); queue the value with knob_request_* or write it "
+                            f"with knob_write_*")
+        for m in (named.finditer(text) if named else ()):
+            head = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+            if re.match(r"^static\s+int\s+$", head):
+                continue
+            line = text.count("\n", 0, m.start()) + 1
+            problems.append(f"setters: {rel}:{line}: {m.group(1)} is a row setter; call it "
+                            f"through knob_write_* on its row")
+    return owned
+
+
+def leg_typed(root, surf, problems):
+    """Refuse a typed entry's `Host control:` row that no baseline holds; return the tags."""
+    path = os.path.join(root, MOD_API_H)
+    tags = TYPED_TAG.findall(read(path)) if os.path.isfile(path) else []
+    known = set().union(*(s["knobs"].keys() for s in surf.values())) if surf else set()
+    for tag in tags:
+        if tag not in known:
+            problems.append(f"typed: {MOD_API_H}: `Host control: {tag}` names no baseline row")
+    return len(tags)
+
+
+def hc_listed(e):
+    """Report whether a baseline knob entry is a host control."""
+    env_row = e.get("env") and not e.get("flag") and e.get("type") == "string"
+    return e.get("mut") in ("live", "restart") and not env_row and not e.get("no_mod")
+
+
+def hc_current(surf):
+    """Return {(game, id): (block, tokens)} of the baselines' host controls."""
+    out = {}
+    for game, s in surf.items():
+        for kid, e in s["knobs"].items():
+            if hc_listed(e):
+                toks = [] if e.get("content_tokens") else list(e.get("tokens", []))
+                out[(game, kid)] = (e.get("block", "release"), toks)
+    return out
+
+
+def ledger_rows(root):
+    """Return {(game, id): (block, tokens)} from the committed ledger."""
+    path = os.path.join(root, LEDGER)
+    rows = {}
+    if not os.path.isfile(path):
+        return rows
+    for line in read(path).splitlines():
+        if not line or line.startswith("#"):
+            continue
+        game, kid, block, toks = (line.split("\t") + ["", "", "", ""])[:4]
+        rows[(game, kid)] = (block, [x for x in toks.split(",") if x])
+    return rows
+
+
+def leg_ids(root, surf, problems):
+    """Refuse an id or token the ledger holds and the baselines lost; return the ledger rows."""
+    cur = hc_current(surf)
+    led = ledger_rows(root)
+    hc = os.path.join(root, HC_C)
+    alias = dict(ALIAS_ROW.findall(read(hc))) if os.path.isfile(hc) else {}
+    for (game, kid), (_block, toks) in sorted(led.items()):
+        now = cur.get((game, kid))
+        if now is None:
+            new = alias.get(kid)
+            if not new or (game, new) not in cur:
+                problems.append(f"ids: {game}: host control `{kid}` was removed; add an alias "
+                                f"to {HC_C} naming the id that replaces it")
+            continue
+        lost = [x for x in toks if x not in now[1]]
+        if lost:
+            problems.append(f"ids: {game}: host control `{kid}` lost token(s) {', '.join(lost)}")
+    return len(led)
+
+
+def seed(root):
+    """Rewrite the ledger from the baselines; return the exit code."""
+    cur = hc_current(surfaces(root))
+    if not cur:
+        print(f"host_control_coverage: no baseline matches {SURFACE_GLOB}")
+        return 64
+    path = os.path.join(root, LEDGER)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("# The mod-surface host-control ids per game (scripts/fences/host_control_coverage.py\n"
+                "# ids leg): game, id, build block, tokens. Rewritten by `host_control_coverage.py seed`;\n"
+                "# a removed id needs an alias in core/mods/mod_host_control.c, a removed token is refused.\n")
+        for (game, kid), (block, toks) in sorted(cur.items()):
+            f.write(f"{game}\t{kid}\t{block}\t{','.join(toks)}\n")
+    print(f"host_control_coverage: seeded {len(cur)} row(s) into {LEDGER}")
+    return 0
+
+
 def check(root):
     """Run every leg on a tree; return the exit code."""
     if not os.path.isfile(os.path.join(root, KEYMAP_H)):
@@ -422,8 +557,12 @@ def check(root):
     widgets = leg_devui(root, surf, problems)
     menu = leg_menu(surf, problems)
     menu_writes = leg_menu_calls(root, problems)
+    setter_calls = leg_setters(root, problems)
+    typed = leg_typed(root, surf, problems)
+    ids = leg_ids(root, surf, problems)
     counts = {"host actions": len(rows), "host-action reads": reads,
-              "devui widgets": widgets, "menu rows": menu, "menu row writes": menu_writes}
+              "devui widgets": widgets, "menu rows": menu, "menu row writes": menu_writes,
+              "owned setter calls": setter_calls, "typed tags": typed, "ledger ids": ids}
     vacuous = [k for k, v in counts.items() if v == 0]
     for p in problems:
         print("host_control_coverage: " + p)
@@ -439,7 +578,7 @@ def check(root):
 
 def in_scope(path):
     """Report whether a staged path can change a leg's verdict."""
-    return path == KEYMAP_H or path.startswith(("packaging/surface/",)) or (
+    return path in (KEYMAP_H, LEDGER) or path.startswith(("packaging/surface/",)) or (
         path.startswith(("core/", "games/")) and path.endswith(EXTS))
 
 
@@ -451,9 +590,9 @@ def hook():
                             capture_output=True, text=True, check=True, cwd=top).stdout.split()
     if not any(in_scope(p) for p in staged):
         return 0
-    files = subprocess.run(["git", "ls-files", "--", "core", "games", "packaging/surface"],
+    files = subprocess.run(["git", "ls-files", "--", "core", "games", "packaging/surface", LEDGER],
                            capture_output=True, text=True, check=True, cwd=top).stdout.split("\n")
-    files = [f for f in files if f and (f.endswith(EXTS) or f.endswith(".json"))]
+    files = [f for f in files if f and (f.endswith(EXTS) or f.endswith((".json", ".tsv")))]
     if KEYMAP_H not in files:
         print(f"host_control_coverage: the index holds no {KEYMAP_H}; nothing to check")
         return 0
@@ -473,6 +612,8 @@ def main():
         return check(os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else "."))
     if mode == "hook":
         return hook()
+    if mode == "seed":
+        return seed(os.path.abspath(sys.argv[2] if len(sys.argv) > 2 else "."))
     print(__doc__)
     return 2
 

@@ -240,6 +240,7 @@ enum { OP_ROLE_LIST(OP_ROLE_ENUM_) };
     ROW("c:screenshot.c@F@png_writer_main", "arg:SDL_CreateThreadRuntime", "shotpng") /* thread-roles: the screenshot PNG writer thread entry binds shotpng */ \
     ROW("c:present_thread.c@F@present_thread_main", "arg:SDL_CreateThreadRuntime", "present") /* thread-roles: the present_thread_main thread entry binds present */ \
     ROW("c:present_ram_assert_test.c@F@present_stub_main", "arg:pthread_create", "present") /* thread-roles: the present-thread write refusal's unit test stands in for present_thread_main */ \
+    ROW("c:knob_queue_test.c@F@drain_main", "arg:SDL_CreateThreadRuntime", "sim") /* thread-roles: the knob request queue's unit test stands in for the host loop's drain thread */ \
     ROW("c:record.c@F@rec_thread_main", "arg:SDL_CreateThreadRuntime", "record") /* thread-roles: the rec_thread_main thread entry binds record */ \
     ROW("c:rhi_vulkan.c@F@pcache_save_worker", "arg:SDL_CreateThreadRuntime|direct:", "pcache") /* thread-roles: the pcache_save_worker thread entry binds pcache */ \
     ROW("c:rhi_vulkan.c@F@pool_worker", "arg:SDL_CreateThreadRuntime", "compile") /* thread-roles: the pool_worker thread entry binds compile */ \
@@ -414,7 +415,15 @@ enum { OP_ROLE_LIST(OP_ROLE_ENUM_) };
     ACCESSOR("c:portal_sky_s23.c@F@psk_lock") /* thread-roles: acquires s_psk_lock through SDL_LockMutex */ \
     ACCESSOR("c:portal_sky_s23.c@F@psk_unlock") /* thread-roles: releases s_psk_lock through SDL_UnlockMutex */ \
     ACCESSOR("c:disc_cache.c@F@dc_lock") /* thread-roles: acquires s_dc_lock through SDL_LockMutex */ \
-    ACCESSOR("c:disc_cache.c@F@dc_unlock") /* thread-roles: releases s_dc_lock through SDL_UnlockMutex */
+    ACCESSOR("c:disc_cache.c@F@dc_unlock") /* thread-roles: releases s_dc_lock through SDL_UnlockMutex */ \
+    ACCESSOR("c:knob_request.c@F@kq_lock") /* thread-roles: acquires s_kq_lock through SDL_LockMutex */ \
+    ACCESSOR("c:knob_request.c@F@kq_unlock") /* thread-roles: releases s_kq_lock through SDL_UnlockMutex */ \
+    ACCESSOR("c:mod_host_control.c@F@hc_lock") /* thread-roles: acquires s_hc_lock through SDL_LockMutex */ \
+    ACCESSOR("c:mod_host_control.c@F@hc_unlock") /* thread-roles: releases s_hc_lock through SDL_UnlockMutex */ \
+    ACCESSOR("c:camlock.c@F@mb_lock") /* thread-roles: acquires s_mb_lock through SDL_LockMutex */ \
+    ACCESSOR("c:camlock.c@F@mb_unlock") /* thread-roles: releases s_mb_lock through SDL_UnlockMutex */ \
+    ACCESSOR("c:freecam.c@F@pose_lock") /* thread-roles: acquires s_pose_lock through SDL_LockMutex */ \
+    ACCESSOR("c:freecam.c@F@pose_unlock") /* thread-roles: releases s_pose_lock through SDL_UnlockMutex */
 
 /* ESCAPE(usr, reason): a function that reaches role- or lock-owned state
  * through a pointer the analysis does not follow, with the protocol that

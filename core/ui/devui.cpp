@@ -941,6 +941,8 @@ static const char *src_word(knob_src_t s)
     }
 }
 
+static double knob_num(const knob_desc_t *k);
+
 /** @brief Format a knob's current value as its CLI or environment spelling, for the clipboard copy.
  *
  * A bool reads 0 or 1; every other type uses knob_value_str.
@@ -950,7 +952,7 @@ static const char *src_word(knob_src_t s)
 static void format_value_token(const knob_desc_t *k, char *buf, size_t cap)
 {
     if (k->type == KNOB_BOOL) {
-        double v = k->get_num ? k->get_num(k) : k->stored_num;
+        double v = knob_num(k);
         snprintf(buf, cap, "%d", v != 0.0 ? 1 : 0);
     } else {
         knob_value_str(k, buf, cap);
@@ -968,7 +970,7 @@ static bool row_edited(const knob_desc_t *k)
      * move after the boot snapshot (load_delay resolves to the game's own
      * default once the disc is identified), which is not an edit. */
     if (!k->set_num) return false;
-    double v = k->get_num ? k->get_num(k) : k->stored_num;
+    double v = knob_num(k);
     return v != k->boot_num;
 }
 
@@ -985,7 +987,7 @@ static void row_context_menu(knob_desc_t *k)
     char val[KNOB_STR_MAX];
     if (k->mut == KNOB_LIVE && k->set_num && k->type != KNOB_ACTION &&
         ImGui::MenuItem("Reset to boot value")) {
-        k->set_num(k, k->boot_num);
+        knob_request_num(k, k->boot_num, knob_writer(KNOB_WRITER_OVERLAY));
         OPL_INFO_F("devui", "%s reset to boot value", k->id);
     }
     if (k->cli) {
@@ -1158,7 +1160,7 @@ static bool slider_int_stepped(const char *label, int *v, int mn, int mx)
  * @return true when the setter accepted it. */
 static bool row_write(knob_desc_t *k, double v)
 {
-    if (!k || !k->set_num || k->set_num(k, v) != 0) return false;
+    if (!k || !k->set_num || knob_request_num(k, v, knob_writer(KNOB_WRITER_OVERLAY)) != 0) return false;
     OPL_INFO_F("devui", "%s = %g", k->id, v);
     return true;
 }
@@ -1187,7 +1189,7 @@ static bool row_button(const char *id, const char *caption)
 static void row_checkbox(const char *id, const char *caption)
 {
     knob_desc_t *k = knob_registry_find(id);
-    bool b = k && (k->get_num ? k->get_num(k) : k->stored_num) != 0.0;
+    bool b = k && knob_num(k) != 0.0;
     if (ImGui::Checkbox(caption, &b)) (void)row_write(k, b ? 1.0 : 0.0);
 }
 
@@ -1205,12 +1207,12 @@ static void row_checkbox(const char *id, const char *caption)
 // host-control: drawer
 static void knob_row_float(knob_desc_t *k)
 {
-    double live = k->get_num ? k->get_num(k) : k->stored_num;
+    double live = knob_num(k);
     if (k->zero_label) {
         bool off = (live <= 0.0);
         if (ImGui::Checkbox(k->zero_label, &off) && k->set_num) {
             const double v = off ? 0.0 : (double)k->num_min;
-            if (k->set_num(k, v) == 0) {
+            if (knob_request_num(k, v, knob_writer(KNOB_WRITER_OVERLAY)) == 0) {
                 OPL_INFO_F("devui", "%s = %.3f", k->id, v);
                 live = v;
             }
@@ -1222,14 +1224,16 @@ static void knob_row_float(knob_desc_t *k)
     float v = (float)live;
     if (slider_float_stepped("##v", &v, k->num_min, k->num_max, "%.2f") &&
         k->set_num) {
-        if (k->set_num(k, v) == 0)
+        if (knob_request_num(k, v, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
             OPL_INFO_F("devui", "%s = %.3f", k->id, v);
     }
 }
 
-/** @brief Read a numeric knob's current value: its getter, else the registry's stored copy. */
+/** @brief Read a numeric knob's value as the overlay draws it: a queued write not yet drained, else its getter, else the registry's stored copy. */
 static double knob_num(const knob_desc_t *k)
 {
+    double pending;
+    if (k->type != KNOB_ACTION && knob_queue_pending_num(k, &pending)) return pending;
     return k->get_num ? k->get_num(k) : k->stored_num;
 }
 
@@ -1239,7 +1243,7 @@ static void knob_widget_bool(knob_desc_t *k)
 {
     bool b = knob_num(k) != 0.0;
     if (ImGui::Checkbox("##v", &b) && k->set_num) {
-        if (k->set_num(k, b ? 1.0 : 0.0) == 0)
+        if (knob_request_num(k, b ? 1.0 : 0.0, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
             OPL_INFO_F("devui", "%s = %s", k->id, b ? "on" : "off");
     }
 }
@@ -1261,7 +1265,7 @@ static void knob_widget_int(knob_desc_t *k)
             if (v < (int)k->num_min) v = (int)k->num_min;
             if (v > (int)k->num_max) v = (int)k->num_max;
         }
-        if (k->set_num(k, v) == 0)
+        if (knob_request_num(k, v, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
             OPL_INFO_F("devui", "%s = %d", k->id, v);
     }
     if (ImGui::IsItemDeactivated() && s_edit_row == k) s_edit_row = nullptr;
@@ -1273,7 +1277,7 @@ static void knob_widget_enum(knob_desc_t *k)
 {
     int idx = (int)knob_num(k);
     if (ImGui::Combo("##v", &idx, k->enum_values, k->enum_count) && k->set_num) {
-        if (k->set_num(k, idx) == 0)
+        if (knob_request_num(k, idx, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
             OPL_INFO_F("devui", "%s = %s", k->id,
                        (idx >= 0 && idx < k->enum_count) ? k->enum_values[idx] : "?");
     }
@@ -1288,7 +1292,7 @@ static void knob_widget_action(knob_desc_t *k)
     const bool ready = !k->get_num || k->get_num(k) != 0.0;
     if (!ready) ImGui::BeginDisabled();
     if (ImGui::Button(k->action_label ? k->action_label : "Apply") && k->set_num) {
-        if (k->set_num(k, 1.0) == 0)
+        if (knob_request_num(k, 1.0, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
             OPL_INFO_F("devui", "%s fired", k->id);
     }
     if (!ready) ImGui::EndDisabled();
@@ -1310,7 +1314,7 @@ static void knob_widget_string(knob_desc_t *k)
         return;
     }
     ImGui::InputText("##v", buf, sizeof buf);
-    if (ImGui::IsItemDeactivatedAfterEdit() && k->set_str(k, buf) == 0)
+    if (ImGui::IsItemDeactivatedAfterEdit() && knob_request_str(k, buf, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
         OPL_INFO_F("devui", "%s = %s", k->id, buf);
 }
 
@@ -2607,7 +2611,7 @@ static void seg_widget(knob_desc_t *k, const lay_row &r)
         ImGui::PopID();
         if (on) ImGui::PopStyleColor();
         row_tooltip(k);
-        if (clicked && !on && k->set_num && k->set_num(k, val) == 0)
+        if (clicked && !on && k->set_num && knob_request_num(k, val, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
             OPL_INFO_F("devui", "%s = %s", k->id, caps[i]);
     }
     if (disabled) ImGui::EndDisabled();
@@ -2657,8 +2661,8 @@ static void drawmode_widget(knob_desc_t *notex, knob_desc_t *wire)
     if (disabled) ImGui::BeginDisabled();
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::Combo("##v", &idx, k_modes, (int)LAY_N(k_modes)) && !disabled) {
-        wire->set_num(wire, idx == 2 ? 1.0 : 0.0);
-        notex->set_num(notex, idx == 1 ? 1.0 : 0.0);
+        knob_request_num(wire, idx == 2 ? 1.0 : 0.0, knob_writer(KNOB_WRITER_OVERLAY));
+        knob_request_num(notex, idx == 1 ? 1.0 : 0.0, knob_writer(KNOB_WRITER_OVERLAY));
         OPL_INFO_F("devui", "render mode = %s", k_modes[idx]);
     }
     if (disabled) ImGui::EndDisabled();
@@ -2699,7 +2703,7 @@ static void onoff_int_widget(knob_desc_t *k, const char *caption, int fallback)
     snprintf(id, sizeof id, "%s##on", caption);
     if (ImGui::Checkbox(id, &on) && !disabled) {
         const double v = on ? (double)*last : 0.0;
-        if (k->set_num(k, v) == 0)
+        if (knob_request_num(k, v, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
             OPL_INFO_F("devui", "%s = %d", k->id, (int)v);
     }
     if (disabled) ImGui::EndDisabled();
@@ -2727,7 +2731,7 @@ static void depth_widget(knob_desc_t *k)
     if (disabled) ImGui::BeginDisabled();
     if (ImGui::Checkbox("##on", &on) && !disabled) {
         const int v = on ? s_last_on : 0;
-        if (k->set_num(k, v) == 0)
+        if (knob_request_num(k, v, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
             OPL_INFO_F("devui", "%s = %d", k->id, v);
     }
     if (disabled) ImGui::EndDisabled();
@@ -2754,7 +2758,7 @@ static void override_widget(knob_desc_t *k)
     if (disabled) ImGui::BeginDisabled();
     if (ImGui::Checkbox("Override", &on) && !disabled) {
         const int v = on ? *last : -1;
-        if (k->set_num(k, v) == 0)
+        if (knob_request_num(k, v, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
             OPL_INFO_F("devui", "%s = %d", k->id, v);
     }
     row_tooltip(k);
@@ -2763,7 +2767,7 @@ static void override_widget(knob_desc_t *k)
         ImGui::SetNextItemWidth(-FLT_MIN);
         int v = live >= 0 ? live : *last;
         if (slider_int_stepped("##v", &v, 0, (int)k->num_max) && !disabled &&
-            k->set_num(k, v) == 0)
+            knob_request_num(k, v, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
             OPL_INFO_F("devui", "%s = %d", k->id, v);
         row_tooltip(k);
     }
@@ -2806,7 +2810,7 @@ static void tokens_apply(knob_desc_t *k, uint32_t m)
         off += (size_t)snprintf(spec + off, off < sizeof spec ? sizeof spec - off : 0,
                                 "%s%s", off ? "," : "", k->enum_values[i]);
     }
-    if (k->set_str(k, spec) == 0)
+    if (knob_request_str(k, spec, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
         OPL_INFO_F("devui", "%s = %s", k->id, spec[0] ? spec : "(all)");
 }
 
@@ -2873,7 +2877,7 @@ static void pick_widget(knob_desc_t *const *ks, int n)
         for (int i = 0; i < lvl->enum_count; i++) {
             const bool sel = (i == idx);
             if (ImGui::Selectable(lvl->enum_values[i], sel) && lvl->set_num &&
-                lvl->set_num(lvl, i) == 0)
+                knob_request_num(lvl, i, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
                 OPL_INFO_F("devui", "%s = %s", lvl->id, lvl->enum_values[i]);
             if (sel) ImGui::SetItemDefaultFocus();
         }
@@ -2888,7 +2892,7 @@ static void pick_widget(knob_desc_t *const *ks, int n)
         const bool ready = !go->get_num || go->get_num(go) != 0.0;
         if (!ready) ImGui::BeginDisabled();
         if (ImGui::Button(cap, ImVec2(bw, 0.0f)) && go->set_num &&
-            go->set_num(go, 1.0) == 0)
+            knob_request_num(go, 1.0, knob_writer(KNOB_WRITER_OVERLAY)) == 0)
             OPL_INFO_F("devui", "%s fired", go->id);
         if (!ready) ImGui::EndDisabled();
         action_tooltip(go);

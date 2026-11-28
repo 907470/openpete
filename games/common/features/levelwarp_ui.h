@@ -102,6 +102,7 @@ struct levelwarp {
     const levelwarp_game_t* game;
     uint32_t    phase, target, ticks;
     const char* display[64];
+    const char* tokens[64];   /* the table's slugs, the dropdown's ENUM tokens */
     int         count;
     int         sel, sel_touched;
     int         pending, pending_id;

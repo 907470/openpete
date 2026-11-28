@@ -64,6 +64,9 @@ void openpete_bugreport_init(const struct openpete_options* opts);
 
 /** @brief Ask for a bug report at the next final yield; safe from any thread (the settings menu row). */
 void openpete_bugreport_request(void);
+/** @brief Report whether the bug-report tester note's prompt is open; it pauses the sim and resumes it on close through the pause request.
+ * @return 1 while open, else 0. */
+int openpete_bugreport_note_open(void);
 
 /** @brief Report whether a press is due this iteration: the key edge, a request or the harness feed key; and post the toast of a finished bundle.
  *

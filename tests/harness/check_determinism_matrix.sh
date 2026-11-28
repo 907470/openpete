@@ -56,6 +56,16 @@
 #     [--exclude=tas,...]            soak/full: comma list of BK2 stems to
 #                                    skip (default: tas,frame-time-test).
 #     [--keep-logs]                  (don't delete per-cell stdout)
+#     [--mod-scenario]               (Spyro 1) one more cell per scenario:
+#                                    4:3, default fov, with the hostctl-probe
+#                                    fixture (runahead = "host-fx", mode 3)
+#                                    cycling every writable presentation and
+#                                    pace row but pause and frame_step from
+#                                    its tick and host hooks on a fixed
+#                                    schedule, compared tick by tick with
+#                                    the bare baseline. The cell also fails
+#                                    when the probe read back no row or any
+#                                    row unchanged (VACUOUS, LAW §8).
 #
 # Anti-piracy verdicts (Spyro 3): a cell whose log carries an
 # `antipiracy: FAIL` line (a failed level scan or a store-watch hit,
@@ -112,6 +122,7 @@ esac
 FRAMES_DEFAULT="$FRAMES"
 OUT_DIR="/tmp/determinism-matrix"
 KEEP_LOGS=0
+MOD_SCENARIO=0
 FULL=0
 SOAK=0
 EXCLUDE_CSV="tas,frame-time-test"
@@ -130,6 +141,7 @@ for arg in "$@"; do
         --soak)        SOAK=1 ;;
         --exclude=*)   EXCLUDE_CSV="${arg#--exclude=}" ;;
         --keep-logs)   KEEP_LOGS=1 ;;
+        --mod-scenario) MOD_SCENARIO=1 ;;
         --game|--game=*) ;;   # consumed by pg_parse_game above
         spyro-*)       ;;     # the two-word --game SLUG spelling
         --help|-h)     sed -n '1,78p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
@@ -206,10 +218,10 @@ IFS=',' read -ra ASPECTS   <<< "$ASPECTS_CSV"
 IFS=',' read -ra FOVS      <<< "$FOVS_CSV"
 IFS=',' read -ra SCENARIOS <<< "$SCENARIOS_CSV"
 
-# Build a safe filename tag from a (scenario, aspect, fov) triple.
+# Build a safe filename tag from a (scenario, aspect, fov[, mods]) tuple.
 cell_tag() {
-    local scenario="$1" aspect="$2" fov="$3"
-    echo "$scenario--${aspect/:/x}--fov-$fov"
+    local scenario="$1" aspect="$2" fov="$3" mods="${4:-}"
+    echo "$scenario--${aspect/:/x}--fov-$fov${mods:+--mods}"
 }
 
 declare -i antipiracy_failures=0 scan_passes_total=0 scan_cells=0
@@ -281,8 +293,8 @@ check_antipiracy() {
 # Run a single cell. Writes hash csv to $OUT_DIR/h-<tag>.csv. Returns
 # 0 on successful run (exit code of openpete), nonzero otherwise.
 run_cell() {
-    local scenario="$1" aspect="$2" fov="$3"
-    local tag; tag=$(cell_tag "$scenario" "$aspect" "$fov")
+    local scenario="$1" aspect="$2" fov="$3" mods="${4:-}"
+    local tag; tag=$(cell_tag "$scenario" "$aspect" "$fov" "$mods")
     local hash="$OUT_DIR/h-$tag.csv"
     local log="$OUT_DIR/log-$tag.txt"
     local frames="$FRAMES"
@@ -292,6 +304,7 @@ run_cell() {
                 --max-runtime-seconds 300)
     [[ "$aspect" != "4:3" ]] && args+=(--aspect "$aspect")
     [[ "$fov"    != "default" ]] && args+=(--fov "$fov")
+    [[ -n "$mods" ]] && args+=(--mods-dir "$mods")
     if [[ "$scenario" != "title" ]]; then
         local bk2="$PG_BK2_DIR/$scenario.bk2"
         [[ -f "$bk2" ]] || { echo "missing bk2: $bk2" >&2; return 2; }
@@ -307,6 +320,38 @@ run_cell() {
     check_antipiracy "$scenario" "$tag" "$log"
     check_native_feed "$tag" "$log" || return 1
     return 0
+}
+
+# The mod scenario's fixture: the hostctl-probe copy with the host-fx
+# posture and the matrix schedule (mode 3).
+MOD_DIR=""
+if (( MOD_SCENARIO )); then
+    if [[ "$GAME" != "spyro-1" ]]; then
+        echo "--mod-scenario: the hostctl-probe fixture binds Spyro 1's GamestateDraw" >&2
+        exit 64
+    fi
+    MOD_DIR="$OUT_DIR/mods"
+    rm -rf "${MOD_DIR:?}"
+    mkdir -p "$MOD_DIR"
+    cp -r mods/hostctl-probe "$MOD_DIR/hostctl-probe"
+    rm -rf "${MOD_DIR:?}/hostctl-probe/.build" "${MOD_DIR:?}/hostctl-probe/data"
+    sed -i '/^state   = "none"/a runahead = "host-fx"' "$MOD_DIR/hostctl-probe/mod.toml"
+    printf '%s\n' "mode = 3" "start = 60" > "$MOD_DIR/hostctl-probe/config.toml"
+    echo hostctl-probe > "$MOD_DIR/enabled.txt"
+fi
+declare -i mod_rows_changed=0
+
+# Check the mod cell's probe summary: rows read back changed, none
+# unchanged. Prints the summary; returns 1 when VACUOUS or a row failed.
+check_mod_cell() {
+    local log="$1" sum changed failed
+    sum=$(grep -o 'hostctl-probe: summary .*' "$log" | tail -1 || true)
+    changed=$(sed -n 's/.* changed=\([0-9]*\).*/\1/p' <<<"$sum")
+    failed=$(sed -n 's/.* failed=\([0-9]*\).*/\1/p' <<<"$sum")
+    echo "    mod cell: ${sum:-no probe summary}"
+    grep -o 'hc-rb [^ ]* FAIL.*' "$log" | head -5 | sed 's/^/      /' >&2
+    [[ -n "$sum" && "${changed:-0}" -gt 0 && "${failed:-1}" == 0 ]] || return 1
+    mod_rows_changed+=changed
 }
 
 declare -i total_cells=0 regressions=0 expected_red=0 clean=0 broken_runs=0
@@ -376,6 +421,19 @@ for scenario in "${SCENARIOS[@]}"; do
         echo
         continue
     fi
+    if (( MOD_SCENARIO )); then
+        total_cells+=1
+        label="$scenario / 4:3 / default / host-control mod"
+        if ! run_cell "$scenario" "4:3" "default" "$MOD_DIR"; then
+            broken_runs+=1
+            printf "  %-50s BROKEN (run failed)\n" "$label"
+        elif ! check_mod_cell "$OUT_DIR/log-$(cell_tag "$scenario" "4:3" "default" "$MOD_DIR").txt"; then
+            broken_runs+=1
+            printf "  %-50s BROKEN (VACUOUS probe)\n" "$label"
+        else
+            compare_cell "$label" "$base_csv" "$OUT_DIR/h-$(cell_tag "$scenario" "4:3" "default" "$MOD_DIR").csv"
+        fi
+    fi
     for aspect in "${ASPECTS[@]}"; do
         for fov in "${FOVS[@]}"; do
             [[ "$aspect" == "4:3" && "$fov" == "default" ]] && continue
@@ -407,7 +465,7 @@ fi
 echo
 WATCH_SUMMARY=""
 (( SCAN_WATCH )) && WATCH_SUMMARY="  watch-hits=$watch_hits_total"
-echo "[$mode_tag] game=$GAME cells: $total_cells  clean=$clean  expected-red=$expected_red  regressions=$regressions  broken=$broken_runs  rows-compared=$rows_compared  antipiracy-failures=$antipiracy_failures  scan-row-cells=$scan_cells  scans-passed=$scan_passes_total  native-fed-scenes=$feed_scenes_total$WATCH_SUMMARY"
+echo "[$mode_tag] game=$GAME cells: $total_cells  clean=$clean  expected-red=$expected_red  regressions=$regressions  broken=$broken_runs  rows-compared=$rows_compared  antipiracy-failures=$antipiracy_failures  scan-row-cells=$scan_cells  scans-passed=$scan_passes_total  native-fed-scenes=$feed_scenes_total  mod-rows-changed=$mod_rows_changed$WATCH_SUMMARY"
 
 if [[ $KEEP_LOGS -eq 0 ]]; then
     rm -f "$OUT_DIR"/log-*.txt

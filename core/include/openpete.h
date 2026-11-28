@@ -1260,6 +1260,12 @@ void openpete_sim_step_request(void);
  *
  * @return 1 while paused, else 0. */
 int  openpete_sim_paused(void);
+/** @brief Report whether a step request would run now: the host is paused, no step is running and none waits.
+ *
+ * A step request made while a step runs is consumed and dropped by the
+ * host loop's pause site, so the frame_step row's gate reads this.
+ * @return 1 when a step can be requested, else 0. */
+int  openpete_sim_step_ready(void);
 /** @brief Hold or release turbo from a row write, beside the turbo key; callable from any thread.
  *
  * The host loop runs unpaced while the key or this hold is held. Pacing
@@ -1288,6 +1294,9 @@ int  openpete_rewind_hold_value(void);
 #define OPENPETE_REWIND_HOLD_MAX 9000
 /** @brief Request a player screenshot from any thread; the next canonical present takes it, as the screenshot key does. */
 void openpete_screenshot_request(void);
+/** @brief Report whether a screenshot request waits for the next present.
+ * @return 1 while one is pending, else 0. */
+int openpete_screenshot_pending(void);
 /** @brief Return the runahead depth the host loop applied; callable from any thread.
  *
  * @return Depth in ticks, 0 when disarmed. */

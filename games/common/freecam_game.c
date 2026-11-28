@@ -259,6 +259,8 @@ static void solve_rx_ry_rz(int32_t yaw, int32_t pitch, int32_t roll, int32_t out
     out[2] = angle_wrap((int32_t)lround(c));
 }
 
+static void freecam_publish(void);
+
 /** @brief Write the host pose into the game's camera bytes.
  *
  * Wraps yaw, pitch and roll to the game's angle width first, then stores
@@ -291,6 +293,7 @@ static void pose_stamp(CPUState* cpu) {
     s_stamped.valid = 1;
     s_stamped.yaw = s_pose.yaw; s_stamped.pitch = s_pose.pitch; s_stamped.roll = s_pose.roll;
     memcpy(s_stamped.stored, st, sizeof st);
+    if (!openpete_speculative && !openpete_replaying) freecam_publish();
 }
 
 /** @brief Report whether a level is running.
@@ -902,6 +905,34 @@ static void freecam_apply_pose(CPUState* cpu, const char* s) {
  * from freecam_drive, so position and matrices settle within one frame. */
 static const char* s_pending_pose = NULL;
 
+/** @brief Apply a pose a mod queued (openpete_freecam_pose_request) to the host pose, converting the logical angles to the game's stored ones.
+ *
+ * An absent position, yaw or pitch keeps its value; an absent roll is 0. */
+static void freecam_take_mod_pose(void) {
+    unsigned mask = 0;
+    double v[6];
+    if (!openpete_freecam_take_pose_request(&mask, v)) return;
+    if (mask & 1u) {
+        s_pose.x = (int32_t)lround(v[0]);
+        s_pose.y = (int32_t)lround(v[1]);
+        s_pose.z = (int32_t)lround(v[2]);
+    }
+    if (mask & 2u) s_pose.yaw = angle_wrap((int32_t)lround(v[3]) * D->yaw_sign + D->yaw_offset);
+    if (mask & 4u) s_pose.pitch = angle_wrap((int32_t)lround(v[4]) * D->pitch_sign);
+    s_pose.roll = (mask & 8u) ? angle_wrap((int32_t)lround(v[5])) : 0;
+    openpete_rewind_note_intervention("free camera pose");
+}
+
+/** @brief Publish the host pose in the drive's logical convention for the mod api's pose read. */
+static void freecam_publish(void) {
+    const double v[6] = {
+        s_pose.x, s_pose.y, s_pose.z,
+        (double)((s_pose.yaw - D->yaw_offset) * D->yaw_sign),
+        (double)(s_pose.pitch * D->pitch_sign), (double)s_pose.roll,
+    };
+    openpete_freecam_publish_pose(v);
+}
+
 /** @brief Move the host pose for one tick and stamp it into the camera bytes.
  *
  * Runs in place of the game's camera follow, at its tick point, so the same
@@ -931,6 +962,7 @@ static void freecam_drive(CPUState* cpu) {
         freecam_apply_pose(cpu, pose);
         openpete_rewind_note_intervention("free camera pose");
     }
+    freecam_take_mod_pose();
     /* A scripted path owns the camera outright - the interactive axes would
      * fight it, and a headless run has none to read anyway. */
     if (s_path.active) {

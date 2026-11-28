@@ -140,6 +140,19 @@ static void json_schema(FILE* f, const char* id) {
     fputc(']', f);
 }
 
+/** @brief Write a row's `tokens` attribute: an ENUM row's entry tokens, or a STRING row's vocabulary, the spellings a mod addresses them by; nothing for a row without either. */
+static void json_tokens(FILE* f, const knob_desc_t* k) {
+    if (k->enum_count <= 0 || !(k->type == KNOB_ENUM || (k->type == KNOB_STRING && k->enum_values)))
+        return;
+    fputs(", \"tokens\": [", f);
+    for (int i = 0; i < k->enum_count; i++) {
+        if (i) fputs(", ", f);
+        const char* tok = k->type == KNOB_ENUM ? knob_enum_token(k, i) : k->enum_values[i];
+        json_str(f, tok ? tok : "");
+    }
+    fputc(']', f);
+}
+
 /** @brief Write the knob entry of one registry row.
  *
  * @param f Output.
@@ -163,6 +176,7 @@ static void emit_knob(FILE* f, int* first, const knob_desc_t* k, const char* gam
     fprintf(f, ", \"mod_surface\": %s", knob_on_mod_surface(k) ? "true" : "false");
     if (k->num_min != 0.0f || k->num_max != 0.0f)
         fprintf(f, ", \"range\": [%g, %g]", (double)k->num_min, (double)k->num_max);
+    json_tokens(f, k);
     json_kv(f, "section", k->section);
     json_kv(f, "block", k->debug_block ? "debug" : "release");
     json_kv(f, "build_cond", k->build_cond);

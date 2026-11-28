@@ -454,6 +454,11 @@ void openpete_screenshot_request(void)
     SDL_SetAtomicInt(&s_screenshot_request, 1);
 }
 
+int openpete_screenshot_pending(void)
+{
+    return SDL_GetAtomicInt(&s_screenshot_request) != 0;
+}
+
 /** @brief Engage or disengage eager production at a canonical present on the full engage predicate.
  *
  * Eager production takes the whole present path from here: the canonical

@@ -1,0 +1,379 @@
+# The mod-surface host-control ids per game (scripts/fences/host_control_coverage.py
+# ids leg): game, id, build block, tokens. Rewritten by `host_control_coverage.py seed`;
+# a removed id needs an alias in core/mods/mod_host_control.c, a removed token is refused.
+spyro-1	TERRAIN_DRAIN_SKIP	debug	
+spyro-1	adopt_saves	release	
+spyro-1	aspect	release	auto,4:3,16:10,16:9,21:9,32:9
+spyro-1	background	release	
+spyro-1	bk2	release	
+spyro-1	bk2_frame_offset	release	
+spyro-1	bk2_record	release	
+spyro-1	bk2_stop_on_end	release	
+spyro-1	cadence	release	even,fill
+spyro-1	camlock	release	
+spyro-1	card1	release	
+spyro-1	card2	release	
+spyro-1	card_dir	release	
+spyro-1	card_unformatted	release	
+spyro-1	cheat_99_lives	release	
+spyro-1	cheat_unlock_all_levels	release	
+spyro-1	cheats	release	
+spyro-1	compile_mods	release	
+spyro-1	config	release	
+spyro-1	controller_db	release	
+spyro-1	custom_level	release	
+spyro-1	custom_level_go	release	
+spyro-1	custom_level_mode	release	own-slot,replace-donor
+spyro-1	devui_open	debug	
+spyro-1	disc	release	
+spyro-1	disc_cache	release	0,1,auto
+spyro-1	dither	release	
+spyro-1	extract_threads	release	
+spyro-1	fillpick	debug	
+spyro-1	fillpick_fill	debug	
+spyro-1	fillpick_nofill	debug	
+spyro-1	fillpick_none	debug	
+spyro-1	fillpick_preview	debug	
+spyro-1	fillpick_undo	debug	
+spyro-1	fog	release	follow,original,per-pixel,off
+spyro-1	fog_scale	release	
+spyro-1	fov	release	
+spyro-1	frame_step	release	
+spyro-1	freecam	release	
+spyro-1	freecam_pose	release	
+spyro-1	freecam_speed	release	
+spyro-1	fullscreen	release	
+spyro-1	game	release	
+spyro-1	gpu	release	
+spyro-1	hide_classes	debug	
+spyro-1	hide_hud	debug	
+spyro-1	hide_player	release	
+spyro-1	ingest	release	
+spyro-1	input_lock	release	
+spyro-1	interp	release	
+spyro-1	launcher_fullscreen	release	
+spyro-1	launcher_window	release	
+spyro-1	load_delay	release	
+spyro-1	lod	release	original,extended
+spyro-1	log_file	release	
+spyro-1	log_format	debug	plain,json
+spyro-1	log_level	debug	
+spyro-1	mod_hot_reload	release	
+spyro-1	mods	release	
+spyro-1	mods_dir	release	
+spyro-1	mouse	release	
+spyro-1	mouse_sensitivity	release	
+spyro-1	music	release	
+spyro-1	mute	release	
+spyro-1	no_card	release	
+spyro-1	no_card1	release	
+spyro-1	no_card2	release	
+spyro-1	no_log_file	release	
+spyro-1	no_record_audio	release	
+spyro-1	notex	release	
+spyro-1	osd	release	
+spyro-1	osd_position	release	top-left,top-center,top-right,bottom-left,bottom-center,bottom-right
+spyro-1	osd_timeout	release	
+spyro-1	pad_unfocused	release	
+spyro-1	pause	release	
+spyro-1	perf_position	release	top-left,top-center,top-right,bottom-left,bottom-center,bottom-right
+spyro-1	perf_stats	release	off,fps,detailed
+spyro-1	player_pose	release	
+spyro-1	psycross_native_raster	debug	
+spyro-1	quit	release	
+spyro-1	raster_quantize	release	
+spyro-1	record	release	
+spyro-1	record_audio_encoder	release	
+spyro-1	record_cfr	release	
+spyro-1	record_crf	release	
+spyro-1	record_encoder	release	
+spyro-1	record_fps_overlay	release	
+spyro-1	record_frames	release	
+spyro-1	record_gop	release	
+spyro-1	record_pixfmt	release	
+spyro-1	render_fps	release	
+spyro-1	render_paths	release	
+spyro-1	renderer	release	psycross,vk
+spyro-1	resolution	release	
+spyro-1	rewind	release	
+spyro-1	rewind_hold	release	
+spyro-1	runahead	release	
+spyro-1	save_mismatch_toast	release	
+spyro-1	scan_guard	release	
+spyro-1	screenshot	release	
+spyro-1	screenshot_overlays	debug	
+spyro-1	sector_visibility	release	game,frustum,filled,auto
+spyro-1	sfx	release	
+spyro-1	sfxpack_dir	release	
+spyro-1	skip_to_area	release	
+spyro-1	skip_to_cutscene	release	
+spyro-1	skip_to_level	release	
+spyro-1	ssaa	release	1,2,3,4
+spyro-1	state_load	release	
+spyro-1	state_save	release	
+spyro-1	state_slot	release	0,1,2,3,4,5,6,7,8,9
+spyro-1	stick_response	release	linear,console
+spyro-1	teleport	release	
+spyro-1	terrain_cache	release	
+spyro-1	texpack_dir	release	
+spyro-1	texture_mapping	release	perspective,affine
+spyro-1	tick_scale	release	
+spyro-1	turbo	release	
+spyro-1	version_osd	release	
+spyro-1	vertex_precision	release	subpixel,integer
+spyro-1	vibration	release	
+spyro-1	vsync	release	
+spyro-1	warp_go	release	
+spyro-1	warp_level	release	
+spyro-1	window	release	
+spyro-1	wireframe	release	
+spyro-2	TERRAIN_DRAIN_SKIP	debug	
+spyro-2	adopt_saves	release	
+spyro-2	aspect	release	auto,4:3,16:10,16:9,21:9,32:9
+spyro-2	background	release	
+spyro-2	bk2	release	
+spyro-2	bk2_frame_offset	release	
+spyro-2	bk2_record	release	
+spyro-2	bk2_stop_on_end	release	
+spyro-2	cadence	release	even,fill
+spyro-2	camlock	release	
+spyro-2	card1	release	
+spyro-2	card2	release	
+spyro-2	card_dir	release	
+spyro-2	card_unformatted	release	
+spyro-2	cheats	release	
+spyro-2	compile_mods	release	
+spyro-2	config	release	
+spyro-2	controller_db	release	
+spyro-2	custom_level	release	
+spyro-2	custom_level_go	release	
+spyro-2	custom_level_mode	release	own-slot,replace-donor
+spyro-2	devui_open	debug	
+spyro-2	disc	release	
+spyro-2	disc_cache	release	0,1,auto
+spyro-2	dither	release	
+spyro-2	extract_threads	release	
+spyro-2	fillpick	debug	
+spyro-2	fillpick_fill	debug	
+spyro-2	fillpick_nofill	debug	
+spyro-2	fillpick_none	debug	
+spyro-2	fillpick_preview	debug	
+spyro-2	fillpick_undo	debug	
+spyro-2	fog	release	follow,original,per-pixel,off
+spyro-2	fog_scale	release	
+spyro-2	fov	release	
+spyro-2	frame_step	release	
+spyro-2	freecam	release	
+spyro-2	freecam_pose	release	
+spyro-2	freecam_speed	release	
+spyro-2	fullscreen	release	
+spyro-2	game	release	
+spyro-2	gpu	release	
+spyro-2	hide_classes	debug	
+spyro-2	hide_hud	debug	
+spyro-2	hide_player	release	
+spyro-2	ingest	release	
+spyro-2	input_lock	release	
+spyro-2	interp	release	
+spyro-2	launcher_fullscreen	release	
+spyro-2	launcher_window	release	
+spyro-2	load_delay	release	
+spyro-2	lod	release	original,extended
+spyro-2	log_file	release	
+spyro-2	log_format	debug	plain,json
+spyro-2	log_level	debug	
+spyro-2	mod_hot_reload	release	
+spyro-2	mods	release	
+spyro-2	mods_dir	release	
+spyro-2	mouse	release	
+spyro-2	mouse_sensitivity	release	
+spyro-2	music	release	
+spyro-2	mute	release	
+spyro-2	no_card	release	
+spyro-2	no_card1	release	
+spyro-2	no_card2	release	
+spyro-2	no_log_file	release	
+spyro-2	no_record_audio	release	
+spyro-2	notex	release	
+spyro-2	osd	release	
+spyro-2	osd_position	release	top-left,top-center,top-right,bottom-left,bottom-center,bottom-right
+spyro-2	osd_timeout	release	
+spyro-2	pad_unfocused	release	
+spyro-2	pause	release	
+spyro-2	perf_position	release	top-left,top-center,top-right,bottom-left,bottom-center,bottom-right
+spyro-2	perf_stats	release	off,fps,detailed
+spyro-2	player_pose	release	
+spyro-2	psycross_native_raster	debug	
+spyro-2	quit	release	
+spyro-2	raster_quantize	release	
+spyro-2	record	release	
+spyro-2	record_audio_encoder	release	
+spyro-2	record_cfr	release	
+spyro-2	record_crf	release	
+spyro-2	record_encoder	release	
+spyro-2	record_fps_overlay	release	
+spyro-2	record_frames	release	
+spyro-2	record_gop	release	
+spyro-2	record_pixfmt	release	
+spyro-2	render_fps	release	
+spyro-2	render_paths	release	
+spyro-2	renderer	release	psycross,vk
+spyro-2	resolution	release	
+spyro-2	rewind	release	
+spyro-2	rewind_hold	release	
+spyro-2	runahead	release	
+spyro-2	save_mismatch_toast	release	
+spyro-2	scan_guard	release	
+spyro-2	screenshot	release	
+spyro-2	screenshot_overlays	debug	
+spyro-2	sector_visibility	release	game,frustum,filled,auto
+spyro-2	sfx	release	
+spyro-2	sfxpack_dir	release	
+spyro-2	skip_to_area	release	
+spyro-2	skip_to_cutscene	release	
+spyro-2	skip_to_level	release	
+spyro-2	ssaa	release	1,2,3,4
+spyro-2	state_load	release	
+spyro-2	state_save	release	
+spyro-2	state_slot	release	0,1,2,3,4,5,6,7,8,9
+spyro-2	stick_response	release	linear,console
+spyro-2	teleport	release	
+spyro-2	terrain_cache	release	
+spyro-2	texpack_dir	release	
+spyro-2	texture_mapping	release	perspective,affine
+spyro-2	tick_scale	release	
+spyro-2	turbo	release	
+spyro-2	version_osd	release	
+spyro-2	vertex_precision	release	subpixel,integer
+spyro-2	vibration	release	
+spyro-2	vsync	release	
+spyro-2	warp_go	release	
+spyro-2	warp_level	release	
+spyro-2	window	release	
+spyro-2	wireframe	release	
+spyro-3	TERRAIN_DRAIN_SKIP	debug	
+spyro-3	adopt_saves	release	
+spyro-3	aspect	release	auto,4:3,16:10,16:9,21:9,32:9
+spyro-3	background	release	
+spyro-3	bk2	release	
+spyro-3	bk2_frame_offset	release	
+spyro-3	bk2_record	release	
+spyro-3	bk2_stop_on_end	release	
+spyro-3	cadence	release	even,fill
+spyro-3	camlock	release	
+spyro-3	card1	release	
+spyro-3	card2	release	
+spyro-3	card_dir	release	
+spyro-3	card_unformatted	release	
+spyro-3	cheats	release	
+spyro-3	compile_mods	release	
+spyro-3	config	release	
+spyro-3	controller_db	release	
+spyro-3	custom_level	release	
+spyro-3	custom_level_go	release	
+spyro-3	custom_level_mode	release	own-slot,replace-donor
+spyro-3	devui_open	debug	
+spyro-3	disc	release	
+spyro-3	disc_cache	release	0,1,auto
+spyro-3	dither	release	
+spyro-3	extract_threads	release	
+spyro-3	fillpick	debug	
+spyro-3	fillpick_fill	debug	
+spyro-3	fillpick_nofill	debug	
+spyro-3	fillpick_none	debug	
+spyro-3	fillpick_preview	debug	
+spyro-3	fillpick_undo	debug	
+spyro-3	fog	release	follow,original,per-pixel,off
+spyro-3	fog_scale	release	
+spyro-3	fov	release	
+spyro-3	frame_step	release	
+spyro-3	freecam	release	
+spyro-3	freecam_pose	release	
+spyro-3	freecam_speed	release	
+spyro-3	fullscreen	release	
+spyro-3	game	release	
+spyro-3	gpu	release	
+spyro-3	hide_classes	debug	
+spyro-3	hide_hud	debug	
+spyro-3	hide_player	release	
+spyro-3	ingest	release	
+spyro-3	input_lock	release	
+spyro-3	interp	release	
+spyro-3	launcher_fullscreen	release	
+spyro-3	launcher_window	release	
+spyro-3	load_delay	release	
+spyro-3	lod	release	original,extended
+spyro-3	log_file	release	
+spyro-3	log_format	debug	plain,json
+spyro-3	log_level	debug	
+spyro-3	mod_hot_reload	release	
+spyro-3	mods	release	
+spyro-3	mods_dir	release	
+spyro-3	mouse	release	
+spyro-3	mouse_sensitivity	release	
+spyro-3	music	release	
+spyro-3	mute	release	
+spyro-3	no_card	release	
+spyro-3	no_card1	release	
+spyro-3	no_card2	release	
+spyro-3	no_log_file	release	
+spyro-3	no_record_audio	release	
+spyro-3	notex	release	
+spyro-3	osd	release	
+spyro-3	osd_position	release	top-left,top-center,top-right,bottom-left,bottom-center,bottom-right
+spyro-3	osd_timeout	release	
+spyro-3	pad_unfocused	release	
+spyro-3	pause	release	
+spyro-3	perf_position	release	top-left,top-center,top-right,bottom-left,bottom-center,bottom-right
+spyro-3	perf_stats	release	off,fps,detailed
+spyro-3	player_pose	release	
+spyro-3	psycross_native_raster	debug	
+spyro-3	quit	release	
+spyro-3	raster_quantize	release	
+spyro-3	record	release	
+spyro-3	record_audio_encoder	release	
+spyro-3	record_cfr	release	
+spyro-3	record_crf	release	
+spyro-3	record_encoder	release	
+spyro-3	record_fps_overlay	release	
+spyro-3	record_frames	release	
+spyro-3	record_gop	release	
+spyro-3	record_pixfmt	release	
+spyro-3	render_fps	release	
+spyro-3	render_paths	release	
+spyro-3	renderer	release	psycross,vk
+spyro-3	resolution	release	
+spyro-3	rewind	release	
+spyro-3	rewind_hold	release	
+spyro-3	runahead	release	
+spyro-3	save_mismatch_toast	release	
+spyro-3	scan_guard	release	
+spyro-3	screenshot	release	
+spyro-3	screenshot_overlays	debug	
+spyro-3	sector_visibility	release	game,frustum,filled,auto
+spyro-3	sfx	release	
+spyro-3	sfxpack_dir	release	
+spyro-3	skip_to_area	release	
+spyro-3	skip_to_cutscene	release	
+spyro-3	skip_to_level	release	
+spyro-3	ssaa	release	1,2,3,4
+spyro-3	state_load	release	
+spyro-3	state_save	release	
+spyro-3	state_slot	release	0,1,2,3,4,5,6,7,8,9
+spyro-3	stick_response	release	linear,console
+spyro-3	teleport	release	
+spyro-3	terrain_cache	release	
+spyro-3	texpack_dir	release	
+spyro-3	texture_mapping	release	perspective,affine
+spyro-3	tick_scale	release	
+spyro-3	turbo	release	
+spyro-3	version_osd	release	
+spyro-3	vertex_precision	release	subpixel,integer
+spyro-3	vibration	release	
+spyro-3	vsync	release	
+spyro-3	warp_area	release	
+spyro-3	warp_area_go	release	
+spyro-3	warp_go	release	
+spyro-3	warp_level	release	
+spyro-3	window	release	
+spyro-3	wireframe	release	

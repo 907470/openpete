@@ -82,8 +82,8 @@ for _a in "$@"; do
     fi
 done
 case "$SECTION" in
-    ""|games|debugflags|matrix|timeline|frames|bus|services) ;;
-    *) echo "unknown --section '$SECTION' (expected games, debugflags, matrix, timeline, frames, bus or services)" >&2
+    ""|games|debugflags|matrix|timeline|frames|bus|services|hostctl) ;;
+    *) echo "unknown --section '$SECTION' (expected games, debugflags, matrix, timeline, frames, bus, services or hostctl)" >&2
        exit 64 ;;
 esac
 # section_on <name>: true when the run includes that section.
@@ -1544,6 +1544,12 @@ if [ "$PG_GAME" = "spyro-1" ] && section_on services; then
 # shellcheck source=tests/harness/mods_svc_rungs.sh
 source tests/harness/mods_svc_rungs.sh
 fi # section services
+
+# ══ section hostctl: the api 13 host-control entries ═══════════════════
+if [ "$PG_GAME" = "spyro-1" ] && section_on hostctl; then
+# shellcheck source=tests/harness/mods_hostctl_rungs.sh
+source tests/harness/mods_hostctl_rungs.sh
+fi # section hostctl
 
 # ══ section games (part 2): shaders (Spyro 1), materials, table census ═
 # The shader rungs sample Spyro 1 frames (a title-screen VBL, level 10's

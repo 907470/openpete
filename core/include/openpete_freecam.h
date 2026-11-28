@@ -191,3 +191,30 @@ void openpete_freecam_adjust_speed(int dir);
  * Logs the new step when it changed.
  * @param step The step. */
 void openpete_freecam_set_speed(int step);
+
+/** @brief Leave a pose for the free camera's drive to stamp at its next follow tick point, from the request drain.
+ *
+ * An absent position, yaw or pitch keeps the drive's current value; an
+ * absent roll is 0. A later request replaces one the drive has not taken.
+ * @param mask OPENPETE_MOD_POSE_* bits (1 position, 2 yaw, 4 pitch, 8 roll).
+ * @param v x, y, z, yaw, pitch, roll in the drive's logical convention (4096 per turn). */
+void openpete_freecam_pose_request(unsigned mask, const double v[6]);
+
+/** @brief Take the pending pose request, on the sim thread at the follow tick point.
+ * @param mask Receives the field mask.
+ * @param v Receives the six values.
+ * @return 1 when a request was pending, else 0. */
+int openpete_freecam_take_pose_request(unsigned *mask, double v[6]);
+
+/** @brief Drop a pending pose request, as a disengage does. */
+void openpete_freecam_clear_pose_request(void);
+
+/** @brief Publish the drive's logical pose after a stamp, for openpete_freecam_published_pose.
+ * @param v x, y, z, yaw, pitch, roll. */
+void openpete_freecam_publish_pose(const double v[6]);
+
+/** @brief Read the pose the drive published at its last stamp, from any thread.
+ * @param v Receives x, y, z, yaw, pitch, roll.
+ * @return 1 when a stamp has published since the last engage, else 0. */
+int openpete_freecam_published_pose(double v[6]);
+

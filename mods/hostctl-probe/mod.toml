@@ -1,0 +1,62 @@
+# hostctl-probe - CI fixture: the api 13 host-control entries, driven
+# from a tick hook (Spyro 1's GamestateDraw, once per tick) and a host
+# hook. tests/harness/mods_hostctl_rungs.sh runs two copies, each in its
+# own process: this manifest as written (no runahead posture: gameplay
+# rows, runahead forced off while it is enabled), and a copy with
+# runahead = "host-fx" (presentation and pace rows; every gameplay write
+# from a tick hook must return -1). The determinism-matrix mod scenario
+# loads the host-fx copy with mode 3.
+# Never enable it to play.
+
+[mod]
+id      = "hostctl-probe"
+name    = "Host Control Probe"
+version = "0.1.0"
+game    = ["spyro-1"]
+api     = 13
+state   = "none"
+
+[[config]]
+key = "mode"
+type = "int"
+default = 1
+min = 1
+max = 3
+label = "Mode"
+help = "1 presentation and pace rows, 2 gameplay rows, 3 the determinism-matrix schedule (presentation and pace rows cycled, no pause or frame_step)."
+
+[[config]]
+key = "start"
+type = "int"
+default = 120
+min = 1
+max = 1000000
+label = "First tick"
+help = "Tick-hook call number at which the schedule starts."
+
+[[config]]
+key = "pause_at"
+type = "int"
+default = 0
+min = 0
+max = 1000000
+label = "Pause tick"
+help = "Mode 1: tick-hook call number at which the tick hook writes pause = 1 (the host hook then fires frame_step three times and resumes); 0 never."
+
+[[config]]
+key = "rewind_ticks"
+type = "int"
+default = 0
+min = 0
+max = 100000
+label = "Rewind hold"
+help = "Mode 2: ticks of the one-shot rewind_hold the tick hook writes when the schedule ends; 0 none."
+
+[[config]]
+key = "hold_at"
+type = "int"
+default = 0
+min = 0
+max = 1000000
+label = "Hold tick"
+help = "Tick-hook call number at which the tick hook writes fov = 90 and leaves it, for the restore-on-disable case; 0 never."

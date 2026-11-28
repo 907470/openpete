@@ -675,6 +675,9 @@ static void cl_apply(uint8_t* cam) {
                 err > 4096.0 ? " (non-euler camera matrix; fly input will snap to the nearest roll-free view)" : "");
     }
 
+    /* A pose a mod set since the last extraction replaces the current one. */
+    openpete_camlock_mailbox_apply();
+
     /* Fly: advance the pose from the shared freecam axes at wall-time rate. */
     {
         static op_time_t s_prev_ns = 0;
@@ -685,6 +688,7 @@ static void cl_apply(uint8_t* cam) {
         s_prev_ns = now;
         openpete_camlock_integrate(dt);
     }
+    openpete_camlock_publish();
 
     double x, y, z, yaw, pitch;
     openpete_camlock_get_pose(&x, &y, &z, &yaw, &pitch);

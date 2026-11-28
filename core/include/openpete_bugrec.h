@@ -70,6 +70,7 @@ typedef enum {
     BUGREC_TAINT_MOD_CONFIG,    /* a mod config edit was applied */
     BUGREC_TAINT_REWIND,        /* a rewind seek moved the timeline */
     BUGREC_TAINT_STATE_LOAD,    /* guest state was replaced (savestate load) */
+    BUGREC_TAINT_MOD_HOST_CONTROL, /* a mod's gameplay host-control request applied */
     BUGREC_TAINT_N
 } openpete_bugrec_taint_t;
 

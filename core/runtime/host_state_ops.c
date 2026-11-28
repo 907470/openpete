@@ -504,6 +504,9 @@ static void rewind_replay_ticks(const openpete_rewind_kf_t* kf, unsigned target,
     (void)draw_run_close(&s_replay, &s_rewind_unseen_last, &s_rewind_seen_early);
 }
 
+/* The result of one rewind seek. */
+typedef enum { SEEK_MOVED = 0, SEEK_DEFERRED, SEEK_EXHAUSTED } rewind_seek_t;
+
 /** @brief Step the timeline back one tick: quiet-load the covering keyframe, replay forward to the target with the logged inputs, truncate the future and the bug-report recorder's window past it.
  *
  * Interp stores are reset (cheap memsets) so presents snap backward; the
@@ -522,8 +525,10 @@ static void rewind_replay_ticks(const openpete_rewind_kf_t* kf, unsigned target,
  * the timeline reached, so the log keeps one entry per VBL up to it and
  * the next tick's entry lands at its own index.
  * @param bk2_active A movie is loaded for replay (it keeps the pad override).
- * @return true when the timeline moved. */
-static bool rewind_seek_one_tick(bool bk2_active) OP_REQUIRES(sim) {
+ * @return SEEK_MOVED when the timeline moved; SEEK_DEFERRED when a keyframe
+ *         exists but none was saved at the park site; SEEK_EXHAUSTED when no
+ *         keyframe covers the target or the restore failed. */
+static rewind_seek_t rewind_seek_one_tick(bool bk2_active) OP_REQUIRES(sim) {
     const unsigned target = openpete_frame > 2u ? openpete_frame - 2u : 0u;
     const openpete_rewind_kf_t* kf = openpete_rewind_pick(target, &openpete_yield_site);
     if (!kf) {
@@ -532,14 +537,14 @@ static bool rewind_seek_one_tick(bool bk2_active) OP_REQUIRES(sim) {
             OPL_DEBUG_F("rewind", "no keyframe at or before f=%u was saved at the park site "
                         "ra=0x%08X sp=0x%08X; step deferred", target,
                         openpete_yield_site.ra, openpete_yield_site.sp);
-            return false;
+            return SEEK_DEFERRED;
         }
         OPL_WARN_F("rewind", "no keyframe covers f=%u (window exhausted or none captured)", target);
-        return false;
+        return SEEK_EXHAUSTED;
     }
     const int log_offset = input_log_count() - (int)openpete_frame;
     unsigned lf = openpete_frame;
-    if (openpete_rewind_restore(kf, &g_game.cpu, &lf) != 0) return false;
+    if (openpete_rewind_restore(kf, &g_game.cpu, &lf) != 0) return SEEK_EXHAUSTED;
     openpete_frame_set(lf);
     const bool fault_short = rewind_fault_short(++s_rewind_steps);
     openpete_interp_reset();
@@ -558,7 +563,7 @@ static bool rewind_seek_one_tick(bool bk2_active) OP_REQUIRES(sim) {
     openpete_rewind_drop_after(openpete_frame);
     openpete_bugrec_rewound(openpete_frame);
     if (!bk2_active) g_PsyX_Pad_OverrideActive = 0;
-    return true;
+    return SEEK_MOVED;
 }
 
 /** @brief Report whether every enabled code mod declares its host-state posture (mod.toml state=), warning once when one does not.
@@ -618,10 +623,16 @@ int openpete_rewind_hold_value(void) {
     return hc_held(OPK_REWIND, HC_GATE_NONE) ? OPENPETE_REWIND_HOLD_MAX : row;
 }
 
-/** @brief Count one seek off the rewind_hold row's remaining ticks, unless a new request replaced the count meanwhile.
- * @param seen The count read before the seek. */
-static void rewind_hold_row_consume(int seen) {
-    (void)SDL_CompareAndSwapAtomicInt(&s_rewind_hold_row, seen, seen - 1);
+/** @brief Settle the rewind_hold row's remaining ticks after a seek, unless a new request replaced the count meanwhile.
+ *
+ * A seek that moved counts one tick off; an exhausted window releases the
+ * hold; a deferred seek keeps the count.
+ * @param seen The count read before the seek.
+ * @param r The seek's result. */
+static void rewind_hold_row_settle(int seen, rewind_seek_t r) {
+    if (r == SEEK_MOVED) (void)SDL_CompareAndSwapAtomicInt(&s_rewind_hold_row, seen, seen - 1);
+    else if (r == SEEK_EXHAUSTED && SDL_CompareAndSwapAtomicInt(&s_rewind_hold_row, seen, 0))
+        OPL_INFO_F("rewind", "rewind_hold released with %d tick(s) left: window exhausted", seen);
 }
 
 /** @brief Drop every rewind keyframe when a card write reached the card file since the last call.
@@ -688,9 +699,9 @@ bool rewind_step(const openpete_options_t* opts, bool paused, bool bk2_active) O
     const int row = SDL_GetAtomicInt(&s_rewind_hold_row);
     const bool held = rewind_key_held(opts, live, paused) || row > 0;
     if (!held || !live || paused || !rewind_mods_allow()) return false;
-    const bool rewound = rewind_seek_one_tick(bk2_active);
-    if (row > 0) rewind_hold_row_consume(row);
-    return rewound;
+    const rewind_seek_t r = rewind_seek_one_tick(bk2_active);
+    if (row > 0) rewind_hold_row_settle(row, r);
+    return r == SEEK_MOVED;
 }
 
 bool state_ops_quiescent(const openpete_options_t* opts, bool paused, bool bk2_active) OP_REQUIRES(sim) {
@@ -719,10 +730,10 @@ void state_ops_report(void) OP_REQUIRES(sim) {
                s_site_deferred[SITE_DEF_LOAD], s_site_wait_yields, s_site_deferred[SITE_DEF_REWIND],
                s_site_deferred[SITE_DEF_STRESS], s_site_deferred[SITE_DEF_RUNAHEAD],
                s_site_refused, s_site_abandoned);
-    OPL_INFO_F("rewind", "replays short of their target: %llu; input log offset moved: %llu; "
+    OPL_INFO_F("rewind", "seeks that moved: %llu; replays short of their target: %llu; input log offset moved: %llu; "
                "presented draws replayed unseen: %llu; seen draws a later draw followed: %llu; "
                "cleared by a host intervention: %llu",
-               s_rewind_short, s_rewind_log_moved, s_rewind_unseen_last, s_rewind_seen_early,
+               s_rewind_steps, s_rewind_short, s_rewind_log_moved, s_rewind_unseen_last, s_rewind_seen_early,
                s_rewind_intervention_clears);
     OPL_INFO_F("runahead", "presented draws built unseen: %llu (%llu on a speculation that left "
                "gameplay); seen draws a later draw followed: %llu",

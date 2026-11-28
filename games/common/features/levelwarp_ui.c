@@ -146,6 +146,7 @@ const knob_desc_t levelwarp_level_rows[2] = {
 static void register_rows(levelwarp_t* w) {
     knob_desc_t row = w->game->rows[0];
     row.enum_values = w->display;
+    row.enum_tokens = w->tokens;
     row.enum_count  = w->count;
     row.get_num     = sel_get;
     row.set_num     = sel_set;
@@ -227,7 +228,10 @@ static void replay_trigger_tick(levelwarp_t* w) {
 void levelwarp_register(levelwarp_t* w) {
     const game_level_table_t* t = w->game->table;
     w->count = (int)(t->count < 64 ? t->count : 64);
-    for (int i = 0; i < w->count; i++) w->display[i] = t->levels[i].display;
+    for (int i = 0; i < w->count; i++) {
+        w->display[i] = t->levels[i].display;
+        w->tokens[i]  = t->levels[i].name;
+    }
     levelwarp_reset(w);
     w->sel = w->sel_touched = w->pending = 0;
     w->route   = LEVELWARP_ROUTE_NONE;

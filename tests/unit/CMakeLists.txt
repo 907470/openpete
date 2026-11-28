@@ -515,10 +515,12 @@ endif()
 # bugreport_replay_knobs_test - --bug-report-replay applies a recorded knob
 # value only to a row this build classifies render, whatever class the
 # bundle's knobs.txt line names. The registry and the member reader are
-# stubs; SDL is linked for the bug-report headers' atomics.
+# stubs; SDL is linked for the bug-report headers' atomics. The replay writes
+# through knob_write_* (core/config/knob_request.c).
 add_executable(bugreport_replay_knobs_test
     bugreport_replay_knobs_test.c
     ${CMAKE_SOURCE_DIR}/core/record/bugreport_replay_knobs.c
+    ${CMAKE_SOURCE_DIR}/core/config/knob_request.c
     ${CMAKE_SOURCE_DIR}/core/runtime/bugknobs_class.c)
 target_include_directories(bugreport_replay_knobs_test PRIVATE
     ${CMAKE_SOURCE_DIR}/core/include
@@ -851,6 +853,47 @@ target_link_libraries(mod_bus_test PRIVATE Threads::Threads)
 set_target_properties(mod_bus_test PROPERTIES C_STANDARD 11)
 add_test(NAME mod_bus_test COMMAND mod_bus_test)
 set_tests_properties(mod_bus_test PROPERTIES LABELS "mods")
+
+# knob_queue_test - the knob request queue (core/config/knob_request.c)
+# and the camera-lock pose mailbox (core/ui/camlock.c): queue order,
+# same-row coalescing, fires, re-queue inside a drain, the writer stamp;
+# producer threads against the drain and mailbox writers against the
+# extraction. knob_queue_tsan is the same test built -fsanitize=thread (run
+# under setarch -R, as the other TSan rows); knob_queue_tsan_plant adds an
+# unsynchronized counter, which TSan must report.
+set(KNOB_QUEUE_SOURCES
+    knob_queue_test.c
+    ${CMAKE_SOURCE_DIR}/core/config/knob_request.c
+    ${CMAKE_SOURCE_DIR}/core/ui/camlock.c
+    ${CMAKE_SOURCE_DIR}/core/runtime/thread_roles.c
+    ${CMAKE_SOURCE_DIR}/core/diag/log.c)
+add_executable(knob_queue_test ${KNOB_QUEUE_SOURCES})
+target_include_directories(knob_queue_test PRIVATE
+    ${CMAKE_SOURCE_DIR}/core/include
+    ${CMAKE_SOURCE_DIR}/core/include/psxrt)
+target_link_libraries(knob_queue_test PRIVATE SDL3::SDL3-static)
+set_target_properties(knob_queue_test PROPERTIES C_STANDARD 11)
+add_test(NAME knob_queue_test COMMAND knob_queue_test)
+set_tests_properties(knob_queue_test PROPERTIES LABELS "mods")
+if(NOT WIN32 AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    add_executable(knob_queue_test_tsan ${KNOB_QUEUE_SOURCES})
+    target_include_directories(knob_queue_test_tsan PRIVATE
+        ${CMAKE_SOURCE_DIR}/core/include
+        ${CMAKE_SOURCE_DIR}/core/include/psxrt)
+    target_compile_options(knob_queue_test_tsan PRIVATE -fsanitize=thread -g -O1)
+    target_link_options(knob_queue_test_tsan PRIVATE -fsanitize=thread)
+    target_link_libraries(knob_queue_test_tsan PRIVATE SDL3::SDL3-static)
+    set_target_properties(knob_queue_test_tsan PROPERTIES C_STANDARD 11 INTERPROCEDURAL_OPTIMIZATION OFF)
+    add_test(NAME knob_queue_tsan
+             COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:knob_queue_test_tsan>)
+    set_tests_properties(knob_queue_tsan PROPERTIES LABELS "mods;tsan"
+        ENVIRONMENT "TSAN_OPTIONS=halt_on_error=1 exitcode=66")
+    add_test(NAME knob_queue_tsan_plant
+             COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:knob_queue_test_tsan>)
+    set_tests_properties(knob_queue_tsan_plant PROPERTIES LABELS "mods;tsan"
+        ENVIRONMENT "KNOB_QUEUE_PLANT=1;TSAN_OPTIONS=halt_on_error=1 exitcode=66"
+        PASS_REGULAR_EXPRESSION "WARNING: ThreadSanitizer: data race")
+endif()
 
 # mod_save_block_test - the mod-save key's block a savestate carries
 # (core/mods/mod_save.c): a block with a legacy length, key, key slot or

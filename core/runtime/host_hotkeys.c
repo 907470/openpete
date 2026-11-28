@@ -43,10 +43,16 @@
 static SDL_AtomicInt s_pause_req = { -1 };
 static SDL_AtomicInt s_step_req;
 static SDL_AtomicInt s_paused_shown;
+static SDL_AtomicInt s_step_busy;   /* a step runs, or a step request waits */
 
 void openpete_sim_pause_request(int on) { SDL_SetAtomicInt(&s_pause_req, on ? 1 : 0); }
 void openpete_sim_step_request(void)    { SDL_SetAtomicInt(&s_step_req, 1); }
 int  openpete_sim_paused(void)          { return SDL_GetAtomicInt(&s_paused_shown); }
+int  openpete_sim_step_ready(void)
+{
+    return SDL_GetAtomicInt(&s_paused_shown) && !SDL_GetAtomicInt(&s_step_busy) &&
+           !SDL_GetAtomicInt(&s_step_req);
+}
 
 /* The turbo row's hold, ORed with the turbo key by openpete_turbo_held. */
 static SDL_AtomicInt s_turbo_row;
@@ -227,12 +233,14 @@ void host_pause_step(bool *paused, bool *step_one)
                    openpete_frame, openpete_canon_tick);
     }
     SDL_SetAtomicInt(&s_paused_shown, *paused ? 1 : 0);
+    SDL_SetAtomicInt(&s_step_busy, *step_one ? 1 : 0);
 }
 
 /* Documented at the declaration in host_hotkeys.h. */
 void host_paused_repaint(const openpete_options_t *opts) OP_REQUIRES(sim)
 {
     s_pause_at.idle++;
+    openpete_mods_toggle_drain_paused(&g_game.cpu);
     if (opts->headless || openpete_skip_present_until_level || eager_active())
         return;
     openpete_mods_present_flush(&g_game.cpu, 0);

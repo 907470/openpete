@@ -25,6 +25,8 @@
 #include "openpete_interp.h"
 #include "openpete_interp_objs.h"
 #include "openpete_keymap.h"
+#include "openpete_knobs.h"
+#include "../mods/mod_host_control.h"
 #include "openpete_log.h"
 #include "openpete_mods.h"
 #include "openpete_native_render.h"
@@ -626,8 +628,12 @@ static void host_modset_epoch_poll(void)
  * always true and the loop is "one yield per outer iteration"; under the
  * dual pacer the loop runs at render cadence and sim_due fires when the sim
  * deadline has elapsed, or unconditionally under unlock so fast-forward
- * actually fast-forwards. Live tick-scale and render-fps changes are
- * applied first, after the runahead re-arm: a regrid moves the deadline
+ * actually fast-forwards. The knob request queue drains first
+ * (knob_queue_drain: the overlay's, the settings menu's and mods' writes
+ * and fires, in the order they were made), then the live-knob commands
+ * its setters raised, then the mods' host hooks run, whose requests wait
+ * for the next iteration's drain. Live tick-scale and render-fps changes
+ * are applied after the runahead re-arm: a regrid moves the deadline
  * sim_due reads.
  * @param S The session: the options and the pacer.
  * @param it The iteration, zeroed here; sets unlock_at_entry, sim_due and sim_period_ns. */
@@ -638,7 +644,9 @@ static void host_iter_begin(host_session_t* S, host_iter_t* it) OP_REQUIRES(sim)
     *it = (host_iter_t){0};
     it->unlock_at_entry = host_unlock_wanted(S);
     tick_scale_schedule_poll();
+    knob_queue_drain();
     live_knob_drain(&S->pacer);
+    openpete_mods_host_hooks_run();
     host_modset_epoch_poll();
     runahead_apply_live();
     host_pacer_apply_live(&S->pacer);

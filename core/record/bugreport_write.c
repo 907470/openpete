@@ -351,6 +351,11 @@ static void add_thumbs(br_members_t* m, const br_job_t* j)
     }
 }
 
+/* 1 while the tester note's prompt is up and its pause is held. */
+static SDL_AtomicInt s_note_open;
+
+int openpete_bugreport_note_open(void) { return SDL_GetAtomicInt(&s_note_open); }
+
 /** @brief Ask the tester for a note through the overlay's prompt with the sim paused, and wait for the answer.
  *
  * Skipped at once when the press did not ask for a note or no text input
@@ -366,6 +371,7 @@ static void note_wait(br_job_t* j)
 #define NOTE_STATE(s) snprintf(j->note_state, sizeof j->note_state, "%s", (s))
     if (!j->note_wanted) { NOTE_STATE("off"); return; }
     if (!openpete_devui_note_begin()) { NOTE_STATE("no text input"); return; }
+    SDL_SetAtomicInt(&s_note_open, 1);
     const int paused_here = !openpete_sim_paused();
     if (paused_here) openpete_sim_pause_request(1);
     const uint64_t t0 = SDL_GetTicksNS();
@@ -387,6 +393,7 @@ static void note_wait(br_job_t* j)
     }
     openpete_devui_note_end();
     if (paused_here) openpete_sim_pause_request(0);
+    SDL_SetAtomicInt(&s_note_open, 0);
     OPL_INFO_F("bugreport", "note: %s after %llu ms%s", j->note_state,
                (unsigned long long)((SDL_GetTicksNS() - t0) / 1000000u),
                paused_here ? " (sim paused for it)" : "");

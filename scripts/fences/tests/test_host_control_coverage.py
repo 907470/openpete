@@ -8,7 +8,10 @@ leg that owns it refuses: a direct key read of a row-driving action, a
 default-key scancode test, an unmarked dev overlay widget, a widget marker
 naming no row, a keymap row with a wrong op, a registry key hint naming no
 action, a menu entry with no knob, and a settings-menu call that changes a
-setting outside its row (by name, and as a row setter's callee).
+setting outside its row (by name, and as a row setter's callee), a row
+setter called outside knob_write_* (through the row, and by name), a typed
+entry's `Host control:` line naming no row, and a ledger id or token the
+baselines lost (an alias to an existing id passes).
 A root with no source reads, and a menu with no row write, is VACUOUS.
 
 Run: python3 scripts/fences/tests/test_host_control_coverage.py
@@ -30,7 +33,8 @@ sys.path.insert(0, FENCES)
 
 import host_control_coverage as g  # noqa: E402
 
-COPIED = [g.KEYMAP_H, g.DEVUI, g.REGISTRY_C, g.MENU_C,
+COPIED = [g.KEYMAP_H, g.DEVUI, g.REGISTRY_C, g.MENU_C, g.SETTER_OWNER, g.MOD_API_H,
+          g.HC_C, g.LEDGER,
           os.path.join("core", "runtime", "host_control.c"),
           os.path.join("core", "runtime", "host_hotkeys.c")]
 MENU_PUBLIC = "/* --- public -------------------------------------------------------------- */\n"
@@ -194,6 +198,41 @@ class HostControlCoverageTest(unittest.TestCase):
         rc, out = self.run_fence()
         self.assertEqual(rc, 65, out)
         self.assertIn("zero menu row writes", out)
+
+    def test_setter_call_outside_writer_refused(self):
+        self.plant(os.path.join("core", "ui", "planted.c"),
+                   "void f(knob_desc_t *k) { k->set_num(k, 1.0); }\n")
+        rc, out = self.run_fence()
+        self.assertEqual(rc, 66, out)
+        self.assertIn("planted.c:1: a row setter called outside knob_write_*", out)
+
+    def test_setter_called_by_name_refused(self):
+        self.plant(os.path.join("core", "ui", "planted.c"),
+                   "void f(knob_desc_t *k) { (void)mute_set(k, 1.0); }\n")
+        rc, out = self.run_fence()
+        self.assertEqual(rc, 66, out)
+        self.assertIn("mute_set is a row setter", out)
+
+    def test_typed_unknown_row_refused(self):
+        self.edit(g.MOD_API_H, "Host control: `camlock`.", "Host control: `no_such_row`.")
+        rc, out = self.run_fence()
+        self.assertEqual(rc, 66, out)
+        self.assertIn("`Host control: no_such_row` names no baseline row", out)
+
+    def test_removed_id_refused_and_alias_passes(self):
+        self.edit(g.LEDGER, "spyro-1\tfov\t", "spyro-1\tfield_of_view\t")
+        rc, out = self.run_fence()
+        self.assertEqual(rc, 66, out)
+        self.assertIn("host control `field_of_view` was removed", out)
+        self.edit(g.HC_C, "        { NULL, NULL },", "        { \"field_of_view\", \"fov\" },\n        { NULL, NULL },")
+        rc, out = self.run_fence()
+        self.assertEqual(rc, 0, out)
+
+    def test_removed_token_refused(self):
+        self.edit(g.LEDGER, "spyro-1\taspect\trelease\tauto,", "spyro-1\taspect\trelease\tauto,5:4,")
+        rc, out = self.run_fence()
+        self.assertEqual(rc, 66, out)
+        self.assertIn("host control `aspect` lost token(s) 5:4", out)
 
     def test_no_reads_is_vacuous(self):
         os.remove(os.path.join(self.root, "core", "runtime", "host_hotkeys.c"))

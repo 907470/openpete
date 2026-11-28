@@ -25,6 +25,8 @@
 
 #include <stddef.h>
 
+#include "openpete_thread_roles.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -224,6 +226,19 @@ typedef struct knob_desc {
     unsigned char replay;
     /* KNOB_FLAG_* bits. */
     unsigned char flags;
+
+    /* KNOB_ENUM: the token of each entry of enum_values, the spelling a mod
+     * and the surface dump address the entry by; NULL when the display
+     * strings are the tokens (they equal the CLI's vocabulary). */
+    const char *const *enum_tokens;
+
+    /* The writer of the value the row holds (knob_writer_kind_t, 0 before
+     * the first knob_write), the mod id for a mod's write or a restore made
+     * for a mod, and the canonical tick it applied at. Written by knob_write
+     * on the thread that drains the request queue. */
+    unsigned char last_writer;
+    const char   *last_writer_mod;
+    unsigned      last_tick;
 } knob_desc_t;
 
 /* Arity of a row's flag: the default, a flag that takes no value
@@ -389,8 +404,10 @@ void knob_registry_late_stamp(void);
  * @param row The row to copy in.
  * @return 0 on success, -1 when row is NULL, when its id, flag or env var
  *         names a registered row, when it is a live value row that needs
- *         a replay class and declares none (knob_needs_replay_class), or
- *         when the extra-row capacity (KNOB_EXTRA_MAX rows) is exhausted. */
+ *         a replay class and declares none (knob_needs_replay_class), when
+ *         it is a live ENUM row with neither enum_tokens nor
+ *         KNOB_FLAG_CONTENT_TOKENS, or when the extra-row capacity
+ *         (KNOB_EXTRA_MAX rows) is exhausted. */
 int openpete_knob_add(const knob_desc_t *row);
 
 /** @brief Report whether a row must declare its replay class: a live row that is neither an action nor an OPENPETE_* variable row.
@@ -451,6 +468,127 @@ int openpete_knob_bind_str(const char *id,
  * @return 0 when the row exists, -1 when no row has that id. */
 int openpete_knob_bind_vocab(const char *id, const char *const *tokens,
                              int count);
+
+/* ---- requests and writes ---------------------------------------------
+ * Every producer of a row value or an action firing (the dev overlay, the
+ * settings menu, a mod) calls knob_request_*, which appends to one
+ * multi-producer FIFO; the host loop drains it once per iteration at the
+ * top of the iteration (knob_queue_drain), before the pacer reads whether
+ * a tick is due. knob_write_* is the only caller of a row's setter: the
+ * drain calls it, and so do the bug-report replay and the harness knob
+ * schedule, which log the setter's return code. */
+
+/* Who wrote a row's value. */
+typedef enum {
+    KNOB_WRITER_NONE = 0,
+    KNOB_WRITER_KEY,        /* a host key's handler */
+    KNOB_WRITER_OVERLAY,    /* the dev overlay */
+    KNOB_WRITER_MENU,       /* the settings menu */
+    KNOB_WRITER_MOD,        /* a mod's host-control call */
+    KNOB_WRITER_RESTORE,    /* the engine restoring a disabled mod's write */
+    KNOB_WRITER_REPLAY,     /* the bug-report replay */
+    KNOB_WRITER_HARNESS     /* the harness knob schedule */
+} knob_writer_kind_t;
+
+/* A writer: its kind and, for KNOB_WRITER_MOD and KNOB_WRITER_RESTORE, the
+ * mod id, a string that outlives the process. */
+typedef struct {
+    unsigned char kind;
+    const char   *mod;
+} knob_writer_t;
+
+/** @brief Return a writer of a kind with no mod id. */
+static inline knob_writer_t knob_writer(knob_writer_kind_t kind) {
+    knob_writer_t w = { (unsigned char)kind, NULL };
+    return w;
+}
+
+/** @brief Queue a value write of a numeric or ENUM row, or one firing of an ACTION row.
+ *
+ * Any thread. The value applies through knob_write_num at the next drain,
+ * in queue order; an ACTION row fires there with the value 1.
+ * @param k The row; its id is kept, so a row moved by openpete_knob_add is found again.
+ * @param v The value (ignored for an ACTION row).
+ * @param w The writer.
+ * @return 0 when queued; -1 for a NULL or non-live row, a STRING row, or a full queue. */
+int knob_request_num(const knob_desc_t *k, double v, knob_writer_t w);
+
+/** @brief Queue a value write of a STRING row (copied on call).
+ *
+ * Any thread; applies through knob_write_str at the next drain.
+ * @param k The row.
+ * @param v The text; at most KNOB_STR_MAX - 1 bytes.
+ * @param w The writer.
+ * @return 0 when queued; -1 for a NULL or non-live row, a row that is not STRING, NULL or overlong text, or a full queue. */
+int knob_request_str(const knob_desc_t *k, const char *v, knob_writer_t w);
+
+/** @brief Queue a call made at the drain in queue order, for a request that is not a row write (a camera pose, a restore).
+ *
+ * Any thread. @p arg is copied.
+ * @param fn The call; it receives the copy and the writer.
+ * @param arg The argument bytes, or NULL.
+ * @param n Bytes of @p arg, at most 96.
+ * @param w The writer.
+ * @return 0 when queued; -1 for a NULL @p fn, @p n over 96, or a full queue. */
+int knob_request_call(void (*fn)(const void *arg, knob_writer_t w),
+                      const void *arg, size_t n, knob_writer_t w);
+
+/** @brief Apply a numeric write or an ACTION firing through the row's setter, stamp the writer and tell the write observer.
+ *
+ * @param k The row.
+ * @param v The value (1 fires an ACTION row).
+ * @param w The writer.
+ * @return The setter's return code; -1 for a row with no numeric setter. */
+int knob_write_num(knob_desc_t *k, double v, knob_writer_t w);
+
+/** @brief Apply a STRING write through the row's setter, stamp the writer and tell the write observer.
+ *
+ * @param k The row.
+ * @param v The text.
+ * @param w The writer.
+ * @return The setter's return code; -1 for a row with no string setter. */
+int knob_write_str(knob_desc_t *k, const char *v, knob_writer_t w);
+
+/** @brief Apply every queued request in queue order; the host loop calls it at the top of each iteration.
+ *
+ * A value write to a row that a later value write in the same drain
+ * replaces is skipped, so the last applies at its own position. Requests
+ * queued by the calls the drain makes wait for the next drain.
+ * @return The requests applied. */
+int knob_queue_drain(void) OP_REQUIRES(sim);
+
+/** @brief Report the value of the newest queued, not yet drained, numeric write to a row.
+ *
+ * The dev overlay draws it in place of the applied value until the drain,
+ * so a widget the user released does not show the old value meanwhile.
+ * @param k The row.
+ * @param out Receives the value.
+ * @return 1 when a write is queued, else 0. */
+int knob_queue_pending_num(const knob_desc_t *k, double *out);
+
+/* Called after every knob_write_* with the row, the writer, the setter's
+ * return code and the value written (numeric, or the text for a STRING
+ * row). */
+typedef void (*knob_write_observer_fn)(knob_desc_t *k, knob_writer_t w, int rc,
+                                       double v, const char *s);
+
+/** @brief Install the function knob_write_* calls after each write, or NULL to remove it.
+ * @param fn The observer. */
+void knob_set_write_observer(knob_write_observer_fn fn);
+
+/** @brief Install the clock knob_write_* stamps last_tick from, or NULL for 0.
+ * @param fn Returns the canonical tick. */
+void knob_set_tick_source(unsigned (*fn)(void));
+
+/** @brief Install the filter the settings writer consults per row, or NULL: a row it returns 1 for is neither saved nor unsaved.
+ * @param skip The filter. */
+void knob_set_save_filter(int (*skip)(const knob_desc_t *k));
+
+/** @brief Return a row's token for an ENUM entry: enum_tokens[i] when declared, else the display string.
+ * @param k The row.
+ * @param i The entry index.
+ * @return The token, or NULL for an index out of range or a row without entries. */
+const char *knob_enum_token(const knob_desc_t *k, int i);
 
 #ifdef __cplusplus
 }

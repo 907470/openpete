@@ -58,6 +58,7 @@ static const char* const k_drop_names[DROP_N] = { "discontinuity", "rewind", "ag
 
 static const char* const k_taint_names[BUGREC_TAINT_N] = {
     "freecam", "teleport", "mod-input", "mod-toggle", "mod-config", "rewind", "state-load",
+    "mod-host-control",
 };
 
 static _Atomic uint64_t s_taint[BUGREC_TAINT_N];

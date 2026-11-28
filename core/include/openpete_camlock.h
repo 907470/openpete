@@ -113,3 +113,28 @@ bool openpete_camlock_moved(void);
  *        (29.913 Hz), clamped to [0, 4] so a stall does not warp the
  *        pose. */
 void openpete_camlock_integrate(double dt_ticks);
+
+/* Fields of a mailbox pose (openpete_camlock_mailbox_set); the values
+ * equal OPENPETE_MOD_POSE_POS, _YAW and _PITCH. */
+#define OPENPETE_CAMLOCK_POSE_POS   (1u << 0)
+#define OPENPETE_CAMLOCK_POSE_YAW   (1u << 1)
+#define OPENPETE_CAMLOCK_POSE_PITCH (1u << 2)
+
+/** @brief Leave a pose for the next scene extraction to take, from any thread; the last set before an extraction wins.
+ *
+ * The pending pose survives an engage and waits while the lock is off.
+ * @param mask OPENPETE_CAMLOCK_POSE_* fields the set carries; an absent field keeps the current value.
+ * @param v x, y, z, yaw, pitch (world units; 4096 per turn). */
+void openpete_camlock_mailbox_set(unsigned mask, const double v[5]);
+
+/** @brief Take the pending pose at extraction: while the lock is engaged and has latched, merge it into the pose and mark the pose moved.
+ * @return 1 when a pose was taken, else 0. */
+int openpete_camlock_mailbox_apply(void);
+
+/** @brief Publish the pose after an extraction's integration for openpete_camlock_published_pose, or mark it invalid while the lock is off or unlatched. */
+void openpete_camlock_publish(void);
+
+/** @brief Read the pose the last extraction published, from any thread.
+ * @param v Receives x, y, z, yaw, pitch and a 0 roll.
+ * @return 1 while the engaged lock has a latched pose, else 0. */
+int openpete_camlock_published_pose(double v[6]);

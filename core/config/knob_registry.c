@@ -127,6 +127,8 @@ static int aspect_set(knob_desc_t *k, double v) {
  * outgrow an 8GB card beyond it (see openpete.h). */
 static const int         k_ssaa_vals[]  = { 1, 2, 3, 4 };
 static const char *const k_ssaa_names[] = { "off", "2x", "3x", "4x" };
+/* The tokens of the SSAA entries: the factor --ssaa takes. */
+static const char *const k_ssaa_tokens[] = { "1", "2", "3", "4" };
 #define K_SSAA_N ((int)(sizeof(k_ssaa_vals)/sizeof(k_ssaa_vals[0])))
 /** @brief Index of the k_ssaa_vals rung nearest to a supersampling factor.
  *
@@ -501,6 +503,8 @@ static int lod_set(knob_desc_t *k, double v) {
 static char s_fog_auto_label[40] = "follow LOD (original)";
 static const char *const k_fog_names[] = { s_fog_auto_label, "original", "per-pixel", "off" };
 static const char *const k_fog_cfg_names[] = { NULL, "original", "per-pixel", "off" };
+/* The tokens of the fog entries: --fog's words, and "follow" for the entry that follows the LOD mode. */
+static const char *const k_fog_tokens[] = { "follow", "original", "per-pixel", "off" };
 /** @brief The fog row's entry: 0 while the fog form follows the LOD mode, else the pinned mode + 1.
  *
  * Rewrites entry 0's label with the mode the LOD mode resolves to. */
@@ -660,8 +664,8 @@ static int interp_set(knob_desc_t *k, double v) { (void)k; openpete_interp_toggl
 static double pause_get(const knob_desc_t *k) { (void)k; return openpete_sim_paused(); }
 /** @brief Request the sim paused (`v` nonzero) or resumed, as the pause key does. */
 static int pause_set(knob_desc_t *k, double v) { (void)k; openpete_sim_pause_request(v != 0.0); return 0; }
-/** @brief The Step tick button's gate: 1 while the sim is paused, else 0. */
-static double step_ready(const knob_desc_t *k) { (void)k; return openpete_sim_paused(); }
+/** @brief The Step tick button's gate: 1 while the sim is paused and no step runs or waits, else 0. */
+static double step_ready(const knob_desc_t *k) { (void)k; return openpete_sim_step_ready(); }
 /** @brief Request one tick of the paused sim, as the step key does. */
 static int step_fire(knob_desc_t *k, double v) { (void)k; (void)v; openpete_sim_step_request(); return 0; }
 
@@ -1075,6 +1079,10 @@ static const char *const k_state_slot_names[OPENPETE_STATE_NUM_SLOTS] = {
     "Slot 0", "Slot 1", "Slot 2", "Slot 3", "Slot 4",
     "Slot 5", "Slot 6", "Slot 7", "Slot 8", "Slot 9",
 };
+/* The tokens of the slot entries: the slot number. */
+static const char *const k_state_slot_tokens[OPENPETE_STATE_NUM_SLOTS] = {
+    "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+};
 
 /** @brief The active savestate slot's index. */
 static double state_slot_get(const knob_desc_t *k) { (void)k; return (double)openpete_state_active_slot(); }
@@ -1245,6 +1253,8 @@ static void custom_go_status(const knob_desc_t *k, char *buf, size_t cap) {
 }
 
 static const char *const k_custom_mode_names[] = { "own slot", "replace donor" };
+/* The tokens of the custom-level warp modes. */
+static const char *const k_custom_mode_tokens[] = { "own-slot", "replace-donor" };
 
 /* ------------------------------------------------------------------ */
 /* the table                                                          */
@@ -1318,6 +1328,7 @@ static const knob_desc_t g_builtin[] = {
       "next present (brief hitch at large factors; GPU-max capped).",
       KNOB_ENUM, KNOB_LIVE, ENUM_ROW(k_ssaa_names), 0, 0,
       ssaa_get, ssaa_set, NULL, NULL, KNOB_SRC_DEFAULT, 0, {0}, 0,
+      .enum_tokens = k_ssaa_tokens,
       .replay = KNOB_REPLAY_RENDER, .effect = KNOB_EFFECT_PRESENTATION,
       .def_str = "1",
       .help_arg = "N", .help_order = 90,
@@ -1615,6 +1626,7 @@ static const knob_desc_t g_builtin[] = {
       "any other entry stays as chosen.",
       KNOB_ENUM, KNOB_LIVE, ENUM_ROW(k_fog_names), 0, 0,
       fog_get, fog_set, NULL, NULL, KNOB_SRC_DEFAULT, 0, {0}, 0,
+      .enum_tokens = k_fog_tokens,
       .replay = KNOB_REPLAY_RENDER, .effect = KNOB_EFFECT_PRESENTATION,
       .default_note = "follows --lod: original under original, per-pixel under extended",
       .help_arg = "MODE", .help_order = 245,
@@ -1627,7 +1639,7 @@ static const knob_desc_t g_builtin[] = {
       "Fog-distance multiplier (1 = authentic curve, 100 = effectively off). "
       "Terrain re-resolves it every walk; a manual value takes fog off the "
       "LOD autopilot.",
-      KNOB_FLOAT, KNOB_LIVE, NULL, 0, 0.25f, 128.0f,
+      KNOB_FLOAT, KNOB_LIVE, NULL, 0, 0.25f, 100.0f,
       fogscale_get, fogscale_set, NULL, NULL, KNOB_SRC_DEFAULT, 0, {0}, 0,
       .replay = KNOB_REPLAY_RENDER, .effect = KNOB_EFFECT_PRESENTATION,
       .default_note = "1",
@@ -2361,6 +2373,7 @@ static const knob_desc_t g_builtin[] = {
       "and slot-cycle keys use.",
       KNOB_ENUM, KNOB_LIVE, ENUM_ROW(k_state_slot_names), 0, 0,
       state_slot_get, state_slot_set, NULL, NULL, KNOB_SRC_DEFAULT, 0, {0}, 0,
+      .enum_tokens = k_state_slot_tokens,
       .replay = KNOB_REPLAY_HOST, .effect = KNOB_EFFECT_GAMEPLAY,
       .def_str = "Slot 0" },
 
@@ -2454,6 +2467,7 @@ static const knob_desc_t g_builtin[] = {
               "slot, or over its donor level's own entry. Applies on the next "
               "tick.",
       .type = KNOB_ENUM, .mut = KNOB_LIVE, ENUM_ROW_D(k_custom_mode_names),
+      .enum_tokens = k_custom_mode_tokens,
       .get_num = custom_mode_get, .set_num = custom_mode_set,
       .visible = custom_visible,
       .default_note = "the level's replace setting in its mod.toml",
@@ -3673,6 +3687,14 @@ int openpete_knob_add(const knob_desc_t *row) {
                    row->id ? row->id : "?");
         return -1;
     }
+    /* A mod addresses an ENUM entry by its token, never by the display
+     * string, which may change without notice. */
+    if (row->type == KNOB_ENUM && row->mut == KNOB_LIVE && !row->enum_tokens &&
+        !(row->flags & KNOB_FLAG_CONTENT_TOKENS)) {
+        OPL_WARN_F("knobs", "row \"%s\" refused: a live ENUM row declares its tokens",
+                   row->id ? row->id : "?");
+        return -1;
+    }
     /* One row per name: a second row under an id, flag or env var collides in
      * the overlay's ID scope and in the config resolver's lookup by name. */
     const char *clash = knob_name_clash(row);
@@ -3948,42 +3970,49 @@ int knob_config_values_equal(const knob_desc_t *k, const char *a,
     return !strcmp(a, b);
 }
 
-int knob_registry_settle_ids(const char *const *ids, int n) {
-    size_t count;
-    knob_desc_t *ks = knob_registry(&count);
-    int rows = 0;
-    for (int i = 0; i < n; i++) {
-        knob_desc_t *k = NULL;
-        for (size_t j = 0; j < count && !k; j++)
-            if (ids[i] && !strcmp(ks[j].id, ids[i])) k = &ks[j];
-        /* A row with no setter is not a setting anyone edits in session:
-         * its getter reports a resolved value (load_delay reads the game's
-         * own default once the disc is identified), which is never written. */
-        if (k && !k->set_num && !k->set_str) continue;
-        char now[KNOB_STR_MAX];
-        const int vs = k ? knob_config_value_str(k, now, sizeof now) : -1;
-        if (vs == 1) {   /* the row is unset: its saved key goes */
-            (void)openpete_config_unsave_knob(k->id);
-            rows++;
-            continue;
-        }
-        if (vs != 0) continue;
+/* The settings writer's filter (knob_set_save_filter), or NULL. */
+static _Atomic(int (*)(const knob_desc_t *)) s_save_filter;
 
-        /* A launch-tier pin does not stop the save: the value is recorded
-         * and takes effect on a launch without the pin. */
-        char below[KNOB_STR_MAX];
-        int r = openpete_config_knob_value_below_saved(k->id, below, sizeof below);
-        if (r == 0 && k->def_str && *k->def_str) {
-            snprintf(below, sizeof below, "%s", k->def_str);
-            r = 1;
-        }
-        if (r == 1 && knob_config_values_equal(k, now, below)) {
-            (void)openpete_config_unsave_knob(k->id);
-            rows++;
-        } else if (openpete_config_save_knob(k->id, now) == 0) {
-            rows++;
-        }
+void knob_set_save_filter(int (*skip)(const knob_desc_t *k)) { atomic_store(&s_save_filter, skip); }
+
+/** @brief Settle one row into the in-memory [saved] zone: unsave it when unset or equal to the value below the saved tier, else save its value.
+ *
+ * A row with no setter is not a setting anyone edits in session: its getter
+ * reports a resolved value (load_delay reads the game's own default once the
+ * disc is identified), which is never written. A row the save filter claims
+ * holds a value a mod wrote, which is the mod's, not the user's setting.
+ * @param k The row, or NULL for an id no row has.
+ * @return 1 when the row was saved or unsaved, else 0. */
+static int settle_row(knob_desc_t *k) {
+    if (!k || (!k->set_num && !k->set_str)) return 0;
+    int (*const skip)(const knob_desc_t *) = atomic_load(&s_save_filter);
+    if (skip && skip(k)) return 0;
+    char now[KNOB_STR_MAX];
+    const int vs = knob_config_value_str(k, now, sizeof now);
+    if (vs == 1) {   /* the row is unset: its saved key goes */
+        (void)openpete_config_unsave_knob(k->id);
+        return 1;
     }
+    if (vs != 0) return 0;
+
+    /* A launch-tier pin does not stop the save: the value is recorded
+     * and takes effect on a launch without the pin. */
+    char below[KNOB_STR_MAX];
+    int r = openpete_config_knob_value_below_saved(k->id, below, sizeof below);
+    if (r == 0 && k->def_str && *k->def_str) {
+        snprintf(below, sizeof below, "%s", k->def_str);
+        r = 1;
+    }
+    if (r == 1 && knob_config_values_equal(k, now, below)) {
+        (void)openpete_config_unsave_knob(k->id);
+        return 1;
+    }
+    return openpete_config_save_knob(k->id, now) == 0;
+}
+
+int knob_registry_settle_ids(const char *const *ids, int n) {
+    int rows = 0;
+    for (int i = 0; i < n; i++) rows += settle_row(knob_registry_find(ids[i]));
     return rows;
 }
 

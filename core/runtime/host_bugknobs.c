@@ -228,8 +228,10 @@ static void bk_sched_run(void)
         knob_desc_t* k = knob_registry_find(s->id);
         double v = 0.0;
         int rc = -1;
-        if (k && k->type == KNOB_STRING && k->set_str) rc = k->set_str(k, s->value);
-        else if (k && k->set_num && bk_parse_num(k, s->value, &v) == 0) rc = k->set_num(k, v);
+        if (k && k->type == KNOB_STRING && k->set_str)
+            rc = knob_write_str(k, s->value, knob_writer(KNOB_WRITER_HARNESS));
+        else if (k && k->set_num && bk_parse_num(k, s->value, &v) == 0)
+            rc = knob_write_num(k, v, knob_writer(KNOB_WRITER_HARNESS));
         if (rc == 0)
             OPL_INFO_F("bugreport", "harness knob %s = %s at feed key %u (frame %u)", s->id, s->value, key,
                        openpete_frame);

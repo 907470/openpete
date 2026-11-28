@@ -7,6 +7,8 @@
 #include "openpete_host_mouse.h" /* probe log */
 #include "openpete_log.h"
 
+#include <SDL3/SDL.h>
+#include "openpete_thread_roles.h"
 #include <math.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -210,4 +212,73 @@ void openpete_camlock_integrate(double dt_ticks) {
     s_z += (ax.move_fwd * fwdz) * speed + (double)ax.move_up * speed;
 
     s_moved = true;
+}
+
+/* ---- mailbox --------------------------------------------------------------
+ * Writers on any thread (mod tick and present hooks on the sim thread, UI
+ * sections on the compose thread) leave a pose under s_mb_mx; the S1
+ * extraction takes it and publishes the integrated pose back under the
+ * same mutex. */
+static const op_lock_cap_t s_mb_lock;
+static SDL_Mutex    *s_mb_mx;
+static atomic_int s_mb_once;
+static struct { int pending; unsigned mask; double v[5]; } s_mb OP_GUARDED_BY_CAP(s_mb_lock);   /* under s_mb_mx */
+static struct { int valid; double v[5]; } s_pub OP_GUARDED_BY_CAP(s_mb_lock);                 /* under s_mb_mx */
+
+/** @brief Lock the mailbox, creating its mutex on first use from any thread. */
+static void mb_lock(void) OP_ACQUIRE_CAP(s_mb_lock) OP_NO_THREAD_SAFETY_ANALYSIS {
+    if (atomic_load_explicit(&s_mb_once, memory_order_acquire) != 2) {
+        if (atomic_compare_exchange_strong(&s_mb_once, &(int){0}, 1)) {
+            s_mb_mx = SDL_CreateMutex();
+            atomic_store_explicit(&s_mb_once, 2, memory_order_release);
+        } else {
+            while (atomic_load_explicit(&s_mb_once, memory_order_acquire) != 2) SDL_Delay(0);
+        }
+    }
+    SDL_LockMutex(s_mb_mx);
+}
+
+/** @brief Release the lock mb_lock takes. */
+static void mb_unlock(void) OP_RELEASE_CAP(s_mb_lock) OP_NO_THREAD_SAFETY_ANALYSIS { SDL_UnlockMutex(s_mb_mx); }
+
+void openpete_camlock_mailbox_set(unsigned mask, const double v[5]) {
+    mb_lock();
+    s_mb.pending = 1;
+    s_mb.mask    = mask;
+    memcpy(s_mb.v, v, sizeof s_mb.v);
+    mb_unlock();
+}
+
+int openpete_camlock_mailbox_apply(void) {
+    if (!s_active || !s_pose_valid) return 0;
+    mb_lock();
+    const int pending = s_mb.pending;
+    const unsigned mask = s_mb.mask;
+    double v[5];
+    memcpy(v, s_mb.v, sizeof v);
+    s_mb.pending = 0;
+    mb_unlock();
+    if (!pending) return 0;
+    if (mask & OPENPETE_CAMLOCK_POSE_POS) { s_x = v[0]; s_y = v[1]; s_z = v[2]; }
+    if (mask & OPENPETE_CAMLOCK_POSE_YAW) s_yaw = v[3];
+    if (mask & OPENPETE_CAMLOCK_POSE_PITCH) s_pitch = v[4];
+    s_moved = true;
+    return 1;
+}
+
+void openpete_camlock_publish(void) {
+    mb_lock();
+    s_pub.valid = s_active && s_pose_valid;
+    s_pub.v[0] = s_x; s_pub.v[1] = s_y; s_pub.v[2] = s_z;
+    s_pub.v[3] = s_yaw; s_pub.v[4] = s_pitch;
+    mb_unlock();
+}
+
+int openpete_camlock_published_pose(double v[6]) {
+    mb_lock();
+    const int valid = s_pub.valid;
+    memcpy(v, s_pub.v, sizeof s_pub.v);
+    mb_unlock();
+    v[5] = 0.0;
+    return valid;
 }

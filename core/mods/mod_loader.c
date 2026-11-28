@@ -43,6 +43,7 @@
 #include "openpete_modsave.h"
 #include "mod_vec.h"
 #include "mod_bus.h"          /* bus table, snapshot, key table */
+#include "mod_host_control.h"  /* host-control entries, host hooks, restore */
 #include "openpete_osd.h"
 #include "../host/texture_pack.h"   /* texpack_fog_shift */
 #include "openpete_input_log.h"
@@ -651,6 +652,7 @@ static void mod_strip_registrations(struct openpete_mod* mod) {
     openpete_modsave_remove_owner(mod->id);
     openpete_mods_bus_remove_owner(mod);
     openpete_mods_svc_remove_owner(mod);
+    openpete_mods_hc_remove_owner(mod);
     atomic_fetch_add(&mod->retired, 1u);
     openpete_mods_bus_publish();
 }
@@ -661,6 +663,8 @@ uint32_t mod_owner_retired(const openpete_mod_t* m) { return atomic_load(&m->ret
 uint32_t mod_owner_key(const openpete_mod_t* m) { return m->bus_key; }
 int mod_owner_sim_neutral(const openpete_mod_t* m) { return m->sim_mutative == 0; }
 const char* mod_owner_tag(const openpete_mod_t* m) { return m->log_tag; }
+const char* mod_owner_id(const openpete_mod_t* m) { return m->id; }
+int mod_owner_posture(const openpete_mod_t* m) { return m->ra_decl; }
 
 /** @brief Resolve a mod object's UI section descriptor into its ui_body and ui_always fields.
  *
@@ -963,19 +967,29 @@ static void warn_unscoped(openpete_mod_t* self, uint32_t addr) {
                MOD_API_SCOPED);
 }
 
-/** @brief Refuse a sim-affecting mod API call made from inside a present hook.
+/** @brief Report whether the calling thread runs a present hook, a UI section or a host hook: a site whose timing follows presents or pacing, not ticks.
  *
- * Present hooks may only draw. Presents vary in count and timing between
- * runs, so guest access, game calls, overrides, hook registration, rumble
- * or guest allocation from one would desync replay. Each such API entry
- * calls this first and returns its failure value on 1.
+ * One thread-local read of the open dispatch site.
+ * @return 1 for those three sites, else 0. */
+static int site_untimed(void) {
+    const openpete_mods_ctx c = openpete_mods_site_now().ctx;
+    return c == OPENPETE_MODS_CTX_PRESENT || c == OPENPETE_MODS_CTX_UI ||
+           c == OPENPETE_MODS_CTX_HOST;
+}
+
+/** @brief Refuse a sim-affecting mod API call made from a present hook, a UI section or a host hook.
+ *
+ * Those sites may only draw or drive host controls. Presents and host-loop
+ * iterations vary in count and timing between runs, so guest access, game
+ * calls, overrides, hook registration, rumble or guest allocation from one
+ * would desync replay. Each such API entry calls this first and returns
+ * its failure value on 1.
  * @param what API name for the error line.
- * @return 1 (after logging an error) while openpete_mods_in_present is set,
- *         0 otherwise. */
+ * @return 1 (after logging an error) inside those sites, 0 otherwise. */
 static int purity_violation(const char* what) {
-    if (!openpete_mods_in_present) return 0;
-    OPL_ERROR_F("mods", "%s refused inside a present hook (render-pure "
-                "context) - move sim-affecting work to a tick hook", what);
+    if (!site_untimed()) return 0;
+    OPL_ERROR_F("mods", "%s refused inside a present hook, UI section or host hook "
+                "(render-pure context) - move sim-affecting work to a tick hook", what);
     return 1;
 }
 
@@ -2696,8 +2710,15 @@ static void toggle_queue_drain(CPUState* cpu, unsigned canonical_tick) {
                    id, on ? "ENABLED" : "DISABLED", canonical_tick);
         /* Notify AFTER the flip. */
         toggle_hook_run(mod, cpu, on);
+        /* The restore of the mod's host-control writes is queued after the
+         * requests its toggle-off hook made, so it sees their result. */
+        if (!on) openpete_mods_hc_on_disable(mod);
     }
     mod_fvec_truncate(&s_toggle_q, kept);
+}
+
+void openpete_mods_toggle_drain_paused(CPUState* cpu) {
+    if (mod_fvec_count(&s_toggle_q)) toggle_queue_drain(cpu, s_current_tick);
 }
 
 void openpete_mods_tick_boundary(CPUState* cpu, unsigned canonical_tick) {
@@ -2734,6 +2755,7 @@ void openpete_mods_shutdown(void (*progress)(void)) {
     s_ran = 1;
     openpete_mods_bus_report();
     openpete_mods_svc_report();
+    openpete_mods_hc_report();
     int hooks = 0;
     for (int i = mod_count() - 1; i >= 0; i--) {
         struct openpete_mod* mod = mod_at(i);
@@ -2974,7 +2996,7 @@ const char* openpete_mods_modset_order_tag(void) {
  * @return 1 when a source is down, 0 otherwise. */
 static int api_binding_down(openpete_mod_t* self, const char* name) {
     if (!self || !name) return 0;
-    if (!openpete_mods_in_present) openpete_bugrec_taint(BUGREC_TAINT_MOD_INPUT);
+    if (!site_untimed()) openpete_bugrec_taint(BUGREC_TAINT_MOD_INPUT);
 
     /* Every declared [[binding]] is registered with the keymap at load
      * (the mod's own key at rank 0, a [keys.mod.<id>] row above it), so
@@ -3013,7 +3035,7 @@ static int api_mouse_read(openpete_mod_t* self, openpete_mod_mouse_t* out) {
         return -1;
     }
     if (!openpete_host_mouse_initialised()) return -1;
-    const int kind = openpete_mods_in_present ? 1 : 0;
+    const int kind = site_untimed() ? 1 : 0;
     if (kind == 0) openpete_bugrec_taint(BUGREC_TAINT_MOD_INPUT);
     /* A tick hook under speculation or rewind replay reads the deltas
      * without consuming them: the committed tick that follows sees the
@@ -3546,7 +3568,22 @@ static int api_material_set_selector(openpete_mod_t* self, int material,
     X(int, mod_info, openpete_mods_bus_mod_info, -1, (openpete_mod_t* self, uint32_t key, openpete_mod_bus_sender_t* out), (self, key, out)) \
     X(int, svc_export, openpete_mods_svc_export, -1, (openpete_mod_t* self, const char* name, uint32_t major, const void* table, uint32_t size), (self, name, major, table, size)) \
     X(const void*, svc_get, openpete_mods_svc_get, NULL, (openpete_mod_t* self, uint32_t provider_key, const char* name, uint32_t major, uint32_t min_size), (self, provider_key, name, major, min_size)) \
-    X(int, svc_list, openpete_mods_svc_list, -1, (openpete_mod_t* self, const char* name, uint32_t major, uint32_t* keys_out, int cap), (self, name, major, keys_out, cap))
+    X(int, svc_list, openpete_mods_svc_list, -1, (openpete_mod_t* self, const char* name, uint32_t major, uint32_t* keys_out, int cap), (self, name, major, keys_out, cap)) \
+    X(int, host_control_count, openpete_mods_hc_count, -1, (openpete_mod_t* self), (self)) \
+    X(int, host_control_info_at, openpete_mods_hc_info_at, -1, (openpete_mod_t* self, int i, openpete_mod_host_control_t* out), (self, i, out)) \
+    X(openpete_mod_hc_t, host_control_find, openpete_mods_hc_find, -1, (openpete_mod_t* self, const char* id), (self, id)) \
+    X(int, host_control_get_num, openpete_mods_hc_get_num, -1, (openpete_mod_t* self, openpete_mod_hc_t h, double* out), (self, h, out)) \
+    X(int, host_control_get_str, openpete_mods_hc_get_str, -1, (openpete_mod_t* self, openpete_mod_hc_t h, char* buf, uint32_t cap), (self, h, buf, cap)) \
+    X(int, host_control_set_num, openpete_mods_hc_set_num, -1, (openpete_mod_t* self, openpete_mod_hc_t h, double v), (self, h, v)) \
+    X(int, host_control_set_str, openpete_mods_hc_set_str, -1, (openpete_mod_t* self, openpete_mod_hc_t h, const char* v), (self, h, v)) \
+    X(int, host_control_fire, openpete_mods_hc_fire, -1, (openpete_mod_t* self, openpete_mod_hc_t h), (self, h)) \
+    X(int, host_control_ready, openpete_mods_hc_ready, -1, (openpete_mod_t* self, openpete_mod_hc_t h), (self, h)) \
+    X(int, host_control_token, openpete_mods_hc_token, -1, (openpete_mod_t* self, openpete_mod_hc_t h, int i, char* buf, uint32_t cap), (self, h, i, buf, cap)) \
+    X(int, camlock_pose_get, openpete_mods_hc_camlock_pose_get, -1, (openpete_mod_t* self, openpete_mod_cam_pose_t* out), (self, out)) \
+    X(int, camlock_pose_set, openpete_mods_hc_camlock_pose_set, -1, (openpete_mod_t* self, const openpete_mod_cam_pose_t* p), (self, p)) \
+    X(int, freecam_pose_get, openpete_mods_hc_freecam_pose_get, -1, (openpete_mod_t* self, CPUState* cpu, openpete_mod_cam_pose_t* out), (self, cpu, out)) \
+    X(int, freecam_pose_set, openpete_mods_hc_freecam_pose_set, -1, (openpete_mod_t* self, const openpete_mod_cam_pose_t* p), (self, p)) \
+    X(int, register_host_hook, openpete_mods_hc_register_host_hook, -1, (openpete_mod_t* self, openpete_mod_host_fn fn), (self, fn))
 
 /* One gate_<member> per MOD_API_GATED_ENTRIES row. */
 #define MOD_API_GATED(ret, name, impl, refused, params, args)             \
@@ -7055,6 +7092,11 @@ int openpete_mods_init(const openpete_options_t* opts) {
     /* The ImGui guard attributes a refused call by mod index; the loader
      * owns the index-to-id mapping. */
     openpete_imgui_guard_set_mod_id_fn(openpete_mods_id);
+
+    /* The registry's write observer and save filter serve the overlay and
+     * the settings writer with or without mods; the handle table covers
+     * the rows the game module added before this call. */
+    openpete_mods_hc_init();
 
     /* Before the no-mods early return below, so a run that loads nothing
      * still reports the census. */

@@ -47,7 +47,9 @@ void host_pause_step(bool *paused, bool *step_one);
  * path applies while the world is not live. Windowed only, never during a
  * skip fast-forward, and never while eager production holds the display
  * (it is disengaged while paused). Every call counts one paused idle
- * iteration for the OPENPETE_PAUSE_AT_VBL schedule, presented or not.
+ * iteration for the OPENPETE_PAUSE_AT_VBL schedule, presented or not, and
+ * first drains the mod toggle queue (openpete_mods_toggle_drain_paused),
+ * headless or not, so a mod disabled while paused is undone.
  * @param opts The parsed options. */
 void host_paused_repaint(const openpete_options_t *opts) OP_REQUIRES(sim);
 

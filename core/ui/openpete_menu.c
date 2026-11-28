@@ -361,17 +361,18 @@ static void log_state(const char* what) {
                ROW_LABEL[s_cursor], value_str(s_cursor, vb, sizeof vb));
 }
 
-/** @brief Write a value through the setter of the knob registry row a menu row names.
+/** @brief Queue a write of the knob registry row a menu row names; the host loop's next drain applies it through the row's setter.
  *
- * A row the build compiles out, a restart-only row, or a value the setter
- * refuses is logged and changes nothing.
+ * A row the build compiles out, a restart-only row, or a full request
+ * queue is logged and changes nothing.
  * @param row The menu row index; its ROW_SURFACE knob names the registry row.
  * @param v The value in the registry row's vocabulary (an enum row's index).
- * @return 0 when the setter accepted the value, else -1. */
+ * @return 0 when the write was queued, else -1. */
 static int menu_row_write(int row, double v) {
     const char* id = ROW_SURFACE[row].knob;
     knob_desc_t* k = knob_registry_find(id);
-    if (!k || k->mut != KNOB_LIVE || !k->set_num || k->set_num(k, v) != 0) {
+    if (!k || k->mut != KNOB_LIVE || !k->set_num ||
+        knob_request_num(k, v, knob_writer(KNOB_WRITER_MENU)) != 0) {
         OPL_WARN_F("menu", "%s: row %s refused %g", ROW_SURFACE[row].id, id ? id : "-", v);
         return -1;
     }

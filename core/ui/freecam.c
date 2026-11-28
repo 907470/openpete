@@ -8,6 +8,8 @@
 #include "openpete_log.h"
 #include "openpete_rewind.h"
 
+#include <SDL3/SDL.h>
+#include "openpete_thread_roles.h"
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,6 +67,8 @@ bool openpete_freecam_toggle(void) {
                    "[ ] speed (step %d/%d), T teleport Spyro here",
                    s_speed_index, OPENPETE_FREECAM_SPEED_STEPS - 1);
     } else {
+        /* A pose waiting for the drive belongs to the session that ended. */
+        openpete_freecam_clear_pose_request();
         OPL_INFO_F("freecam", "OFF - camera returned to the game");
     }
     return true;
@@ -125,4 +129,72 @@ void openpete_freecam_set_speed(int n) {
         OPL_INFO_F("freecam", "speed step %d/%d",
                    s_speed_index, OPENPETE_FREECAM_SPEED_STEPS - 1);
     }
+}
+
+/* ---- pose request slot and published pose ----------------------------------
+ * The request drain writes the slot and the game half's drive takes it, both
+ * on the sim thread; the drive publishes its pose for readers on any thread.
+ * One mutex guards both, so a mod thread's read never tears a pose. */
+static const op_lock_cap_t s_pose_lock;
+static SDL_Mutex    *s_pose_mx;
+static atomic_int s_pose_once;
+static struct { int pending; unsigned mask; double v[6]; } s_pose_req OP_GUARDED_BY_CAP(s_pose_lock);  /* under s_pose_mx */
+static struct { unsigned gen; double v[6]; int valid; } s_pose_pub OP_GUARDED_BY_CAP(s_pose_lock);      /* under s_pose_mx */
+
+/** @brief Lock the pose slot, creating its mutex on first use from any thread. */
+static void pose_lock(void) OP_ACQUIRE_CAP(s_pose_lock) OP_NO_THREAD_SAFETY_ANALYSIS {
+    if (atomic_load_explicit(&s_pose_once, memory_order_acquire) != 2) {
+        if (atomic_compare_exchange_strong(&s_pose_once, &(int){0}, 1)) {
+            s_pose_mx = SDL_CreateMutex();
+            atomic_store_explicit(&s_pose_once, 2, memory_order_release);
+        } else {
+            while (atomic_load_explicit(&s_pose_once, memory_order_acquire) != 2) SDL_Delay(0);
+        }
+    }
+    SDL_LockMutex(s_pose_mx);
+}
+
+/** @brief Release the lock pose_lock takes. */
+static void pose_unlock(void) OP_RELEASE_CAP(s_pose_lock) OP_NO_THREAD_SAFETY_ANALYSIS { SDL_UnlockMutex(s_pose_mx); }
+
+void openpete_freecam_pose_request(unsigned mask, const double v[6]) {
+    pose_lock();
+    s_pose_req.pending = 1;
+    s_pose_req.mask    = mask;
+    memcpy(s_pose_req.v, v, sizeof s_pose_req.v);
+    pose_unlock();
+}
+
+int openpete_freecam_take_pose_request(unsigned *mask, double v[6]) {
+    pose_lock();
+    const int pending = s_pose_req.pending;
+    if (pending) {
+        *mask = s_pose_req.mask;
+        memcpy(v, s_pose_req.v, sizeof s_pose_req.v);
+        s_pose_req.pending = 0;
+    }
+    pose_unlock();
+    return pending;
+}
+
+void openpete_freecam_clear_pose_request(void) {
+    pose_lock();
+    s_pose_req.pending = 0;
+    pose_unlock();
+}
+
+void openpete_freecam_publish_pose(const double v[6]) {
+    pose_lock();
+    memcpy(s_pose_pub.v, v, sizeof s_pose_pub.v);
+    s_pose_pub.gen   = atomic_load(&s_engage_gen);
+    s_pose_pub.valid = 1;
+    pose_unlock();
+}
+
+int openpete_freecam_published_pose(double v[6]) {
+    pose_lock();
+    const int valid = s_pose_pub.valid && s_pose_pub.gen == atomic_load(&s_engage_gen);
+    memcpy(v, s_pose_pub.v, sizeof s_pose_pub.v);
+    pose_unlock();
+    return valid;
 }
