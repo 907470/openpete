@@ -60,6 +60,11 @@ attract-demo@tracernear|14299|2||14299,14301
 # intermediate leg holds the previous tick instead of lerping the chord; the
 # canonical leg is unaffected.
 autumn-plains-skelos-badlands-portal-entry|1723|200||1423,1424,1425,1646,1658,1712,1723,1774,1823,1923,2123,2273
+# summer-forest-hurricos-portal-entry: Spyro walks into the Hurricos portal
+# opening in Summer Forest. An opaque terrain wall stands about 900 units
+# behind the opening plane; the pins straddle the entry, where Spyro is
+# behind that wall in true depth while the portal picture covers it.
+summer-forest-hurricos-portal-entry|2856|2||2856,2864,2868,2876,2884
 # @tcache / @tcsqueeze: the retained terrain cache forced on (llvmpipe refuses it
 # otherwise) across a level edge; @tcsqueeze also sizes every arena primary at
 # 32768 elements (OPENPETE_TC_INITIAL_CAP) so the arenas grow mid-level. Coverage
