@@ -132,10 +132,28 @@ static void pend_set(const uint8_t* p, uint32_t n) {
     pend_append(&(ms_buf_t){ (uint8_t*)p, n, n, 0 });
 }
 
+/** @brief 1 when every member of a sidecar table holds its zero-initialised value.
+ *
+ * Compared member by member: the struct's padding (after ms_list_t.n) is not
+ * part of its value.
+ * @param t Table to test.
+ * @return 1 when untouched, 0 otherwise. */
+static int table_zero(const ms_table_t* t) {
+    static const ms_table_t z;
+    if (t->state || t->warned || memcmp(t->path, z.path, sizeof z.path) || memcmp(t->put, z.put, sizeof z.put)
+        || memcmp(t->n_put, z.n_put, sizeof z.n_put) || memcmp(t->cleared, z.cleared, sizeof z.cleared))
+        return 0;
+    for (uint32_t i = 0; i < MS_MAX_IDX; i++) {
+        if (t->idx[i].n) return 0;
+        for (uint32_t j = 0; j < MS_CAP; j++)
+            if (t->idx[i].s[j]) return 0;
+    }
+    return 1;
+}
+
 /** @brief 1 when no sidecar table of either slot was touched. */
 static int tables_untouched(void) {
-    static const ms_table_t zero;
-    return !memcmp(&s_sc[0], &zero, sizeof zero) && !memcmp(&s_sc[1], &zero, sizeof zero);
+    return table_zero(&s_sc[0]) && table_zero(&s_sc[1]);
 }
 
 static uint8_t pend[256], sec[16 + sizeof(ms_block_t) + 8 + 256 + 8];

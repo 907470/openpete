@@ -1535,13 +1535,18 @@ static int covered_intact(const uint8_t* file, size_t file_len, const ms_cov_t* 
     return 1;
 }
 
-/** @brief Store a completed write's snapshots and drops; with the generation unchanged since issue, set the key to its last non-empty record and the held identities of the mods enabled at issue. */
+/** @brief Store a completed write's snapshots and drops; with the generation unchanged since issue, set the key to its last non-empty record and the held identities of the mods enabled at issue.
+ *
+ * file is NULL only when the card image could not be viewed; covered_intact
+ * then refused every non-empty record, so only drops reach here, and a
+ * non-empty record without the image is skipped rather than read. */
 static void complete_records(int port, const uint8_t* file, ms_cov_t* cov, int n,
                              char ids[][MS_ID_LEN], uint32_t n_on, uint32_t gen) {
     const openpete_save_desc_t* d = desc();
     int last = -1;
     for (int k = 0; k < n; k++) {
         if (cov[k].empty) { host_op(Q_DROP, port, (int)cov[k].index, NULL); continue; }
+        if (!file) continue;
         const uint8_t* rec = file + d->record_base + (size_t)cov[k].index * d->record_size;
         sha(rec + d->hash_ofs, d->hash_len, cov[k].sn->hash);
         if (committed()) {
