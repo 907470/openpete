@@ -15,6 +15,82 @@
 #include "recomp_attach.h"
 #include "mods/mod_wad_overlay.h"
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if defined(__APPLE__) && TARGET_OS_IOS
+#include <dirent.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+#include <strings.h>
+#include <sys/stat.h>
+
+/* iOS: the app's file-sharing Documents folder is where the player drops
+ * their own disc image (Files app -> On My iPhone -> OpenPete). Nothing is
+ * bundled in the app. This
+ *  - points config/state/data at Library/Application Support,
+ *  - mirrors stderr to Documents/openpete-log.txt (readable from Files),
+ *  - when no disc was given, adds --disc <Documents/*.cue or *.bin>.
+ * Returns the argv to use (storage lives in the statics below). */
+static std::vector<std::string> s_ios_args;
+static std::vector<char*> s_ios_argv;
+
+static std::string ios_find_disc(const std::string& docs) {
+    std::string cue, bin;
+    if (DIR* d = opendir(docs.c_str())) {
+        while (dirent* e = readdir(d)) {
+            const char* n = e->d_name;
+            const char* dot = strrchr(n, '.');
+            if (!dot || n[0] == '.') continue;
+            if (!strcasecmp(dot, ".cue") && cue.empty()) cue = docs + "/" + n;
+            else if ((!strcasecmp(dot, ".bin") || !strcasecmp(dot, ".iso") ||
+                      !strcasecmp(dot, ".img")) && bin.empty())
+                bin = docs + "/" + n;
+        }
+        closedir(d);
+    }
+    return cue.empty() ? bin : cue;
+}
+
+static char** ios_prepare_args(int& argc, char** argv) {
+    const char* home = getenv("HOME");
+    if (!home) return argv;
+    std::string docs = std::string(home) + "/Documents";
+    std::string support = std::string(home) + "/Library/Application Support";
+    mkdir(support.c_str(), 0755);
+    setenv("XDG_CONFIG_HOME", support.c_str(), 0);
+    setenv("XDG_STATE_HOME", support.c_str(), 0);
+    setenv("XDG_DATA_HOME", support.c_str(), 0);
+    std::string log = docs + "/openpete-log.txt";
+    freopen(log.c_str(), "w", stderr);
+
+    bool has_disc = false;
+    for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--disc") || !strcmp(argv[i], "--exe-path") ||
+            !strcmp(argv[i], "--ingest")) has_disc = true;
+    for (int i = 0; i < argc; i++) s_ios_args.push_back(argv[i]);
+    if (!has_disc) {
+        std::string disc = ios_find_disc(docs);
+        if (disc.empty())
+            fprintf(stderr, "openpete: no disc image found in %s - copy your "
+                            "Spyro .cue and .bin there with the Files app\n",
+                    docs.c_str());
+        else {
+            fprintf(stderr, "openpete: using disc %s\n", disc.c_str());
+            s_ios_args.push_back("--disc");
+            s_ios_args.push_back(disc);
+        }
+    }
+    for (auto& a : s_ios_args) s_ios_argv.push_back(a.data());
+    s_ios_argv.push_back(nullptr);
+    argc = (int)s_ios_args.size();
+    return s_ios_argv.data();
+}
+#endif
+
 #ifdef _WIN32
 #include <windows.h>
 #include <io.h>
@@ -156,6 +232,9 @@ static int report_mode(openpete_options_t* opts) {
  * @param argv Arguments.
  * @return The process exit code (OPENPETE_EXIT_*, or 1 on a startup failure). */
 int main(int argc, char** argv) {
+#if defined(__APPLE__) && TARGET_OS_IOS
+    argv = ios_prepare_args(argc, argv);
+#endif
     /* Reconnect stdout/stderr to the parent terminal on a GUI-subsystem
      * (distribution) Windows build; no-op elsewhere. Before any output. */
     openpete_attach_parent_console();
