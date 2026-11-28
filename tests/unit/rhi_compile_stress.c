@@ -25,8 +25,9 @@
  * (rhi_compile_pool_submit), whose install callbacks the display owner runs
  * under its read hold (rhi_rebuild_poll drains them) and where the display
  * owner also requests a live variant switch every 16 cycles, and every 32 a
- * second one the next cycle (rhi_rebuild_request), keeps 8 built-in pipelines registered (each new one
- * retires the oldest, so members leave rebuilds in flight). In every leg
+ * second one at once that supersedes it (rhi_rebuild_request), keeps 8 built-in pipelines registered (each new one
+ * retires the oldest, so members leave rebuilds in flight), and after each
+ * request retires the oldest of them the request made a member. In every leg
  * the environment writes run inside rhi_env_write_guard, and every compile
  * run (rhi_compile_job_run) and the guest's file commits
  * (op_atomic_file_set_env_guard) inside its read side. Reported: each writer's maximum
@@ -48,7 +49,12 @@
  * a writer waits only on the display owner's holds, and those hold no
  * compile); the pool leg swapped
  * rebuilds, superseded one, discarded stale results, lost a member to
- * retirement in flight and failed none; no seam violation was seen; a link
+ * retirement in flight (every member the display owner retired after a
+ * request counted) and failed none; the environment's entry count never
+ * rose above its count when the device was made (env_growths=0: every
+ * name the edits set exists before the device, since glibc's setenv of a
+ * new name may free the environ array a driver thread is walking); no
+ * seam violation was seen; a link
  * and unlink made off the display owner each counted one seam violation (the
  * negative control); the launcher's precompile recorded one built-in
  * description and skipped one given SPIR-V words, ran nothing while the
@@ -479,7 +485,7 @@ typedef struct {
     unsigned holds;
     /* Pool leg: live rebuild requests and what their swaps reported. */
     unsigned rb_requests, rb_swaps, rb_rebuilt, rb_failed, rb_late, rb_stale, rb_retired,
-             rb_superseding, env_writes;
+             rb_superseding, rb_forced, env_writes;
     /* Pool leg: slots set pending, pending results a switch made stale and
      * recompiled, pending slots a sweep dropped. */
     unsigned pending_set, pending_requeued, pending_swept;
@@ -622,8 +628,10 @@ static uint64_t thread_cpu_ns(void)
 static const rhi_pipeline_desc k_postfx_desc = {
     .vert_spv = "postfx_fs.vert.spv", .blend = RHI_BLEND_NONE, .postfx = true,
 };
-/* A depth-tested scene pipeline whose stages declare AFFINE_UV and NOTEX
- * and that the wireframe view selects: every view is a distinct create. */
+/* A depth-tested scene pipeline whose vertex stage declares AFFINE_UV and
+ * that the wireframe view selects: the affine and the perspective views are
+ * distinct creates, and the wireframe views draw lines (a distinct create)
+ * on a device with fillModeNonSolid. NOTEX is not declared. */
 static const rhi_pipeline_desc k_scene_desc = {
     .vert_spv = "quad.vert.spv", .frag_spv = "quad_key.frag.spv",
     .blend = RHI_BLEND_NONE, .depth_test = true,
@@ -641,7 +649,7 @@ static void pool_builtin_install(rhi_device *dev, rhi_compile_job *job, int rc, 
  * @param mode The leg's mode.
  * @param job The job.
  * @param kind Its kind.
- * @param index Postfx pass or material index (mod kinds).
+ * @param index Postfx pass or material index (mod kinds), affine flag (built-in).
  * @return true when the job is in flight. */
 static bool hand_off(leg_mode mode, rhi_compile_job *job, job_kind kind, int index)
 {
@@ -655,7 +663,7 @@ static bool hand_off(leg_mode mode, rhi_compile_job *job, job_kind kind, int ind
         if (kind == JOB_VARIANT)
             rhi_compile_pool_submit(s_dev, job, RHI_COMPILE_VARIANT | RHI_COMPILE_PROBE, NULL, NULL);
         else if (kind == JOB_BUILTIN)
-            rhi_compile_pool_submit(s_dev, job, 0, pool_builtin_install, NULL);
+            rhi_compile_pool_submit(s_dev, job, 0, pool_builtin_install, (void *)(uintptr_t)index);
         else
             rhi_compile_pool_submit(s_dev, job, 0, pool_mod_install,
                                     (void *)(uintptr_t)(((unsigned)kind << 16) | (unsigned)index));
@@ -707,6 +715,7 @@ static void enqueue_mod_slots(leg_mode mode)
 
 /** @brief Enqueue the built-in scene pipeline in one view and its five other views as variant jobs.
  *
+ * The installed view's job carries its affine flag as the hand_off index.
  * @param cycle Cycle number; selects the installed view.
  * @param mode Where the jobs go (hand_off). */
 static void enqueue_builtin(unsigned cycle, leg_mode mode)
@@ -716,7 +725,7 @@ static void enqueue_builtin(unsigned cycle, leg_mode mode)
                                        .wireframe = v >= 4, .truescope = true };
         rhi_compile_job *job = rhi_compile_job_new(s_dev, &k_scene_desc, NULL, 0, NULL, 0, var, 0,
                                                    rhi_pipe_variant_epoch());
-        if (job) hand_off(mode, job, (unsigned)v == cycle % 6u ? JOB_BUILTIN : JOB_VARIANT, 0);
+        if (job) hand_off(mode, job, (unsigned)v == cycle % 6u ? JOB_BUILTIN : JOB_VARIANT, var.affine);
     }
 }
 
@@ -792,6 +801,11 @@ static void drain_swept(void);
  * so live rebuilds have members to rebuild and to lose while in flight. */
 #define LIVE_BUILTINS 8
 static rhi_pipeline *s_live[LIVE_BUILTINS];
+/* Whether each one's installed objects are affine: its job's variant, or
+ * the variant the last swap showed, which rebuilt every live member to it.
+ * AFFINE_UV is the specialization constant k_scene_desc declares, so a
+ * request that flips it makes every such pipeline a rebuild member. */
+static bool          s_live_affine[LIVE_BUILTINS];
 static unsigned      s_live_next;
 
 /** @brief Pool install callback of a mod slot's job: install_mod, or a discard for a cancelled job.
@@ -820,10 +834,9 @@ static void pool_mod_install(rhi_device *dev, rhi_compile_job *job, int rc, void
  * @param dev Device.
  * @param job The job, consumed.
  * @param rc Its run's result, or RHI_POOL_CANCELLED.
- * @param tag Unused. */
+ * @param tag The job variant's affine flag. */
 static void pool_builtin_install(rhi_device *dev, rhi_compile_job *job, int rc, void *tag)
 {
-    (void)tag;
     atomic_fetch_add(&s_st.ran, 1u);
     if (rc == 0) atomic_fetch_add(&s_st.ran_ok, 1u);
     if (rc == RHI_POOL_CANCELLED) { rhi_compile_job_discard(dev, job); return; }
@@ -835,10 +848,31 @@ static void pool_builtin_install(rhi_device *dev, rhi_compile_job *job, int rc, 
         s_st.builtin_retired++;
     }
     s_live[s_live_next] = p;
+    s_live_affine[s_live_next] = tag != NULL;
     s_live_next = (s_live_next + 1u) % LIVE_BUILTINS;
 }
 
-/** @brief Take a finished live rebuild's counts into the run's stats.
+/** @brief Retire the oldest live built-in whose installed objects' AFFINE_UV differs from a variant just requested.
+ *
+ * The request made that pipeline a member of the rebuild in flight (its
+ * create info under the requested variant differs from its installed
+ * one), and no swap runs before the next rhi_rebuild_poll, so each call
+ * that finds one retires a member in flight whatever the compile timing.
+ * @param var The requested variant. */
+static void retire_member(rhi_pipe_variant var)
+{
+    for (unsigned i = 0; i < LIVE_BUILTINS; i++) {
+        const unsigned k = (s_live_next + i) % LIVE_BUILTINS;
+        if (!s_live[k] || s_live_affine[k] == var.affine) continue;
+        rhi_retire_pipeline(s_dev, s_live[k]);
+        s_live[k] = NULL;
+        s_st.builtin_retired++;
+        s_st.rb_forced++;
+        return;
+    }
+}
+
+/** @brief Take a finished live rebuild's counts into the run's stats, and note the live built-ins now hold the shown variant's objects.
  *
  * @param r The swap's counts. */
 static void note_swap(const rhi_rebuild_stats *r)
@@ -850,9 +884,22 @@ static void note_swap(const rhi_rebuild_stats *r)
     s_st.rb_stale += r->stale;
     s_st.rb_retired += r->retired;
     s_st.rb_superseding += r->requests > 1u;
+    for (unsigned i = 0; i < LIVE_BUILTINS; i++) s_live_affine[i] = r->shown.affine;
 }
 
-/** @brief Pool leg's display-owner step under the read hold: install staged results and swap a complete rebuild, enqueue slots and built-ins, and request variant switches.
+/** @brief Request a live switch to one view (enqueue_builtin's numbering) and retire a member of it.
+ *
+ * @param v The view, 0 to 5. */
+static void request_switch(unsigned v)
+{
+    const rhi_pipe_variant var = { .affine = (v & 1u) != 0, .notex = v == 2 || v == 3,
+                                   .wireframe = v >= 4, .truescope = true };
+    rhi_rebuild_request(s_dev, var, false);
+    s_st.rb_requests++;
+    retire_member(var);
+}
+
+/** @brief Pool leg's display-owner step under the read hold: install staged results and swap a complete rebuild, enqueue slots and built-ins, request variant switches and retire a member of each.
  *
  * @param cycle Cycle number. */
 static void pool_cycle(unsigned cycle)
@@ -861,15 +908,11 @@ static void pool_cycle(unsigned cycle)
     if (rhi_rebuild_poll(s_dev, &r)) note_swap(&r);
     enqueue_mod_slots(MODE_POOL);
     if ((cycle & 7u) == 0) enqueue_builtin(cycle, MODE_POOL);
-    /* Every 16 cycles a switch; every 32, a second one the next cycle,
-     * which supersedes the first while its jobs are in flight. */
-    if ((cycle & 15u) == 0 || (cycle & 31u) == 1) {
-        const unsigned v = (cycle / 16u + (cycle & 1u) * 3u) % 6u;
-        const rhi_pipe_variant var = { .affine = (v & 1u) != 0, .notex = v == 2 || v == 3,
-                                       .wireframe = v >= 4, .truescope = true };
-        rhi_rebuild_request(s_dev, var, false);
-        s_st.rb_requests++;
-    }
+    /* Every 16 cycles a switch; every 32, a second one at once, before any
+     * poll can swap the first: view v + 3 flips AFFINE_UV, so it differs
+     * from the first and supersedes it while its jobs are in flight. */
+    if ((cycle & 15u) == 0) request_switch(cycle / 16u % 6u);
+    if ((cycle & 31u) == 0) request_switch((cycle / 16u + 3u) % 6u);
 }
 
 /** @brief Finish the pool leg: wait for the pool, swap the rebuild in flight, and retire the live ring. */
@@ -909,6 +952,28 @@ static void drain_swept(void)
 
 static void env_write(unsigned cycle, const char *shader_dir);
 
+/* environ's entry count when the device exists (env_baseline), and the
+ * env_edit calls after which it was higher. glibc's setenv of a name not in
+ * environ reallocates the array to the new count, which frees the old array
+ * when it grows, while the driver's threads may walk it through getenv. With
+ * every name env_write sets present before the device (env_prepare), the
+ * count never exceeds the baseline and each such realloc keeps the size the
+ * array already has. */
+static size_t   s_env_base;
+static unsigned s_env_growths;
+
+/** @brief Return the number of entries in environ.
+ *
+ * @return The count; 0 where environ is not declared (not Linux). */
+static size_t env_count(void)
+{
+    size_t n = 0;
+#if defined(__linux__)
+    for (char **e = environ; e && *e; e++) n++;
+#endif
+    return n;
+}
+
 /** @brief Write environment variables as the overlay's live env rows do, from the display owner, inside rhi_env_write_guard.
  *
  * The registry's live rows write inside the same guard once the renderer
@@ -920,6 +985,7 @@ static void env_edit(unsigned cycle, const char *shader_dir)
     rhi_env_write_guard(1);
     s_st.env_writes++;
     env_write(cycle, shader_dir);
+    s_env_growths += env_count() > s_env_base;
     rhi_env_write_guard(0);
 }
 
@@ -937,6 +1003,29 @@ static void env_write(unsigned cycle, const char *shader_dir)
     if (!shader_dir) return;
     if (cycle & 1u) SDL_setenv_unsafe("OPENPETE_SHADER_DIR", shader_dir, 1);
     else SDL_unsetenv_unsafe("OPENPETE_SHADER_DIR");
+}
+
+/** @brief Set, before the device exists, every variable env_write sets and the pool size, so no later write adds a name to environ.
+ *
+ * @param pool OPENPETE_COMPILE_POOL, read when the pool starts.
+ * @param shader_dir See env_write. */
+static void env_prepare(const char *pool, const char *shader_dir)
+{
+    SDL_setenv_unsafe("MESA_SHADER_CACHE_DISABLE", "true", 1);   /* no driver file IO on workers */
+    SDL_setenv_unsafe("OPENPETE_COMPILE_POOL", pool, 1);
+    SDL_setenv_unsafe("OPENPETE_STRESS_ROW", "0", 1);
+    SDL_setenv_unsafe("OPENPETE_STRESS_ALT", "0", 1);
+    if (shader_dir) SDL_setenv_unsafe("OPENPETE_SHADER_DIR", shader_dir, 1);
+}
+
+/** @brief Print environ's growth past its entry count when the device was made, and judge it.
+ *
+ * @return 1 when an environment edit raised the count, else 0. */
+static int judge_env(void)
+{
+    printf("env: entries_at_device=%zu entries_now=%zu env_growths=%u\n", s_env_base, env_count(),
+           s_env_growths);
+    return s_env_growths != 0;
 }
 
 /** @brief Run one timed leg: guest thread, the compile sink, and the display owner's cycle.
@@ -1099,9 +1188,9 @@ static int judge_pool(const rhi_compile_pool_stats *p0)
            p1.variant_probe_hits - p0->variant_probe_hits, p1.variant_failed - p0->variant_failed,
            p1.max_queued, p1.run_ms - p0->run_ms);
     printf("leg=pool rebuild_requests=%u swaps=%u superseding_swaps=%u rebuilt=%u failed=%u "
-           "late=%u stale_results=%u retired_in_flight=%u guarded_env_writes=%u\n",
+           "late=%u stale_results=%u retired_in_flight=%u forced_member_retires=%u guarded_env_writes=%u\n",
            s_st.rb_requests, s_st.rb_swaps, s_st.rb_superseding, s_st.rb_rebuilt, s_st.rb_failed,
-           s_st.rb_late, s_st.rb_stale, s_st.rb_retired, s_st.env_writes);
+           s_st.rb_late, s_st.rb_stale, s_st.rb_retired, s_st.rb_forced, s_st.env_writes);
     printf("leg=pool pending_set=%u pending_requeued=%u stale_discarded=%u\n", s_st.pending_set,
            s_st.pending_requeued, s_st.stale);
     const struct { const char *what; unsigned n; } need[] = {
@@ -1110,6 +1199,7 @@ static int judge_pool(const rhi_compile_pool_stats *p0)
                           p0->variant_probe_hits },
         { "rebuild swaps", s_st.rb_swaps }, { "superseding swaps", s_st.rb_superseding },
         { "stale results", s_st.rb_stale }, { "members retired in flight", s_st.rb_retired },
+        { "forced member retirements", s_st.rb_forced },
         { "guarded env writes", s_st.env_writes },
         { "pending slots", s_st.pending_set },
     };
@@ -1117,6 +1207,11 @@ static int judge_pool(const rhi_compile_pool_stats *p0)
     for (size_t i = 0; i < sizeof need / sizeof need[0]; i++) {
         if (need[i].n) continue;
         printf("verdict: leg=pool VACUOUS (no %s)\n", need[i].what);
+        fail = 1;
+    }
+    if (s_st.rb_retired < s_st.rb_forced) {
+        printf("verdict: leg=pool UNCOUNTED %u forced member retirements, %u counted in flight\n",
+               s_st.rb_forced, s_st.rb_retired);
         fail = 1;
     }
     return fail || p1.variant_failed != p0->variant_failed || s_st.rb_failed;
@@ -1411,7 +1506,7 @@ int main(int argc, char **argv)
     const char *shader_dir = argc > 3 && strcmp(argv[3], "-") != 0 ? argv[3] : NULL;
     const char *legs = argc > 4 ? argv[4] : NULL;
     if (legs && strcmp(legs, "boot") == 0) return boot_main();
-    SDL_setenv_unsafe("MESA_SHADER_CACHE_DISABLE", "true", 1);   /* no driver file IO on workers */
+    env_prepare(argc > 1 ? argv[1] : "4", shader_dir);
     op_atomic_file_set_env_guard(rhi_env_read_guard);   /* the guest's file commits read the environment */
     /* Beside the executable (the build tree), so a run from any working
      * directory leaves the source tree untouched. */
@@ -1429,11 +1524,11 @@ int main(int argc, char **argv)
     openpete_mods_registry_read_unlock();
     s_dev = rhi_create_headless("rhi_compile_stress", 64, 64, NULL);
     if (!s_dev) { fprintf(stderr, "rhi_compile_stress: no Vulkan device - SKIP\n"); return 77; }
+    s_env_base = env_count();
     if (!load_frag_words()) { fprintf(stderr, "rhi_compile_stress: no raster_quantize.frag.spv\n"); return 1; }
     census_start();
 
     const bool p1_leg = !legs || strcmp(legs, "pool") != 0;
-    SDL_setenv_unsafe("OPENPETE_COMPILE_POOL", argc > 1 ? argv[1] : "4", 1);   /* read at the pool's start */
     run_leg(MODE_NONE, 0, seconds, shader_dir);
     report("no_compile");
     int fail = 0;
@@ -1484,6 +1579,7 @@ int main(int argc, char **argv)
     drain_swept();
     openpete_mods_registry_read_unlock();
     rhi_destroy(s_dev);
-    printf("verdict: %s\n", fail ? "FAIL" : "PASS");
+    fail |= judge_env();
+    printf("verdict: %s env_growths=%u\n", fail ? "FAIL" : "PASS", s_env_growths);
     return fail;
 }
