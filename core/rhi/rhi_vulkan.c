@@ -228,6 +228,15 @@ static const char *s_last_gpu_zone;   /* set by rhi_gpu_zone_begin */
  * submission never happened. */
 static bool s_device_lost;
 
+/* Set while the app is backgrounded (rhi_set_suspended): submits and presents
+ * wait instead of reaching a GPU the OS has taken away. */
+static volatile int s_suspended;
+void rhi_set_suspended(int suspended) { s_suspended = suspended ? 1 : 0; }
+static void wait_while_suspended(void)
+{
+    while (s_suspended && !s_device_lost) SDL_Delay(20);
+}
+
 /** @brief Record device loss, log it once, and run the registered handler once.
  *
  * Also reached from a failed queue submit: the frame's fence then has no
@@ -3356,6 +3365,7 @@ static VkCommandBuffer one_shot_begin(rhi_device *dev)
 static bool queue_submit(rhi_device *dev, const VkSubmitInfo *si, VkFence fence,
                          const char *where)
 {
+    wait_while_suspended();
     const VkResult r = (fence != VK_NULL_HANDLE && fault_submit_due())
                            ? VK_ERROR_DEVICE_LOST
                            : vkQueueSubmit(dev->gfx_queue, 1, si, fence);
@@ -5681,6 +5691,7 @@ void rhi_end_frame(rhi_device *dev)
         .pImageIndices = &dev->image_index,
     };
     Uint64 pres_t0 = SDL_GetTicksNS();
+    wait_while_suspended();
     VkResult pr = vkQueuePresentKHR(dev->gfx_queue, &pi);
     note_present(dev);
     pxt_present(dev, NULL, pr, dev->off_image);
@@ -5851,6 +5862,7 @@ bool rhi_present_stage_submit(rhi_device *dev, int stage)
         .pImageIndices = &dev->image_index,
     };
     Uint64 pres_t0 = SDL_GetTicksNS();
+    wait_while_suspended();
     VkResult pr = vkQueuePresentKHR(dev->gfx_queue, &pi);
     note_present(dev);
     pxt_present(dev, NULL, pr, dev->stage_image[stage]);
@@ -5930,6 +5942,7 @@ bool rhi_present_stage_release(rhi_device *dev)
     };
     /* No VkPresentIdKHR on this present: it is not a frame anyone waits on,
      * and the id sequence stays with the real submits. */
+    wait_while_suspended();
     VkResult pr = vkQueuePresentKHR(dev->gfx_queue, &pi);
     pxt_present(dev, "release", pr, VK_NULL_HANDLE);
     if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR) dev->needs_recreate = true;
