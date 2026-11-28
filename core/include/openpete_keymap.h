@@ -691,6 +691,13 @@ int openpete_keymap_resolve(void);
  * SDL events are pumped and before any openpete_key_pressed. */
 void openpete_keymap_poll(void);
 
+/** @brief Return the number of completed openpete_keymap_poll calls; safe from any thread.
+ *
+ * The injection script (OPENPETE_MOUSE_INJECT) reads it to hold a key or
+ * menu line until the keymap has sampled the line before it.
+ * @return The count, wrapping at UINT_MAX. */
+unsigned openpete_keymap_poll_count(void);
+
 /** @brief Return whether an action was held at the last openpete_keymap_poll.
  *
  * The level is the sample the poll took, not a live read, so every caller in

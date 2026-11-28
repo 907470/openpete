@@ -1995,11 +1995,13 @@ def case_exit_return(a):
                    f"provisioned {len(prov)} loaded {len(loaded)}, (teardown, exec, first present) ms {gaps}")
 
 
-# The launcher's windowed position before the pick (resize=1000x700 keeps it, so a centred window of the
-# size the game exits with lands elsewhere), the screen it is centred on, and the relaunched launcher's
-# actions: its state, Alt+Enter, its state after leaving fullscreen, quit. The first image hands off at about
-# 2 s, before its Alt+Enter is due.
-EXIT_FS_LAUNCHER = "1000:geometry,6000:altenter,8000:geometry,10000:quit"
+# The first image's actions: its windowed state before the pick (resize=1000x700 keeps it, so a centred window
+# of the size the game exits with lands elsewhere). The relaunched image's (OPENPETE_LAUNCHER_INPUT_RETURN): its
+# state, Alt+Enter, its state after leaving fullscreen, quit. Each geometry reading waits for the window system
+# to apply the pending window operations, so the readings do not depend on how fast it answers.
+EXIT_FS_FIRST = "1000:geometry"
+EXIT_FS_LAUNCHER = "1000:geometry,1500:altenter,2000:geometry,2500:quit"
+EXIT_FS_UNSETTLED = "window geometry: the window system did not apply"
 # The game's fullscreen toggle (game-toggle): the settings menu opens on its DISPLAY row, Right flips it and
 # the menu closes; EXIT GAME's menu then opens on the first row again, 3 s later than EXIT_SCRIPT's.
 EXIT_FS_TOGGLE = "2500ms menu 1\n2800ms keydown Right\n2860ms keyup Right\n3300ms menu 0\n" + re.sub(
@@ -2036,7 +2038,7 @@ def case_exit_fullscreen(a):
     for tag, extra, first, inject, rule in legs:
         env = {"OPENPETE_LAUNCHER_SELECT_GAME": "spyro-1", "OPENPETE_LAUNCHER_PICK_DELAY_MS": "2000",
                "OPENPETE_MOUSE_INJECT": script_file(d, tag, inject or EXIT_SCRIPT),
-               "OPENPETE_LAUNCHER_INPUT": first + EXIT_FS_LAUNCHER}
+               "OPENPETE_LAUNCHER_INPUT": first + EXIT_FS_FIRST, "OPENPETE_LAUNCHER_INPUT_RETURN": EXIT_FS_LAUNCHER}
         args = ["--launcher-window", "1280x800", "--frame-limit", "100000", "--max-runtime-seconds", "300"] + extra
         rc, log = cl.launch(a.binary, d, tag, args, env, timeout=300)
         geo = window_geometry(log)
@@ -2046,6 +2048,10 @@ def case_exit_fullscreen(a):
         want_ret = "windowed" if rule == "teardown" else "fullscreen"
         toggle = re.findall(r"launcher: fullscreen (on|off)", log)
         game_toggle = re.findall(r"native: fullscreen (on|off)", log)
+        if "the keymap did not poll twice" in log:
+            bad.append(f"{tag}: an injected line timed out waiting for the keymap (log {d}/{tag}.log)")
+        if EXIT_FS_UNSETTLED in log:
+            bad.append(f"{tag}: a geometry reading timed out waiting for the window system (log {d}/{tag}.log)")
         # Engagement: the game window was (or was not) fullscreen at the teardown, the relaunched image read
         # that, the relaunched launcher toggled out of (into, for the windowed leg) fullscreen, and the
         # game-toggle leg's game toggled into fullscreen.

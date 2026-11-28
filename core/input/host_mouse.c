@@ -479,20 +479,69 @@ static void inj_push_wheel(float notches)
 
 static Uint64 s_init_ticks_ms;
 
+/* The sampled-line hold (inj_hold_active). Atomic because the pump
+ * iteration that runs inj_step is the main thread's under the thread split
+ * and the host loop's otherwise. */
+static _Atomic int      s_hold_state;   /* 0 none; 1 a sampled line was pushed this pump iteration; 2 waiting past the base */
+static _Atomic unsigned s_hold_base;    /* openpete_keymap_poll_count in the iteration after the push */
+static _Atomic Uint64   s_hold_since;   /* when the line was pushed, ms */
+enum { INJ_HOLD_CAP_MS = 10000 };   /* the longest a line waits for the keymap */
+
+/** @brief Return whether a line's verb is read by the keymap or the menu at their poll rather than as an event: key, menu and virtual-pad lines.
+ * @param verb the line's verb.
+ * @return 1 for a sampled verb, else 0. */
+static int inj_sampled(int verb)
+{
+    return verb == INJ_KEYDOWN || verb == INJ_KEYUP || verb == INJ_MENU || verb == INJ_PAD ||
+           verb == INJ_PADAXIS;
+}
+
+/** @brief Return whether the next sampled line must wait: the keymap has not polled twice since the pump that delivered the previous one.
+ *
+ * The keymap samples the held keys once per poll, so a key down and up
+ * delivered between two polls is never seen, and two menu requests between
+ * two polls keep only the last. The base count is taken in the pump
+ * iteration after the push, once the pump has delivered the line; two
+ * polls past it include one that started after the delivery. Past
+ * INJ_HOLD_CAP_MS without them the hold ends with a warning naming the line.
+ * @param line the index of the line that would run next.
+ * @return 1 while the line waits, else 0. */
+static int inj_hold_active(int line)
+{
+    if (atomic_load(&s_hold_state) == 0) return 0;
+    if (openpete_keymap_poll_count() - atomic_load(&s_hold_base) >= 2u) {
+        atomic_store(&s_hold_state, 0);
+        return 0;
+    }
+    if (SDL_GetTicks() - atomic_load(&s_hold_since) < INJ_HOLD_CAP_MS) return 1; /* clock-guard: wall */ /* the harness clock */
+    OPL_WARN_F("mouse", "OPENPETE_MOUSE_INJECT: line %d: the keymap did not poll twice in %d ms after the line "
+               "before it; the script continues", line, (int)INJ_HOLD_CAP_MS);
+    atomic_store(&s_hold_state, 0);
+    return 0;
+}
+
 
 /** @brief Fire every scripted injection line whose time has arrived.
  *
  * A line's time is a pump iteration or, for "<n>ms", milliseconds of wall
  * time since openpete_host_mouse_init. Lines are taken in file order, so a
  * line scripted for an earlier time than its predecessor fires late rather
- * than never. Under OPENPETE_MOUSE_PROBE each fired line is logged.
+ * than never. A key, menu or virtual-pad line ends the iteration's lines and
+ * the next such line waits until the keymap has sampled it
+ * (inj_hold_active), so a script keeps its order of polled states however
+ * late the pump runs. Under OPENPETE_MOUSE_PROBE each fired line is logged.
  * @param iter the current pump iteration, counted from 1. */
 static void inj_step(unsigned iter)
 {
     const unsigned ms = (unsigned)(SDL_GetTicks() - s_init_ticks_ms); /* clock-guard: wall */ /* the harness clock */
+    if (atomic_load(&s_hold_state) == 1) {
+        atomic_store(&s_hold_base, openpete_keymap_poll_count());
+        atomic_store(&s_hold_state, 2);
+    }
     while (s_inj_next < s_inj_n) {
         const inj_line_t* L = &s_inj[s_inj_next];
         if ((L->is_ms ? ms : iter) < L->iter) break;
+        if (inj_sampled((int)L->verb) && inj_hold_active(s_inj_next)) break;
         s_inj_next++;
         switch (L->verb) {
         case INJ_MOVE:
@@ -533,6 +582,11 @@ static void inj_step(unsigned iter)
         if (s_probe)
             OPL_INFO_F("mouse", "inject iter=%u ms=%u line=%d verb=%d", iter, ms,
                        s_inj_next - 1, (int)L->verb);
+        if (inj_sampled((int)L->verb)) {
+            atomic_store(&s_hold_since, SDL_GetTicks());
+            atomic_store(&s_hold_state, 1); /* clock-guard: wall */ /* the harness clock */
+            break;
+        }
     }
 }
 

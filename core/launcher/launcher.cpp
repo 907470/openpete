@@ -25,7 +25,9 @@
 // resize or maximize the player makes here replaces the booted game's
 // fullscreen and window settings at the hand-off (carry_window_state). The
 // harness variable OPENPETE_LAUNCHER_INPUT=<ms>:<action>[,...] performs each
-// action that long after the first launcher frame: altenter, browse (Space),
+// action that long after the first launcher frame, one action per frame (an
+// image a return entered reads OPENPETE_LAUNCHER_INPUT_RETURN instead when it
+// is set): altenter, browse (Space),
 // click=<x>/<y>, click=@<element id>, dblclick and quit post the input events, maximize, restore and resize=WxH call the
 // window operations a window manager answers, geometry logs the window's position, size and state, and key=, pad=, stick= and
 // mouse= post key, gamepad and pointer events (scripted_event). OPENPETE_LAUNCHER_MANIFEST=<base>
@@ -138,6 +140,7 @@ struct State {
     int open_w = 0, open_h = 0;
     bool fs_touched = false;
     bool fs_pending = false;     /* a toggle's enter or leave event is due */
+    bool fs_want = false;        /* the fullscreen state last requested: at the opening or by a toggle */
     bool item_hovered = false;   /* the last frame's mouse was over a button or entry */
     bool presented = false;      /* a launcher present on the launcher's device was drawn */
     bool title_held = false;     /* this present holds the cached 3D title back (prepare_title) */
@@ -837,7 +840,7 @@ void launcher_window_refit(int* w, int* h, int* open) {
  * @param h The requested height.
  * @param open The OPENPETE_WINDOW_OPEN_* bits it was created with. */
 void window_state_init(const openpete_options_t* opts, int w, int h, int open) {
-    s.fs_now = (open & OPENPETE_WINDOW_OPEN_FULLSCREEN) != 0 && opts->background <= 0;
+    s.fs_now = s.fs_want = (open & OPENPETE_WINDOW_OPEN_FULLSCREEN) != 0 && opts->background <= 0;
     s.max_now = s.max_open = (open & OPENPETE_WINDOW_OPEN_MAXIMIZED) != 0;
     s.win_w = s.open_w = w;
     s.win_h = s.open_h = h;
@@ -958,6 +961,7 @@ void toggle_fullscreen() {
     const int on = openpete_native_launcher_window_op(OPENPETE_LAUNCHER_WINDOW_FULLSCREEN_TOGGLE, 0, 0);
     if (on < 0) return;
     s.fs_pending = true;
+    s.fs_want = on != 0;
     OPL_INFO_F("launcher", "fullscreen %s", on ? "on (borderless desktop)" : "off");
 }
 
@@ -1136,19 +1140,50 @@ bool scripted_event(const std::string& a, SDL_Window* win, SDL_Event& e) {
     return true;
 }
 
+/* The longest a geometry action waits for the window system (scripted_window_settle). */
+constexpr unsigned kScriptedSettleCapMs = 30000;
+
+/** @brief Harness: wait until the window system has applied the window's pending operations and the fullscreen state last requested (State::fs_want), at most kScriptedSettleCapMs.
+ *
+ * SDL_SyncWindow returns false when its own wait for a pending move,
+ * resize or fullscreen change ends first, and a window created fullscreen
+ * reads windowed until the window manager answers; this repeats the sync
+ * and pumps the window's events until both hold, so the wait ends on the
+ * window system's answer however late it comes. The pumped events stay
+ * queued for wait_input.
+ * @param win The launcher window.
+ * @return true when the window settled, false at the cap. */
+bool scripted_window_settle(SDL_Window* win) {
+    const Uint64 start = SDL_GetTicks();
+    for (;;) {
+        const bool synced = SDL_SyncWindow(win);
+        SDL_PumpEvents();
+        if (synced && ((SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0) == s.fs_want) return true;
+        if (SDL_GetTicks() - start >= kScriptedSettleCapMs) return false;
+        if (synced) SDL_Delay(10);
+    }
+}
+
 /** @brief Harness: call the window operation of a window action: maximize, restore, minimize, hide, show, resize=WxH, display=<Hz> or geometry.
  *
  * display=<Hz> stubs the refresh query and posts a display change of the
- * window, as a move to a display of that refresh does. geometry logs the
- * window's position and size in window coordinates and its fullscreen and
- * maximized flags, as SDL last read them from the window manager.
+ * window, as a move to a display of that refresh does. geometry waits for
+ * the window system to apply the window's pending operations
+ * (scripted_window_settle; at the cap it logs a warning and reads anyway),
+ * then logs the window's position and size in window coordinates and its
+ * fullscreen and maximized flags.
  * @param a The action; any other is ignored. */
 void scripted_window_op(const std::string& a) {
     int w = 0, h = 0;
     if (a == "geometry") {
         SDL_Window* win = openpete_native_launcher_window();
         int x = 0, y = 0;
-        if (!win || !SDL_GetWindowPosition(win, &x, &y) || !SDL_GetWindowSize(win, &w, &h)) return;
+        if (!win) return;
+        if (!scripted_window_settle(win))
+            OPL_WARN_F("launcher", "window geometry: the window system did not apply the window's pending "
+                                   "operations and fullscreen %s within %u ms", s.fs_want ? "on" : "off",
+                   kScriptedSettleCapMs);
+        if (!SDL_GetWindowPosition(win, &x, &y) || !SDL_GetWindowSize(win, &w, &h)) return;
         const SDL_WindowFlags f = SDL_GetWindowFlags(win);
         OPL_INFO_F("launcher", "window geometry: at %d,%d size %dx%d fullscreen=%d maximized=%d", x, y, w, h,
                    (f & SDL_WINDOW_FULLSCREEN) ? 1 : 0, (f & SDL_WINDOW_MAXIMIZED) ? 1 : 0);
@@ -1168,15 +1203,26 @@ void scripted_window_op(const std::string& a) {
         (void)openpete_native_launcher_window_op(OPENPETE_LAUNCHER_WINDOW_DISPLAY_STUB, w, 0);
 }
 
-/** @brief Harness: run the OPENPETE_LAUNCHER_INPUT actions that are due, timed from the first call (the first launcher frame).
+/** @brief Harness: this image's action list: OPENPETE_LAUNCHER_INPUT_RETURN in an image a return to the launcher entered, when it is set, else OPENPETE_LAUNCHER_INPUT.
+ *
+ * @return The list, or nullptr. */
+const char* scripted_input_spec() {
+    if (openpete_launcher_return_count() > 0)
+        if (const char* r = getenv("OPENPETE_LAUNCHER_INPUT_RETURN"); r && *r) return r;
+    return getenv("OPENPETE_LAUNCHER_INPUT");
+}
+
+/** @brief Harness: run the first due action of this image's list (scripted_input_spec), timed from the first call (the first launcher frame).
  *
  * An input action (scripted_event) posts its event; a window action
  * (scripted_window_op) calls the window operation a window manager
- * answers. Each action runs once. */
+ * answers. Each action runs once, and one per call: the event an action
+ * posts is taken by the input wait between calls, before the next action
+ * runs, however late the calls come. */
 void scripted_input_poll() {
     static Uint64 first_ms = 0;
     static unsigned done = 0;   /* one bit per action, in list order */
-    const char* spec = getenv("OPENPETE_LAUNCHER_INPUT");
+    const char* spec = scripted_input_spec();
     SDL_Window* win = openpete_native_launcher_window();
     if (!spec || !*spec || !win) return;
     const Uint64 now = SDL_GetTicks();
@@ -1194,6 +1240,7 @@ void scripted_input_poll() {
         SDL_Event e = {};
         if (!scripted_event(a, win, e)) scripted_window_op(a);
         else if (e.type) (void)SDL_PushEvent(&e);
+        return;
     }
 }
 

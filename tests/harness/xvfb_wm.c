@@ -17,6 +17,11 @@
  *
  * --ready FILE is created once the root advertises the manager, so a caller
  * starts its client only after a window manager is present.
+ *
+ * A request on a window its client destroyed before the manager acted (a
+ * state message sent just before the client exits) fails with BadWindow;
+ * the manager logs it and keeps running (on_x_error), so the next client
+ * on the display is still managed.
  */
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -221,6 +226,22 @@ static void intern_atoms(void)
     a_hidden = XInternAtom(s_dpy, "_NET_WM_STATE_HIDDEN", False);
 }
 
+/** @brief Log an X protocol error and keep running, in place of Xlib's default handler, which exits.
+ *
+ * The errors are those of requests on a window already destroyed, which a
+ * manager acting on queued events cannot rule out.
+ * @param dpy The display.
+ * @param e The error.
+ * @return 0 (the value is ignored). */
+static int on_x_error(Display *dpy, XErrorEvent *e)
+{
+    char text[128];
+    XGetErrorText(dpy, e->error_code, text, sizeof text);
+    fprintf(stderr, "xvfb_wm: request %d on %lx failed: %s (ignored)\n", e->request_code,
+            (unsigned long)e->resourceid, text);
+    return 0;
+}
+
 /** @brief Run the window manager on $DISPLAY until the server goes away.
  *
  * @param argc Argument count.
@@ -242,7 +263,8 @@ int main(int argc, char **argv)
     intern_atoms();
     XSelectInput(s_dpy, s_root, SubstructureRedirectMask | SubstructureNotifyMask);
     advertise();
-    XSync(s_dpy, False);
+    XSync(s_dpy, False);   /* a second manager on the display fails here, under the default handler */
+    XSetErrorHandler(on_x_error);
     fprintf(stderr, "xvfb_wm: managing %dx%d, panel %d\n", s_sw, s_sh, s_panel);
     if (ready) { FILE *f = fopen(ready, "w"); if (f) fclose(f); }
     for (;;) {

@@ -1607,6 +1607,13 @@ static void km_poll_mouse(int neutral) {
 
 static void km_capture_step(void);
 
+/* Completed openpete_keymap_poll calls (openpete_keymap_poll_count). */
+static _Atomic unsigned g_polls;
+
+unsigned openpete_keymap_poll_count(void) {
+    return atomic_load_explicit(&g_polls, memory_order_acquire);
+}
+
 void openpete_keymap_poll(void) {
     km_release_consumed();
     km_capture_step();
@@ -1629,6 +1636,7 @@ void openpete_keymap_poll(void) {
                                                   (openpete_action_t)i);
 
     km_poll_mouse(neutral);
+    atomic_fetch_add_explicit(&g_polls, 1u, memory_order_release);
 }
 
 int openpete_key_down(openpete_action_t a) {
