@@ -424,6 +424,13 @@ void rhi_notify_resize_immediate(rhi_device *dev);
  * @param fn Handler, or NULL to clear it. */
 void rhi_set_device_lost_handler(void (*fn)(void));
 
+/** @brief Hold (1) or release (0) every queue submit and present.
+ *
+ * iOS refuses GPU work from a backgrounded app and the device is lost if any
+ * is attempted, so the app calls this from its background/foreground
+ * notifications. Submitting threads block until released. Global. */
+void rhi_set_suspended(int suspended);
+
 /** @brief Return the selected physical device's name.
  *
  * @param dev Device, or NULL.

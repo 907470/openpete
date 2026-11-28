@@ -231,9 +231,11 @@ static int report_mode(openpete_options_t* opts) {
  * @param argc Argument count.
  * @param argv Arguments.
  * @return The process exit code (OPENPETE_EXIT_*, or 1 on a startup failure). */
-int main(int argc, char** argv) {
 #if defined(__APPLE__) && TARGET_OS_IOS
+static int spyro_main_impl(int argc, char** argv) {
     argv = ios_prepare_args(argc, argv);
+#else
+int main(int argc, char** argv) {
 #endif
     /* Reconnect stdout/stderr to the parent terminal on a GUI-subsystem
      * (distribution) Windows build; no-op elsewhere. Before any output. */
@@ -410,3 +412,14 @@ int main(int argc, char** argv) {
 
     return openpete_run(&opts);
 }
+
+#if defined(__APPLE__) && TARGET_OS_IOS
+/* Returning from main does not end an iOS app (UIKit's run loop keeps the
+ * process alive, so a finished or failed game left a frozen app that had to be
+ * force-closed). Exit explicitly. */
+int main(int argc, char** argv) {
+    int rc = spyro_main_impl(argc, argv);
+    fflush(stderr);
+    exit(rc);
+}
+#endif

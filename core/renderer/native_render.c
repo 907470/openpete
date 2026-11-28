@@ -46,6 +46,27 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if defined(__APPLE__) && TARGET_OS_IOS
+/* Runs on the main thread, synchronously inside the iOS lifecycle callback. */
+static bool SDLCALL ios_lifecycle_watch(void* ud, SDL_Event* e)
+{
+    (void)ud;
+    switch (e->type) {
+    case SDL_EVENT_WILL_ENTER_BACKGROUND:
+        rhi_set_suspended(1);
+        SDL_Delay(60);   /* let already-submitted frames finish */
+        break;
+    case SDL_EVENT_DID_ENTER_FOREGROUND:
+        rhi_set_suspended(0);
+        break;
+    default: break;
+    }
+    return true;
+}
+#endif
 #include "openpete_window_restack.h"
 
 #include <math.h>    /* fminf/fmaxf/floorf (prepass recon + occlusion grid) */
@@ -3968,6 +3989,11 @@ int openpete_native_render_init(const openpete_options_t *opts, int win_w, int w
     /* On an unrecoverable device-loss (acquire/present), flag a clean shutdown
      * rather than spin failed frames forever. */
     rhi_set_device_lost_handler(openpete_request_shutdown);
+#if defined(__APPLE__) && TARGET_OS_IOS
+    /* iOS terminates GPU access the moment the app resigns active; hold all
+     * submits until it is foreground again (see rhi_set_suspended). */
+    SDL_AddEventWatch(ios_lifecycle_watch, NULL);
+#endif
     /* Live-window supersampling (--ssaa N, default 1=no-op): the ss_rtt + resolve
      * pass are set up lazily (ensure_ss_rtt) once the window size is known. */
     s_nr.ssaa = (opts->ssaa > 0) ? opts->ssaa : 1;
