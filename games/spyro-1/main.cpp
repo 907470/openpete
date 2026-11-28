@@ -27,6 +27,7 @@
 #include <vector>
 #include <strings.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 /* iOS: the app's file-sharing Documents folder is where the player drops
  * their own disc image (Files app -> On My iPhone -> OpenPete). Nothing is
@@ -64,6 +65,26 @@ static char** ios_prepare_args(int& argc, char** argv) {
     setenv("XDG_CONFIG_HOME", support.c_str(), 0);
     setenv("XDG_STATE_HOME", support.c_str(), 0);
     setenv("XDG_DATA_HOME", support.c_str(), 0);
+    /* Visible folders in the Files app: Games (disc images) and Saves (memory
+     * cards). Cards written by earlier builds in Application Support are
+     * copied over once. */
+    std::string games = docs + "/Games", saves = docs + "/Saves";
+    mkdir(games.c_str(), 0755);
+    mkdir(saves.c_str(), 0755);
+    setenv("OPENPETE_CARD_DIR", saves.c_str(), 1);
+    for (const char* n : {"card1.mcr", "card2.mcr"}) {
+        std::string dst = saves + "/" + n;
+        std::string src = support + "/openpete/cards/" + n;
+        if (access(dst.c_str(), F_OK) == 0 || access(src.c_str(), F_OK) != 0) continue;
+        if (FILE* in = fopen(src.c_str(), "rb")) {
+            if (FILE* out = fopen(dst.c_str(), "wb")) {
+                char buf[8192]; size_t k;
+                while ((k = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, k, out);
+                fclose(out);
+            }
+            fclose(in);
+        }
+    }
     std::string log = docs + "/openpete-log.txt";
     freopen(log.c_str(), "w", stderr);
 
@@ -73,10 +94,11 @@ static char** ios_prepare_args(int& argc, char** argv) {
             !strcmp(argv[i], "--ingest")) has_disc = true;
     for (int i = 0; i < argc; i++) s_ios_args.push_back(argv[i]);
     if (!has_disc) {
-        std::string disc = ios_find_disc(docs);
+        std::string disc = ios_find_disc(games);
+        if (disc.empty()) disc = ios_find_disc(docs);
         if (disc.empty())
             fprintf(stderr, "openpete: no disc image found in %s - copy your "
-                            "Spyro .cue and .bin there with the Files app\n",
+                            "Spyro .cue and .bin into its Games folder with the Files app\n",
                     docs.c_str());
         else {
             fprintf(stderr, "openpete: using disc %s\n", disc.c_str());

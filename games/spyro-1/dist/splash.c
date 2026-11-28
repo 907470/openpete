@@ -495,9 +495,13 @@ static int ios_scan_documents(char* out, size_t cap) {
     const char* home = getenv("HOME");
     if (!home) return 0;
     char docs[1024];
-    snprintf(docs, sizeof docs, "%s/Documents", home);
+    snprintf(docs, sizeof docs, "%s/Documents/Games", home);
     char cue[1280] = "", img[1280] = "";
     DIR* d = opendir(docs);
+    if (!d) {
+        snprintf(docs, sizeof docs, "%s/Documents", home);
+        d = opendir(docs);
+    }
     if (!d) return 0;
     struct dirent* e;
     while ((e = readdir(d)) != NULL) {
@@ -529,8 +533,8 @@ const char* spyro1_splash_wait_for_disc(void) {
         draw_text_centered(120 + YOFF, 2, "ADD YOUR SPYRO DISC", 255, 255, 255);
         draw_text_centered(146 + YOFF, 1, "THE GAME CANNOT SEE YOUR FILES YET", 220, 210, 240);
         draw_text_centered(184 + YOFF, 1, "1. OPEN THE FILES APP", 255, 255, 255);
-        draw_text_centered(204 + YOFF, 1, "2. TAP ON MY IPHONE (OR IPAD), THEN OPENPETE SPYRO", 255, 255, 255);
-        draw_text_centered(224 + YOFF, 1, "3. COPY YOUR SPYRO .CUE AND .BIN FILES INTO IT", 255, 255, 255);
+        draw_text_centered(204 + YOFF, 1, "2. TAP ON MY IPHONE (OR IPAD), OPENPETE SPYRO, THEN GAMES", 255, 255, 255);
+        draw_text_centered(224 + YOFF, 1, "3. COPY YOUR SPYRO .CUE AND .BIN FILES INTO GAMES", 255, 255, 255);
         draw_text_centered(244 + YOFF, 1, "4. COME BACK HERE - THE GAME STARTS BY ITSELF", 255, 255, 255);
         draw_text_centered(284 + YOFF, 1,
             "YOUR OWN DISC IS REQUIRED. NOTHING IS DOWNLOADED.",
