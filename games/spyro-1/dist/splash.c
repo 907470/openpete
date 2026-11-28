@@ -499,7 +499,8 @@ static int ios_scan_documents(char* out, size_t cap) {
     char cue[1280] = "", img[1280] = "";
     DIR* d = opendir(docs);
     if (!d) return 0;
-    while (struct dirent* e = readdir(d)) {
+    struct dirent* e;
+    while ((e = readdir(d)) != NULL) {
         const char* dot = strrchr(e->d_name, '.');
         if (!dot || e->d_name[0] == '.') continue;
         if (!strcasecmp(dot, ".cue") && !cue[0])
