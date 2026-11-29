@@ -155,9 +155,13 @@ static void walk_step(int from_host) {
         if (from_host != s_host_write) return;
         openpete_mod_host_control_t c = { .struct_size = sizeof c };
         g_api->host_control_info_at(g_self, s_rows[s_cur], &c);
-        if (!pick_target(s_rows[s_cur], &c) || write_row(0) != 0) {
+        const int rc = pick_target(s_rows[s_cur], &c) ? write_row(0) : 1;
+        if (rc != 0) {
             s_skipped++;
-            g_api->log(g_self, OP_MOD_LOG_INFO, "hc-rb %s skipped (no other value or refused)", c.id);
+            if (rc == OPENPETE_MOD_ERR_UNSUPPORTED)
+                g_api->log(g_self, OP_MOD_LOG_INFO, "hc-rb %s unserved (this game has no such control)", c.id);
+            else
+                g_api->log(g_self, OP_MOD_LOG_INFO, "hc-rb %s skipped (no other value or refused)", c.id);
             s_cur++;
             s_host_write = g_mode != 2 && (s_cur & 1) == 0;
             return;
@@ -165,6 +169,14 @@ static void walk_step(int from_host) {
         s_phase = 1; s_at = s_tick;
     } else if (!from_host && s_phase == 1 && s_tick >= s_at + 3) {
         check_row();
+        /* A presentation or pace write from a tick hook is a no-op on a
+         * speculative tick (it still returns 0), so a restore made there can
+         * leave a row such as runahead at its probe value for the rest of the
+         * run. Modes 1 and 3 restore from the host hook, whose writes always
+         * apply; mode 2's gameplay rows restore from the tick hook. */
+        if (g_mode == 2) { (void)write_row(1); s_phase = 2; s_at = s_tick; }
+        else s_phase = 3;
+    } else if (from_host && s_phase == 3) {
         (void)write_row(1);
         s_phase = 2; s_at = s_tick;
     } else if (!from_host && s_phase == 2 && s_tick >= s_at + 2) {
@@ -274,7 +286,7 @@ static void holds_cases(CPUState* cpu) {
     }
 }
 
-/** @brief Tick hook on GamestateDraw: count the tick, run the schedule, continue the chain. */
+/** @brief Tick hook (GamestateDraw on Spyro 1, the camera clock on Spyro 2 and 3): count the tick, run the schedule, continue the chain. */
 static void on_tick(CPUState* cpu) {
     s_tick++;
     if (s_tick == g_pause_at && g_mode == 1 && h_pause >= 0) {
@@ -375,5 +387,13 @@ int openpete_mod_entry(const openpete_mod_api_t* api, openpete_mod_t* self) {
     if (api->register_host_hook(self, on_host) != 0) return -1;
     if (api->register_shutdown_hook(self, on_shutdown) != 0) return -1;
     if (api->register_toggle_hook(self, on_toggle) != 0) return -1;
+#if OPENPETE_GAME_SPYRO1
     return api->override_name(self, "GamestateDraw", on_tick);
+#elif OPENPETE_GAME_SPYRO2
+    return api->override_addr(self, 0x8001D87Cu, on_tick);   /* the camera clock, once per tick */
+#elif OPENPETE_GAME_SPYRO3
+    return api->override_addr(self, 0x8001204Cu, on_tick);   /* the camera clock, once per tick */
+#else
+#error "hostctl-probe: no per-tick binding for this game"
+#endif
 }

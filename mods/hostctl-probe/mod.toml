@@ -1,5 +1,5 @@
 # hostctl-probe - CI fixture: the api 13 host-control entries, driven
-# from a tick hook (Spyro 1's GamestateDraw, once per tick) and a host
+# from a tick hook (once per tick: Spyro 1's GamestateDraw, the camera clock on Spyro 2 and 3) and a host
 # hook. tests/harness/mods_hostctl_rungs.sh runs two copies, each in its
 # own process: this manifest as written (no runahead posture: gameplay
 # rows, runahead forced off while it is enabled), and a copy with
@@ -14,7 +14,7 @@
 id      = "hostctl-probe"
 name    = "Host Control Probe"
 version = "0.1.0"
-game    = ["spyro-1"]
+game    = ["spyro-1", "spyro-2", "spyro-3"]
 api     = 13
 state   = "none"
 
