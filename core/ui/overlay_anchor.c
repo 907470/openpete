@@ -5,6 +5,7 @@
 
 #include "openpete_overlay_anchor.h"
 #include "openpete_menu.h"
+#include "openpete_native_render.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -36,7 +37,12 @@ int openpete_anchor_parse(const char *s) {
 }
 
 void openpete_anchor_usable_x(float aspect, float *x_min, float *x_max) {
-    float lo = 0.0f;
+    /* Stay inside the safe area (rounded corners, notch / Dynamic Island); the
+     * insets are 0 everywhere but iOS. */
+    float sl = 0.0f, sr = 0.0f;
+    openpete_native_safe_area_overlay(&sl, &sr, NULL, NULL);
+    float lo = sl;
+    if (aspect > sr) aspect -= sr;
     if (openpete_menu_is_open()) {
         openpete_menu_layout_t L;
         openpete_menu_get_layout(&L);
