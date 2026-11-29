@@ -236,6 +236,15 @@ const int ${_tag}_game_structs_checked = 1;
         COMMENT "Staging the ${GAME_ID} mod SDK into mod-sdk-test/sdk/games/${GAME_ID}/"
         VERBATIM)
     add_dependencies(${_tag}_mod_sdk_test_stage openpete_mod_sdk_test_root)
+    # Xcode's new build system rejects one custom-command output (a generated
+    # SDK header) attached to two unrelated targets: order the staging targets
+    # after the one that generates it.
+    if(TARGET ${_tag}_game_structs)
+        add_dependencies(${_tag}_mod_sdk_test_stage ${_tag}_game_structs)
+        if(NOT OPENPETE_ONE_EXECUTABLE)
+            add_dependencies(${_tag}_sdk_stage ${_tag}_game_structs)
+        endif()
+    endif()
 
     set(OPENPETE_GAME_SDK_GEN   ${_gen}        PARENT_SCOPE)
     set(OPENPETE_GAME_SDK_FILES ${_game_files} PARENT_SCOPE)
