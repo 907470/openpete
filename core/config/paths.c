@@ -235,6 +235,39 @@ static int dir_writable(const char* dir) {
     return 1;
 }
 
+/** @brief Return whether a file in @p dir takes an exclusive byte-range lock.
+ *
+ * The library, card and state files are guarded by openpete_paths_lock. A
+ * share whose server refuses byte-range locks (the WSL \\wsl.localhost 9P
+ * share answers LockFileEx with ERROR_INVALID_FUNCTION) cannot hold them, so
+ * the portable layout is not used there. Elsewhere every writable directory
+ * locks, and the probe is skipped.
+ * @param dir The directory to probe.
+ * @return 1 when the lock is taken (or the platform needs no probe), else 0. */
+static int dir_lockable(const char* dir) {
+#ifdef _WIN32
+    char leaf[64];
+    char probe[OPP_PATH_MAX + 64];
+    snprintf(leaf, sizeof leaf, ".openpete-lock-probe-%lld-%u", openpete_process_id(),
+             atomic_fetch_add_explicit(&s_probe_seq, 1u, memory_order_relaxed));
+    openpete_paths_join(probe, sizeof probe, dir, leaf);
+    wchar_t w[OPP_PATH_MAX];
+    if (!MultiByteToWideChar(CP_ACP, 0, probe, -1, w, (int)(sizeof w / sizeof w[0]))) return 0;
+    HANDLE h = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    OVERLAPPED ov;
+    memset(&ov, 0, sizeof ov);
+    const int ok = LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ov) != 0;
+    if (ok) UnlockFileEx(h, 0, 1, 0, &ov);
+    CloseHandle(h);
+    return ok;
+#else
+    (void)dir;
+    return 1;
+#endif
+}
+
 /* ------------------------------------------------------------------ */
 /* layout resolution                                                   */
 /* ------------------------------------------------------------------ */
@@ -247,7 +280,7 @@ void openpete_paths_set_portable(int tri) {
 /** @brief Resolve the layout without the memo: 1 portable, 0 user.
  *
  * Logs the degrade warning when the portable layout was asked for but the
- * executable directory cannot be located or written.
+ * executable directory cannot be located, written or locked.
  * @return 1 for the portable layout, 0 for the user layout. */
 static int portable_resolve(void) {
     if (openpete_paths_sandbox()) return 0;
@@ -266,6 +299,12 @@ static int portable_resolve(void) {
         OPL_WARN_F("paths",
                    "%s is not writable; config, cards and savestates go to the "
                    "per-user directories instead", exedir);
+        return 0;
+    }
+    if (!dir_lockable(exedir)) {
+        OPL_WARN_F("paths",
+                   "%s does not hold file locks (a network or WSL share); config, cards, "
+                   "savestates and the library go to the per-user directories instead", exedir);
         return 0;
     }
     return 1;
