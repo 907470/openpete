@@ -1336,12 +1336,28 @@ static void release_unset_slot(const char *name, const char *value, void *ctx) {
  * every slot that exists when it runs came from an earlier full stage or
  * the option parse after it, which publishes its flag variables again.
  * The store (op_envrow_publish) is read on every thread through
- * op_envrow_get; the process environment is not written. */
+ * op_envrow_get; the process environment is not written. When the stage
+ * publishes any variable, one stderr line lists each as NAME=value. */
 static void publish_env(void) {
     op_envrow_each(release_unset_slot, NULL);
-    for (int i = 0; i < s_pending_env_n; i++)
-        if (op_envrow_publish(s_pending_env[i].key, s_pending_env[i].value) != 0)
-            cfg_diag("openpete: config: %s: no room to hold the value\n", s_pending_env[i].key);
+    char list[1024];
+    size_t used = 0;
+    int published = 0;
+    list[0] = '\0';
+    for (int i = 0; i < s_pending_env_n; i++) {
+        const pending_env_t *e = &s_pending_env[i];
+        if (op_envrow_publish(e->key, e->value) != 0) {
+            cfg_diag("openpete: config: %s: no room to hold the value\n", e->key);
+            continue;
+        }
+        published++;
+        if (used < sizeof list) {
+            const int w = snprintf(list + used, sizeof list - used, " %s=%s", e->key, e->value);
+            used += w > 0 ? (size_t)w : 0;
+        }
+    }
+    if (published)
+        fprintf(stderr, "openpete: config: %d variable(s) published to the variable store:%s\n", published, list);
 }
 
 /** @brief Copy `s` into a new malloc block, or return NULL when the allocation fails.
@@ -1795,7 +1811,8 @@ static int harvest_identified_scopes(void) {
  * The game-neutral stage (s_neutral) harvests the launch tiers, the global
  * scopes and [saved]; the full stage adds the identified game's and disc's
  * scopes, drops the scoped values it may not apply, resolves the keymap,
- * and is the stage that writes the environment.
+ * and publishes its [env] winners in the variable store (publish_env);
+ * neither stage writes the process environment.
  * @return As openpete_config_apply. */
 static int resolve_stage(int argc, char **argv, int typed_argc,
                          int *out_argc, char ***out_argv) {

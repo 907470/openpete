@@ -87,9 +87,10 @@ Cases:
             present), exit 0.
   exit-return-env  EXIT GAME from Spyro 1, then from Spyro 2, with a config file whose [game.spyro-1.env] sets
             OPENPETE_NOTEX and OPENPETE_TEXPACK_DIR and whose [game.spyro-2.env] sets OPENPETE_TEXPACK_DIR
-            to another value: no page's image is given either variable (/proc/<pid>/environ), and each
-            relaunch names the variables it left at their entry state (both after Spyro 1,
-            OPENPETE_TEXPACK_DIR without OPENPETE_NOTEX after Spyro 2), exit 0.
+            to another value: no page's image is given either variable (/proc/<pid>/environ), neither
+            relaunch reverts either (the session wrote neither to the environment), the config stage's
+            store holds both of Spyro 1's values in Spyro 1's image, Spyro 2's OPENPETE_TEXPACK_DIR alone
+            in Spyro 2's and neither in the final launcher's, exit 0.
   exit-fullscreen  EXIT GAME from a fullscreen game, then leaving fullscreen in the relaunched launcher (Alt+Enter),
             gives a window whose position is the windowed position the window had before it went
             fullscreen, or centred on the screen when it never had one; four legs: the game opened
@@ -2134,8 +2135,8 @@ def image_env(pid):
 
 
 def case_exit_return_env(a):
-    """EXIT GAME from game A, then game B: the relaunched image is not given the variables A's session exported
-    from A's [game.spyro-1.env] scope, so they do not outrank B's config."""
+    """EXIT GAME from game A, then game B: A's [game.spyro-1.env] values reach A's variable store and neither
+    the relaunched image's environment nor B's store, so they do not outrank B's config."""
     d = cl.case_dir(a.out, "exit-return-env")
     seed_entry(d, "spyro-1", 2)
     seed_entry(d, "spyro-2", 1)
@@ -2154,13 +2155,24 @@ def case_exit_return_env(a):
     # Each page's image: the first is the harness's launch, the next two follow A's and B's sessions.
     if samples != [("-",)] * 3:
         bad.append(f"image environments per page {samples}: want none of {EXIT_ENV_NAMES} in any")
+    # The scoped values live in each session's variable store, which ends with its process image; the
+    # session writes neither to the process environment, so the return reverts neither.
     reverted = [set(m.split()) for m in
                 re.findall(r"return: \d+ variable\(s\) the session set, changed or removed left at their entry "
                            r"state(?:: ([^\n]*))?", log)]
-    if len(reverted) != 2 or not set(EXIT_ENV_NAMES) <= reverted[0] or "OPENPETE_TEXPACK_DIR" not in reverted[1] \
-            or "OPENPETE_NOTEX" in reverted[1]:
-        bad.append(f"reverted names per return {reverted}: want both after A, OPENPETE_TEXPACK_DIR alone of the "
-                   f"two after B")
+    if len(reverted) != 2 or any(set(EXIT_ENV_NAMES) & r for r in reverted):
+        bad.append(f"reverted names per return {reverted}: want two returns, neither naming {EXIT_ENV_NAMES}")
+    # What each image's store held, from the last published-variables line of the config stage in each
+    # image (the log split at each relaunch; a later stage releases what it does not set): A both of its
+    # values, B its own value of one and not the other, the final launcher neither.
+    held = []
+    for seg in re.split(r"openpete: returning to the launcher \(", log):
+        lines = re.findall(r"openpete: config: \d+ variable\(s\) published to the variable store:([^\n]*)", seg)
+        held.append(dict(p.split("=", 1) for p in (lines[-1].split() if lines else [])
+                         if p.split("=", 1)[0] in EXIT_ENV_NAMES))
+    want_held = [{"OPENPETE_NOTEX": "1", "OPENPETE_TEXPACK_DIR": "packs-a"}, {"OPENPETE_TEXPACK_DIR": "packs-b"}, {}]
+    if held != want_held:
+        bad.append(f"store values per image {held}: want {want_held}")
     if rc != 0 or "command: quit" not in log:
         bad.append(f"exit {rc}, final quit {'logged' if 'command: quit' in log else 'absent'}")
     return verdict("exit-return-env", bad, f"{len(returns)} returns, image environments per page {samples}")
