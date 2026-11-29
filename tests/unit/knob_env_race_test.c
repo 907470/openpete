@@ -27,6 +27,7 @@
 #include "openpete_env_rows.h"
 
 #include <pthread.h>
+#include <sched.h>
 #include <stdatomic.h>
 
 extern char** environ;
@@ -43,6 +44,7 @@ extern char** environ;
 static knob_desc_t* s_rows[RACE_ROWS_MAX];
 static int s_rows_n;
 static atomic_int s_editing = 1;
+static atomic_int s_reader_up;
 static atomic_ulong s_reads, s_bad;
 
 /** @brief The value the editor writes on its i-th edit: "1" on even passes over the rows, unset ("") on odd ones.
@@ -50,11 +52,16 @@ static atomic_ulong s_reads, s_bad;
  * @return The value. */
 static const char* race_value(int i) { return ((i / s_rows_n) & 1) ? "" : "1"; }
 
-/** @brief Edit every live row through its setter, RACE_EDITS times in turn.
+/** @brief Edit every live row through its setter, RACE_EDITS times in turn, once the reader has finished a pass.
+ *
+ * Waiting for the reader keeps the two threads overlapping however the
+ * scheduler orders their start, so a loaded host cannot run the edits to
+ * completion before the reader reads anything.
  * @param arg Unused.
  * @return NULL. */
 static void* race_editor(void* arg) {
     (void)arg;
+    while (!atomic_load(&s_reader_up)) sched_yield();
     for (int i = 0; i < RACE_EDITS; i++) {
         knob_desc_t* k = s_rows[i % s_rows_n];
         (void)k->set_str(k, race_value(i));
@@ -93,6 +100,7 @@ static void* race_reader(void* arg) {
             if (!ok) atomic_fetch_add(&s_bad, 1ul);
             atomic_fetch_add(&s_reads, 1ul);
         }
+        atomic_store(&s_reader_up, 1);
     }
     return NULL;
 }
