@@ -7,6 +7,7 @@
 // shim; it must be included by the TU defining main().
 
 #include <SDL3/SDL_main.h>
+#include <SDL3/SDL.h>
 
 #include "openpete_disc_build.h"
 #include "openpete_env_rows.h"
@@ -16,6 +17,8 @@
 #include "openpete_bugreport_replay.h"
 #include "openpete_launcher.h"
 #include "openpete_paths.h"
+#include "ios_boot.h"
+#include "openpete_ios_touch.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -158,7 +161,7 @@ static void install_dump() {
  * @param argc The argument count.
  * @param argv The arguments.
  * @return The game entry's exit status, or 1 when the executable links no game. */
-int main(int argc, char** argv) {
+static int entry_main(int argc, char** argv) {
     attach_parent_console();
     /* First, before any atexit registration: the return to the launcher
      * relaunches from the last atexit handler to run. */
@@ -193,3 +196,28 @@ int main(int argc, char** argv) {
     openpete_launcher_return_settle(rc);
     return rc;
 }
+
+#if defined(__APPLE__) && TARGET_OS_IOS
+/* iOS: the player's own disc lives in the app's Documents/Spyro Game folder
+ * (Files app); the launcher's library is bypassed with --disc. Saves and a
+ * fresh log per launch sit beside it (games/common/ios_boot.h). */
+int main(int argc, char** argv) {
+    argv = ios_prepare_args(argc, argv);
+    bool have = false;
+    for (int i = 1; i < argc; i++)
+        if (!std::strcmp(argv[i], "--disc") || !std::strcmp(argv[i], "--exe-path")) have = true;
+    if (!have) {
+        SDL_Init(SDL_INIT_VIDEO);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Add your game disc",
+            "Open the Files app > On My iPhone > this app > Spyro Game, copy your "
+            "own .cue and .bin there, then open the app again. Nothing is downloaded.", NULL);
+        return 0;
+    }
+    openpete_ios_touch_install();   /* on-screen controller + MENU button */
+    const int rc = entry_main(argc, argv);
+    std::fflush(stderr);
+    std::exit(rc);   /* UIKit keeps the process alive after main returns */
+}
+#else
+int main(int argc, char** argv) { return entry_main(argc, argv); }
+#endif
