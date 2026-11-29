@@ -726,8 +726,16 @@ typedef struct {
     int pad_data;       /* that command carries pad data (pad_polls) */
     int card_held_prev; /* the card held SIO0 at the previous VBLANK */
     int fresh;          /* the slots see this vsync's pad data */
+    uint32_t key;       /* the reference VBLANK index of this VBLANK */
     uint8_t prev[8];    /* the first pad buffer as the game left it */
 } pad_vsync_t;
+
+/* The verdicts of the innermost VBLANK in progress. They are taken before
+ * its yield and read after it, and a state load at that yield (a runahead
+ * rollback, a rewind) resumes the fiber in the frame that yielded, so they
+ * travel in the latch pack: a host local would carry the verdicts of the
+ * VBLANK the abandoned branch last took into the restored one. */
+static pad_vsync_t s_pad_vs OP_GUARDED_BY(sim);
 
 /** @brief Write the eight bytes at src to the first pad buffer.
  * @param cpu Guest CPU state.
@@ -748,6 +756,7 @@ static void pad_buf_put(CPUState* cpu, const uint8_t* src) {
  * @param pv Receives the verdicts and the pad buffer as the game left it. */
 static void pad_vsync_begin(CPUState* cpu, uint32_t key, int card_free, pad_vsync_t* pv) {
     pv->card_free = card_free;
+    pv->key = key;
     pv->ref_known = 0;
     pv->ref_cmd = openpete_sched_padcmd_at(key, &pv->ref_known);
     pv->pad_cmd = pv->card_free && pv->ref_cmd;
@@ -829,12 +838,13 @@ static void pad_vsync_end(CPUState* cpu, const pad_vsync_t* pv) {
  * @param cpu Guest CPU state.
  * @param key Reference VBLANK index the card step and pad command belong to.
  * @param final_wait Nonzero when this yield ends a psyq_VSync wait. */
-static void vbl_cpu_interrupt(CPUState* cpu, uint32_t key, int final_wait) {
+static void vbl_cpu_interrupt(CPUState* cpu, uint32_t key, int final_wait) OP_REQUIRES(sim) {
     /* A transfer the card driver left unfinished holds SIO0 at this VBLANK. */
     const int card_free = !openpete_psx_bios_card_busy();
     openpete_psx_bios_vbl_at(cpu, key);
-    pad_vsync_t pv;
-    pad_vsync_begin(cpu, key, card_free, &pv);
+    const pad_vsync_t outer = s_pad_vs;
+    pad_vsync_t* const pv = &s_pad_vs;
+    pad_vsync_begin(cpu, key, card_free, pv);
 
     if (openpete_fast_boot_active && !openpete_shutdown_requested()) {
         /* The host's first stamp, made before the fiber first ran, is the
@@ -860,7 +870,7 @@ static void vbl_cpu_interrupt(CPUState* cpu, uint32_t key, int final_wait) {
         openpete_yield_final = final_wait ? 1 : 0;
         openpete_yield_to_host();
         openpete_yield_final = 0;
-        pad_vsync_after_yield(cpu, key, &pv);
+        pad_vsync_after_yield(cpu, pv->key, pv);
         psyq_run_vsync_slots(cpu);
     } else {
         /* No fiber loop (smoke-test path) - fall back to PsyCross's busy
@@ -875,7 +885,8 @@ static void vbl_cpu_interrupt(CPUState* cpu, uint32_t key, int final_wait) {
      * present there. Mirror real PSYQ's empty-slot output before the
      * game's next read. */
     psyq_libpad_mirror_canonical_slot2(cpu);
-    pad_vsync_end(cpu, &pv);
+    pad_vsync_end(cpu, pv);
+    s_pad_vs = outer;
 }
 
 /** @brief Run one VBL: the counters, the device half, the CPU's interrupt work, the CD-ROM controller and the deferred disc read, in the console's order.
@@ -884,7 +895,7 @@ static void vbl_cpu_interrupt(CPUState* cpu, uint32_t key, int final_wait) {
  * every VBLANK the CPU takes runs this, once.
  * @param cpu Guest CPU state.
  * @param final_wait Nonzero when the yield ends a psyq_VSync wait. */
-static void psyq_vbl_body(CPUState* cpu, int final_wait) {
+static void psyq_vbl_body(CPUState* cpu, int final_wait) OP_REQUIRES(sim) {
     SDL_AddAtomicInt(&openpete_vbl, 1);
     vbl_device_head();
     vbl_cpu_interrupt(cpu, openpete_sched_pos() + 1u, final_wait);
@@ -1002,7 +1013,7 @@ static void hold_vbl(vbl_src src) {
  * here and its closing CdlPause owes its full count. D drops by one. Every
  * register is preserved. Does nothing without a latched VBLANK.
  * @param cpu Guest CPU state at the call that cleared the flag. */
-extern "C" void psyq_crit_flush(CPUState* cpu) {
+extern "C" void psyq_crit_flush(CPUState* cpu) OP_REQUIRES(sim) {
     if (!s_latched) return;
     s_latched = 0;
     s_hold_run = 0;
@@ -1061,7 +1072,7 @@ static void hold_window_check(void) {
  * LBA, start time, rate) and the position, so a hold leg and its dry leg
  * compare field by field.
  * @param cpu Guest CPU state. */
-static void hold_window_close(CPUState* cpu) {
+static void hold_window_close(CPUState* cpu) OP_REQUIRES(sim) {
     if (s_hw_src < 0 || s_hw_count || !s_hw_held || s_hw_flushes) return;
     if (!s_hw_dry && !openpete_crit_masked()) psyq_crit_flush(cpu);
     s_hw_flushes++;
@@ -1088,7 +1099,7 @@ static void hold_window_close(CPUState* cpu) {
  * @param cpu Guest CPU state.
  * @param src The delivery's source.
  * @param final_wait Nonzero when the VBL ends a psyq_VSync wait. */
-static void deliver_vbl(CPUState* cpu, vbl_src src, int final_wait) {
+static void deliver_vbl(CPUState* cpu, vbl_src src, int final_wait) OP_REQUIRES(sim) {
     openpete_loop_vbl();
     if (src != VBL_SRC_VSYNC && (openpete_crit_masked() || hold_window_takes(src))) {
         hold_vbl(src);
@@ -1133,7 +1144,7 @@ static void deliver_vbl(CPUState* cpu, vbl_src src, int final_wait) {
  * @param final_wait Nonzero when the last VBL ends a psyq_VSync wait (its
  *        yield is the wait's final yield). */
 static void sched_charge_to(CPUState* cpu, uint32_t target, const char* what,
-                            vbl_src src = VBL_SRC_CHARGE, int final_wait = 0) {
+                            vbl_src src = VBL_SRC_CHARGE, int final_wait = 0) OP_REQUIRES(sim) {
     uint32_t pos = openpete_sched_pos();
     if (target < pos) {
         /* Before the first anchor hit the boot runs under openpete's own
@@ -1160,7 +1171,7 @@ static void sched_charge_to(CPUState* cpu, uint32_t target, const char* what,
  * preserves.
  * @param cpu Guest CPU state.
  * @param addr Guest address of the function entered. */
-extern "C" void psyq_sched_clock_gate(CPUState* cpu, uint32_t addr) {
+extern "C" void psyq_sched_clock_gate(CPUState* cpu, uint32_t addr) OP_REQUIRES(sim) {
     uint32_t target = 0;
     if (!openpete_sched_vblpos_gate(addr, &target)) return;
     openpete_psxtrace_gate_host_enter();
@@ -1178,7 +1189,7 @@ extern "C" void psyq_sched_clock_gate(CPUState* cpu, uint32_t addr) {
  * every register preserved (deliver_vbl), since a load sits mid-block.
  * @param cpu Guest CPU state.
  * @param addr Guest address of the load. */
-extern "C" void psyq_sched_clock_read_gate(CPUState* cpu, uint32_t addr) {
+extern "C" void psyq_sched_clock_read_gate(CPUState* cpu, uint32_t addr) OP_REQUIRES(sim) {
     uint32_t target = 0;
     if (s_dlv_depth || !openpete_sched_vblpos_read_gate(addr, &target)) return;
     openpete_psxtrace_gate_host_enter();
@@ -1196,7 +1207,7 @@ extern "C" void psyq_sched_clock_read_gate(CPUState* cpu, uint32_t addr) {
  * wait is taken whether or not interrupts are masked. The call's ra and sp
  * are the park site its final yield publishes (openpete_yield_site).
  * @param cpu Guest CPU state; a0 is the mode, v0 receives the counter. */
-void psyq_VSync(CPUState* cpu) {
+void psyq_VSync(CPUState* cpu) OP_REQUIRES(sim) {
     /* libetc semantics:
      *   mode  < 0 : query - return current vbl counter, no wait
      *   mode == 0 : wait for next vblank, return updated counter
@@ -1277,7 +1288,7 @@ void psyq_VSync(CPUState* cpu) {
 
 /** @brief Charge, before the anchor's hash, the in-work VBLANKs of the ending record whose entry openpete did not reach.
  * @param cpu Guest CPU state. */
-static void sched_charge_late(CPUState* cpu) {
+static void sched_charge_late(CPUState* cpu) OP_REQUIRES(sim) {
     const uint32_t late = openpete_sched_vblpos_late(0u);
     if (late > openpete_sched_pos()) sched_charge_to(cpu, late, "late in-work VBLANK");
 }
@@ -1294,7 +1305,7 @@ static void sched_charge_late(CPUState* cpu) {
  * @param cpu Guest CPU state.
  * @param record The hit's index from the hit target; unused, the current
  *        record comes from openpete_psxtrace_current_record(). */
-extern "C" void psyq_sched_anchor(CPUState* cpu, uint32_t record) {
+extern "C" void psyq_sched_anchor(CPUState* cpu, uint32_t record) OP_REQUIRES(sim) {
     uint32_t target;
     (void)record;
     /* The loader's window: leaving it re-aligns the record index with the
@@ -1347,7 +1358,7 @@ static uint64_t s_loop_pre_anchor = 0;
  * the static instruction count is not the CPU's time, is counted only.
  * @param cpu Guest CPU state, mid-loop.
  * @param pure The site kind: 1 pure spin, 2 device-status poll, 0 counted poll. */
-static void loop_deliver(CPUState* cpu, uint32_t pure) {
+static void loop_deliver(CPUState* cpu, uint32_t pure) OP_REQUIRES(sim) {
     if (openpete_sched_active()) {
         uint32_t target = 0;
         if (openpete_sched_loop_due(openpete_loop_insns_since_anchor(), &target) &&
@@ -1371,7 +1382,7 @@ static void loop_deliver(CPUState* cpu, uint32_t pure) {
  * @param cpu Guest CPU state, mid-loop.
  * @param header The loop's header address.
  * @param pure The site kind: 1 pure spin, 2 device-status poll, 0 counted poll. */
-extern "C" void psyq_deliver_loop_vbl(CPUState* cpu, uint32_t header, uint32_t pure) {
+extern "C" void psyq_deliver_loop_vbl(CPUState* cpu, uint32_t header, uint32_t pure) OP_REQUIRES(sim) {
     const uint32_t outer_header = openpete_yield_loop_header;
     openpete_yield_loop_header = header;
     loop_deliver(cpu, pure);
@@ -1383,7 +1394,7 @@ extern "C" void psyq_deliver_loop_vbl(CPUState* cpu, uint32_t header, uint32_t p
  * Held like any gated delivery while interrupts are masked; a synchronous
  * kernel wait entered masked waits forever on hardware too.
  * @param cpu Guest CPU state at the call. */
-extern "C" void psyq_deliver_incall_vbl(CPUState* cpu) {
+extern "C" void psyq_deliver_incall_vbl(CPUState* cpu) OP_REQUIRES(sim) {
     deliver_vbl(cpu, VBL_SRC_INCALL, 0);
 }
 
@@ -1438,7 +1449,7 @@ extern "C" void psyq_vbl_delivery_report(void) {
  * Nothing is charged when the schedule has no registration row for the
  * caller's return address.
  * @param cpu Guest CPU state; `ra` names the registration site. */
-static void sched_charge_registration(CPUState* cpu) {
+static void sched_charge_registration(CPUState* cpu) OP_REQUIRES(sim) {
     uint32_t target;
     if (openpete_sched_registration(cpu->ra, &target)) sched_charge_to(cpu, target, "callback registration");
 }
@@ -1449,7 +1460,7 @@ static void sched_charge_registration(CPUState* cpu) {
  * callback is called once per VBL body from psyq_VSync; no host timer fires
  * it. v0 is 0.
  * @param cpu Guest CPU state; a0 is the callback address, 0 to clear. */
-void psyq_VSyncCallback(CPUState* cpu) {
+void psyq_VSyncCallback(CPUState* cpu) OP_REQUIRES(sim) {
     /* Save the cb address; psyq_VSync invokes it once per call (there is
      * no real 60Hz timer - VSync()'s thunk fires it when the compiled main
      * loop yields). */
@@ -1737,7 +1748,7 @@ static void cd_pending_complete(void) {
  * logged under `what`); then applies the completion's status byte.
  * @param cpu Guest CPU state.
  * @param what Label for the charge. */
-static void cd_charge_pending(CPUState* cpu, const char* what) {
+static void cd_charge_pending(CPUState* cpu, const char* what) OP_REQUIRES(sim) {
     if (!s_cd_pending_done) return;
     uint32_t done = s_cd_pending_done;
     if (openpete_sched_active() && done > openpete_sched_pos()) sched_charge_to(cpu, done, what);
@@ -1848,7 +1859,7 @@ static uint32_t cd_read_or_stream_delay_for(CPUState* cpu, int sectors) {
  * at its classified back-edge (psyq_deliver_loop_vbl, device-status poll).
  * @param cpu Guest CPU state.
  * @param addr Unused. */
-extern "C" void psyq_sched_spin_tick(CPUState* cpu, uint32_t addr) {
+extern "C" void psyq_sched_spin_tick(CPUState* cpu, uint32_t addr) OP_REQUIRES(sim) {
     (void)addr;
     if (!openpete_sched_active() || !s_cd_defer_pending || !openpete_sched_spin_due()) return;
     OPL_DEBUG_F("cd", "schedule: deferred read polled in a spin, 1 VBL passes (%u owed)", s_cd_defer_owed);
@@ -2060,11 +2071,12 @@ static uint32_t get_word(const uint8_t* p, uint32_t i) {
     return v;
 }
 
-/** @brief Store the pad words of the latch pack: the card's hold at the previous VBLANK and the last pad data.
+/** @brief Store the pad words of the latch pack: the card's hold at the previous VBLANK, the last pad data and the verdicts of the VBLANK in progress.
  *
  * Word 55 holds the card's hold (bit 0), whether the last pad data is set
  * (bit 1) and whether the previous vsync's command carried no pad data
- * (bit 2); words 56-57 the last pad data.
+ * (bit 2); words 56-57 the last pad data; word 58 the in-progress
+ * verdict flags, 59 its key, 60-61 the buffer before its VBLANK.
  * @param p The pack. */
 static void pad_state_save(uint8_t* p) {
     put_word(p, 55, (s_pad_card_free_prev ? 0u : 1u) | (s_pad_last_ok ? 2u : 0u) | (s_pad_data_prev ? 0u : 4u));
@@ -2073,6 +2085,15 @@ static void pad_state_save(uint8_t* p) {
     memcpy(&w1, s_pad_last + 4, 4);
     put_word(p, 56, w0);
     put_word(p, 57, w1);
+    const pad_vsync_t* v = &s_pad_vs;
+    put_word(p, 58, (v->card_free ? 1u : 0u) | (v->ref_known ? 2u : 0u) | (v->ref_cmd ? 4u : 0u) |
+                    (v->pad_cmd ? 8u : 0u) | (v->pad_data ? 16u : 0u) |
+                    (v->card_held_prev ? 32u : 0u) | (v->fresh ? 64u : 0u));
+    put_word(p, 59, v->key);
+    memcpy(&w0, v->prev, 4);
+    memcpy(&w1, v->prev + 4, 4);
+    put_word(p, 60, w0);
+    put_word(p, 61, w1);
 }
 
 /** @brief Load the pad words of a latch pack of version ver.
@@ -2081,6 +2102,8 @@ static void pad_state_save(uint8_t* p) {
  * pad data: the previous VBLANK left SIO0 free, and a vsync without data
  * keeps the buffer as the game left it until the next fresh one. A pack
  * without bit 2 of word 55 had pad data on its previous vsync's command.
+ * A pack before version 12 leaves the verdicts of the VBLANK in progress as
+ * they are.
  * @param p The pack.
  * @param ver Its pack_ver. */
 static void pad_state_load(const uint8_t* p, uint32_t ver) {
@@ -2091,6 +2114,20 @@ static void pad_state_load(const uint8_t* p, uint32_t ver) {
     const uint32_t w0 = (ver >= 11u) ? get_word(p, 56) : 0u, w1 = (ver >= 11u) ? get_word(p, 57) : 0u;
     memcpy(s_pad_last, &w0, 4);
     memcpy(s_pad_last + 4, &w1, 4);
+    if (ver < 12u) return;
+    const uint32_t f = get_word(p, 58);
+    pad_vsync_t* v = &s_pad_vs;
+    v->card_free = (f & 1u) != 0u;
+    v->ref_known = (f & 2u) != 0u;
+    v->ref_cmd = (f & 4u) != 0u;
+    v->pad_cmd = (f & 8u) != 0u;
+    v->pad_data = (f & 16u) != 0u;
+    v->card_held_prev = (f & 32u) != 0u;
+    v->fresh = (f & 64u) != 0u;
+    v->key = get_word(p, 59);
+    const uint32_t p0 = get_word(p, 60), p1 = get_word(p, 61);
+    memcpy(v->prev, &p0, 4);
+    memcpy(v->prev + 4, &p1, 4);
 }
 
 extern "C" uint32_t psyq_thunk_state_size(void) { return PSYQ_THUNK_STATE_BYTES; }
@@ -2145,7 +2182,8 @@ extern "C" uint32_t psyq_thunk_state_bytes_for(uint32_t ver) {
     if (ver == 7u) return PSYQ_THUNK_STATE_V7_BYTES;
     if (ver == 8u) return PSYQ_THUNK_STATE_V8_BYTES;
     if (ver == 9u || ver == 10u) return PSYQ_THUNK_STATE_V10_BYTES;
-    if (ver == 11u) return PSYQ_THUNK_STATE_BYTES;
+    if (ver == 11u) return PSYQ_THUNK_STATE_V11_BYTES;
+    if (ver == 12u) return PSYQ_THUNK_STATE_BYTES;
     return 0u;
 }
 
@@ -2261,7 +2299,7 @@ extern "C" void psyq_thunk_state_load_v4(uint32_t cd_cb, uint32_t vs_cb,
     s_xa_filter_chan = (int)((xa_word >> 16) & 0xFF);
 }
 
-extern "C" void psyq_thunk_state_scramble(void) {
+extern "C" void psyq_thunk_state_scramble(void) OP_REQUIRES(sim) {
     g_cd_read_cb     = 0xA5A50001u;
     g_vsync_cb       = 0xA5A50003u;
     s_cd_mode        = (uint8_t)~s_cd_mode;
@@ -2276,6 +2314,10 @@ extern "C" void psyq_thunk_state_scramble(void) {
     s_pad_card_free_prev     = s_pad_card_free_prev ? 0u : 1u;
     s_pad_data_prev          = s_pad_data_prev ? 0u : 1u;
     for (uint32_t k = 0; k < 8u; k++) s_pad_last[k] = (uint8_t)(s_pad_last[k] ^ (0x5Au + k));
+    s_pad_vs.card_free = !s_pad_vs.card_free;
+    s_pad_vs.fresh = !s_pad_vs.fresh;
+    s_pad_vs.key ^= 0xD5D5002Du;
+    for (uint32_t k = 0; k < 8u; k++) s_pad_vs.prev[k] = (uint8_t)(s_pad_vs.prev[k] ^ (0x6Au + k));
     s_cd_defer_rec     = 0xD5D50011u;
     s_cd_defer_vbl     = 0xD5D50013u;
     s_cd_defer_clock   = 0xD5D50017D5D50015ull;
@@ -2299,7 +2341,7 @@ extern "C" void psyq_thunk_state_scramble(void) {
         g_dma_cb[i] = 0xC5C50001u + 2u * i;
 }
 
-extern "C" int psyq_thunk_state_selftest(void) {
+extern "C" int psyq_thunk_state_selftest(void) OP_REQUIRES(sim) {
     uint8_t before[PSYQ_THUNK_STATE_BYTES], scrambled[PSYQ_THUNK_STATE_BYTES],
             after[PSYQ_THUNK_STATE_BYTES];
     psyq_thunk_state_save(before);
@@ -2345,7 +2387,7 @@ void psyq_InterruptCallback(CPUState* cpu) { cpu->v0 = 0u; }
  * registration are charged first. A slot at or above 8 records nothing and
  * returns 0.
  * @param cpu Guest CPU state. */
-void psyq_VSyncCallbacks(CPUState* cpu) {
+void psyq_VSyncCallbacks(CPUState* cpu) OP_REQUIRES(sim) {
     sched_charge_registration(cpu);
     uint32_t slot = cpu->a0;
     if (slot >= PSYQ_VSYNC_SLOTS) {
@@ -2410,7 +2452,7 @@ static void psyq_mirror_stack_frame(CPUState* cpu, psyq_frame_site_t site) {
  * failure.
  * @param cpu Guest CPU state; a0 is the mode, v0 receives PsyCross's
  *        result. */
-void psyq_ResetGraph(CPUState* cpu) {
+void psyq_ResetGraph(CPUState* cpu) OP_REQUIRES(sim) {
     int mode = (int)cpu->a0;
     cpu->v0 = (uint32_t)ResetGraph(mode);
 
@@ -3708,7 +3750,7 @@ static uint32_t cd_param_len(u_char com) {
  * The parameter span is the command's (cd_param_len). v0 is 0 with no
  * command issued when a nonzero parameter runs past its region.
  * @param cpu Guest CPU state. */
-void psyq_CdControl(CPUState* cpu) {
+void psyq_CdControl(CPUState* cpu) OP_REQUIRES(sim) {
     u_char com = (u_char)cpu->a0;
     u_char* param = (u_char*)SPAN_OPT(cpu->a1, cd_param_len(com));
     if (cpu->a1 && !param) { cpu->v0 = 0u; return; }
@@ -3726,7 +3768,7 @@ void psyq_CdControl(CPUState* cpu) {
  * v0 is 0 with no command issued when a nonzero parameter runs past its
  * region.
  * @param cpu Guest CPU state. */
-void psyq_CdControlB(CPUState* cpu) {
+void psyq_CdControlB(CPUState* cpu) OP_REQUIRES(sim) {
     u_char com = (u_char)cpu->a0;
     u_char* param = (u_char*)SPAN_OPT(cpu->a1, cd_param_len(com));
     if (cpu->a1 && !param) { cpu->v0 = 0u; return; }
@@ -3833,7 +3875,7 @@ static uint8_t* cd_land_snapshot(uint32_t dst, int sectors) {
  *
  * v0 is 0 with no read issued when the buffer span runs past its region.
  * @param cpu Guest CPU state. */
-void psyq_CdRead(CPUState* cpu) {
+void psyq_CdRead(CPUState* cpu) OP_REQUIRES(sim) {
     int sectors = (int)cpu->a0;
     /* CdReadSync drains 2048-byte data sectors into the buffer. */
     u_long* buf = (u_long*)SPAN(cpu->a1, sectors > 0 ? (uint64_t)sectors * 2048u : 0u);
@@ -4193,7 +4235,7 @@ static void cd_getlocp_answer(u_char* result) {
  * The VBLs libcd would spend waiting out a stream read's closing CdlPause
  * off the schedule are not passed; the first such call is warned.
  * @param cpu Guest CPU state; ra names the call site in the warning. */
-static void cd_sync_blocking(CPUState* cpu) {
+static void cd_sync_blocking(CPUState* cpu) OP_REQUIRES(sim) {
     cd_charge_pending(cpu, "CdSync");
     static int s_sync0_warned = 0;
     if (!s_cd_pause_owed || openpete_sched_active() || s_sync0_warned) return;
@@ -4207,7 +4249,7 @@ static void cd_sync_blocking(CPUState* cpu) {
  * A call past OPENPETE_PSYQ_CDSYNC_LIMIT calls at one `openpete_frame` runs the registered
  * exit flush (openpete_crash_run_exit_flush) and exits with code 3.
  * @param cpu Guest CPU state; a0 is the mode, a1 the result buffer, v0 receives the status. */
-void psyq_CdSync(CPUState* cpu) {
+void psyq_CdSync(CPUState* cpu) OP_REQUIRES(sim) {
     int mode = (int)cpu->a0;
     /* PsyCross's CdSync writes into result[0..7] whenever g_CD_com ==
      * CdlGetlocP, regardless of whether the caller asked for the data.

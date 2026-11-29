@@ -69,18 +69,27 @@
  *   [56..57] pad_last       the first pad buffer as the last exchange with
  *                           pad data left it, which libpad rewrites at a
  *                           vsync whose exchange returned none (pack_ver 11)
+ *   [58]     pad_vs_flags   the verdicts of the VBLANK in progress, taken
+ *                           before its yield and read after it: bit 0 card
+ *                           free, 1 reference known, 2 reference command,
+ *                           3 pad command, 4 pad data, 5 card held at the
+ *                           previous VBLANK, 6 fresh (pack_ver 12)
+ *   [59]     pad_vs_key     that VBLANK's reference index
+ *   [60..61] pad_vs_prev    the first pad buffer as the game left it before
+ *                           that VBLANK
  */
 #ifndef OPENPETE_PSYQ_THUNK_STATE_H
 #define OPENPETE_PSYQ_THUNK_STATE_H
 
 #include <stdint.h>
+#include "openpete_thread_roles.h"   /* OP_REQUIRES */
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define PSYQ_THUNK_STATE_PACK_VER 11u
-#define PSYQ_THUNK_STATE_WORDS    58u
+#define PSYQ_THUNK_STATE_PACK_VER 12u
+#define PSYQ_THUNK_STATE_WORDS    62u
 #define PSYQ_THUNK_STATE_BYTES    (PSYQ_THUNK_STATE_WORDS * 4u)
 #define PSYQ_THUNK_STATE_RESERVED_FIRST 31u
 #define PSYQ_THUNK_STATE_RESERVED_LAST  37u
@@ -93,6 +102,7 @@ extern "C" {
 #define PSYQ_THUNK_STATE_V7_BYTES 184u
 #define PSYQ_THUNK_STATE_V8_BYTES 204u
 #define PSYQ_THUNK_STATE_V10_BYTES 220u
+#define PSYQ_THUNK_STATE_V11_BYTES 232u
 
 /** @brief Return the byte length of a pack whose first word is `ver`.
  *
@@ -154,7 +164,7 @@ void     psyq_thunk_state_load_v4(uint32_t cd_cb, uint32_t vs_cb,
  * outside 0..255, the mode byte its complement, and the counters distinct
  * sentinels, so a save after it differs from a save of guest-produced state
  * in every word but pack_ver and the reserved words. */
-void     psyq_thunk_state_scramble(void);
+void     psyq_thunk_state_scramble(void) OP_REQUIRES(sim);
 /** @brief Run the latch pack's round-trip check.
  *
  * Saves, scrambles, saves, loads the first image, and saves again. The
@@ -163,7 +173,7 @@ void     psyq_thunk_state_scramble(void);
  * psyq_ResetGraph runs it once when OPENPETE_THUNK_STATE_SELFTEST is set and
  * not "0", then exits the process.
  * @return 0 on pass, -1 on failure. */
-int      psyq_thunk_state_selftest(void);
+int      psyq_thunk_state_selftest(void) OP_REQUIRES(sim);
 
 #ifdef __cplusplus
 }
