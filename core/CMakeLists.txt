@@ -129,6 +129,7 @@ add_library(openpete_core STATIC
     ui/openpete_osd.c
     ui/devui.cpp
     ui/camlock.c
+    ui/ios_touch.c
     ui/freecam.c
     ui/fps_overlay.cpp
 

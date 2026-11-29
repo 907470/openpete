@@ -1,3 +1,6 @@
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 #include "openpete_host_input.h"
 #include "openpete_host_mouse.h"
 #include "openpete_input_lock.h"
@@ -1348,6 +1351,14 @@ void openpete_host_input_sample(bool alt_held)
                                &bits, axes);
     else if (!alt_held)
         PsyX_Pad_DecodeP1(&bits, axes);
+
+#if defined(__APPLE__) && TARGET_OS_IOS
+    /* Spyro 1 has no right-stick camera: the camera turns with L2 / R2. Let the
+     * right stick's left/right do that, so a phone controller's second stick
+     * works as players expect. Active-low bits; a held shoulder still counts. */
+    if (axes[0] < 128 - 48) bits = (unsigned short)(bits & ~0x0100u);   /* L2 */
+    if (axes[0] > 128 + 48) bits = (unsigned short)(bits & ~0x0200u);   /* R2 */
+#endif
 
     /* Applied last so the pulse survives whatever the live decode produced:
      * the schedule is the thing under test, and a real key held at the same

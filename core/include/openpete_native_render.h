@@ -577,6 +577,25 @@ void openpete_native_set_mod_overlay(const openpete_hud_vert *verts, int nverts)
  * @return The aspect, or 4/3 before the window size is known. */
 float openpete_native_overlay_aspect(void);
 
+/** @brief The window's safe-area insets in overlay units (window heights).
+ *
+ * Distances from the left, right, top and bottom window edges to the
+ * safe area (clear of rounded corners, the notch / Dynamic Island and the home
+ * indicator). All zero except on iOS.
+ * @param left Receives the left inset.
+ * @param right Receives the right inset.
+ * @param top Receives the top inset.
+ * @param bottom Receives the bottom inset. */
+void openpete_native_safe_area_overlay(float* left, float* right, float* top, float* bottom);
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if defined(__APPLE__) && TARGET_OS_IOS
+/** @brief Register the iOS on-screen MENU button (core/ui/ios_touch.c). */
+void openpete_ios_touch_install(void);
+#endif
+
 /** @brief Return the output pixels per overlay unit, which is the window height.
  *
  * A game-side text builder snaps a computed origin to a whole pixel with it:

@@ -5377,9 +5377,24 @@ static void update_layout(void)
         s_nr.disp_w == s_nr.layout_disp_w && s_nr.clip_h == s_nr.layout_clip_h)
         return;
 
-    /* One full-window cell. */
+    /* One full-window cell - on iOS, the horizontal span of the window's safe
+     * area (clear of the rounded corners and the notch / Dynamic Island), so
+     * the picture sits inside it and the bars at the sides take the clear. */
     const int   np  = 1;
-    const float chx = 1.0f / (float)np;
+    float chx = 1.0f / (float)np;
+    float cell_cx = -1.0f + chx;
+#if defined(__APPLE__) && TARGET_OS_IOS
+    if (s_nr.window) {
+        SDL_Rect sa; int pw = 0, ph = 0;
+        if (SDL_GetWindowSafeArea(s_nr.window, &sa) &&
+            SDL_GetWindowSize(s_nr.window, &pw, &ph) && pw > 0 && sa.w > 0 && sa.w <= pw) {
+            const float f0 = (float)sa.x / (float)pw;
+            const float f1 = (float)(sa.x + sa.w) / (float)pw;
+            chx     = f1 - f0;
+            cell_cx = f0 + f1 - 1.0f;
+        }
+    }
+#endif
     rhi_vertex verts[NR_PANELS * 6] = {0};
 
     /* Panel 0 - native render of the PSX display region, sampled from the VRAM
@@ -5425,7 +5440,7 @@ static void update_layout(void)
          * 4:3 CONTENT sub-rect (what scene_to_clip maps the canonical
          * 512-wide screen onto, unstretched) is 1/wf of that width and
          * centred; the Hor+ reveal fills the rest of the render rect. */
-        float cx = -1.0f + chx, hx, hy;
+        float cx = cell_cx, hx, hy;
         if (wf_auto_fill) {
             /* AUTO: wf was derived so the render rect IS the cell - set it
              * exactly instead of round-tripping through fit_cell's integer
@@ -7461,6 +7476,26 @@ void openpete_native_occl_suspend(int presents)
 }
 
 /* Hor+ widen factor; documented at the declaration. */
+void openpete_native_safe_area_overlay(float* left, float* right, float* top, float* bottom)
+{
+    float l = 0.0f, r = 0.0f, t = 0.0f, b = 0.0f;
+#if defined(__APPLE__) && TARGET_OS_IOS
+    SDL_Rect sa; int pw = 0, ph = 0;
+    if (s_nr.window && SDL_GetWindowSafeArea(s_nr.window, &sa) &&
+        SDL_GetWindowSize(s_nr.window, &pw, &ph) && pw > 0 && ph > 0) {
+        const float h = (float)ph;
+        l = (float)sa.x / h;
+        r = (float)(pw - sa.x - sa.w) / h;
+        t = (float)sa.y / h;
+        b = (float)(ph - sa.y - sa.h) / h;
+    }
+#endif
+    if (left) *left = l;
+    if (right) *right = r;
+    if (top) *top = t;
+    if (bottom) *bottom = b;
+}
+
 float openpete_native_widescreen_factor(void)
 {
     if (s_nr.ws_factor > 1.0f) return s_nr.ws_factor;
