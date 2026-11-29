@@ -1092,13 +1092,6 @@ float openpete_native_overlay_aspect(void);
  * @param bottom Receives the bottom inset. */
 void openpete_native_safe_area_overlay(float* left, float* right, float* top, float* bottom);
 
-#if defined(__APPLE__)
-#include <TargetConditionals.h>
-#endif
-#if defined(__APPLE__) && TARGET_OS_IOS
-/** @brief Register the iOS on-screen MENU button (core/ui/ios_touch.c). */
-void openpete_ios_touch_install(void);
-#endif
 
 /** @brief Return the output pixels per overlay unit, which is the window height.
  *

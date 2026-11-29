@@ -4,6 +4,7 @@
 #include "openpete_host_input.h"
 #include "openpete_env_rows.h"
 #include "openpete_fiber.h"
+#include "openpete_ios_touch.h"
 #include "openpete_host_mouse.h"
 #include "openpete_input_lock.h"
 #include "openpete_input_log.h"
@@ -1647,6 +1648,8 @@ void openpete_host_input_sample(bool alt_held)
     if (axes[0] < 128 - 48) bits = (unsigned short)(bits & ~0x0100u);   /* L2 */
     if (axes[0] > 128 + 48) bits = (unsigned short)(bits & ~0x0200u);   /* R2 */
 #endif
+
+    openpete_ios_touch_apply_pad(&bits, axes);   /* no-op off iOS */
 
     /* Applied last so the pulse survives whatever the live decode produced:
      * the schedule is the thing under test, and a real key held at the same
