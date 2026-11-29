@@ -605,12 +605,8 @@ enum vbl_src {
     VBL_SRC_INCALL,     /* a device wait inside a kernel call */
     VBL_SRC_N
 };
-static void sched_charge_to(CPUState* cpu, uint32_t target, const char* what,
-                            vbl_src src = VBL_SRC_CHARGE, int final_wait = 0);
-static void deliver_vbl(CPUState* cpu, vbl_src src, int final_wait);
 extern "C" uint32_t openpete_psxtrace_anchor_hits;
 extern "C" uint32_t openpete_psxtrace_anchor_hit_target;
-static void psyq_vbl_body(CPUState* cpu, int final_wait);
 static void cd_stream_pump(int wait);
 static void cd_defer_tick(CPUState* cpu, uint32_t vbls);
 static void cd_defer_countdown(uint32_t vbls);
@@ -681,45 +677,11 @@ static int spu_vbl_samples(int wait) {
     return (int)(acc / 715909u);
 }
 
-/** @brief Deliver the in-work VBLANK the clock replay schedules at this gate hit, if any.
- *
- * Called by the dispatcher on every counted gate hit while the replay is
- * on. The VBLs run through the VBL body (the game's own VSync callback
- * included) before the entered function's body, a call boundary where only
- * argument and return registers are live, which the callback invocation
- * preserves.
- * @param cpu Guest CPU state.
- * @param addr Guest address of the function entered. */
-extern "C" void psyq_sched_clock_gate(CPUState* cpu, uint32_t addr) {
-    uint32_t target = 0;
-    if (!openpete_sched_vblpos_gate(addr, &target)) return;
-    openpete_psxtrace_gate_host_enter();
-    sched_charge_to(cpu, target, "in-work VBLANK");
-    openpete_psxtrace_gate_host_leave();
-}
-
 /* The critical-section probe: VSync waits and VSync(-1) charges the game
  * made with interrupts masked (outside a delivery). Both are taken anyway;
  * on hardware a masked VSync wait spins until libetc's timeout. */
 static uint64_t s_masked_vsync_waits = 0, s_masked_query_charges = 0;
 static int s_dlv_depth = 0;              /* deliveries in progress */
-
-/** @brief Deliver the in-work VBLANK the clock replay schedules before this guest load, if any.
- *
- * Called by the read gate (dispatch.c) on every guest load outside a
- * host-initiated call while the replay holds `read` rows; loads the VBL
- * body itself makes (the pad buffer's save and restore) are not counted.
- * The VBLs run through the VBL body before the load reads memory, with
- * every register preserved (deliver_vbl), since a load sits mid-block.
- * @param cpu Guest CPU state.
- * @param addr Guest address of the load. */
-extern "C" void psyq_sched_clock_read_gate(CPUState* cpu, uint32_t addr) {
-    uint32_t target = 0;
-    if (s_dlv_depth || !openpete_sched_vblpos_read_gate(addr, &target)) return;
-    openpete_psxtrace_gate_host_enter();
-    sched_charge_to(cpu, target, "in-work VBLANK at a load");
-    openpete_psxtrace_gate_host_leave();
-}
 
 /* VSync waits off the schedule by VBLs waited (1, 2, 3, 4 or more): the
  * waits whose earlier VBLs yield at an intermediate yield. */
@@ -727,178 +689,6 @@ static uint64_t s_vsync_waits_by_n[4];
 /* The innermost psyq_VSync wait in progress: its call's guest ra and sp,
  * published as openpete_yield_site at the wait's final yield. */
 static openpete_park_site_t s_wait_site = {0u, 0u};
-
-/** @brief Thunk for libetc VSync: returns the VBL counter, waiting first when a0 is not negative.
- *
- * A0 below 0 only reads the counter. A0 of 0 waits one VBL and any other
- * value waits that many, each through deliver_vbl (one VBL body and one
- * yield per VBL), the last of them the wait's final yield. Under an active
- * schedule the wait charges VBLs up to the reference's return instead, and
- * the returned counter is the reference's value at that call site. The
- * wait is taken whether or not interrupts are masked. The call's ra and sp
- * are the park site its final yield publishes (openpete_yield_site).
- * @param cpu Guest CPU state; a0 is the mode, v0 receives the counter. */
-void psyq_VSync(CPUState* cpu) {
-    /* libetc semantics:
-     *   mode  < 0 : query - return current vbl counter, no wait
-     *   mode == 0 : wait for next vblank, return updated counter
-     *   mode  > 0 : wait that many vblanks
-     *
-     * vbl is yield-driven: each waited VBL bumps the counter by one and
-     * yields once. That keeps Spyro's wait-loop pattern
-     * (`while VSync(-1)-s < 2 VSync(0)`) deterministic - the loop always
-     * exits after exactly 2 yields per logical frame regardless of wall-
-     * clock pacing, which is the invariant BK2 replay relies on.
-     *
-     * Wall-clock pacing lives elsewhere: the host loop (run.c) sleeps to
-     * its own phase-locked deadline between game slices, so 1 yield is one
-     * VBL period. Tab / --headless skip the host-loop wait, which
-     * fast-forwards wall clock without changing yield-per-frame counts -
-     * so BK2 state at any frame is identical regardless of pacing. */
-    int mode = (int)cpu->a0;
-    static uint32_t calls = 0u;
-    int observed = SDL_GetAtomicInt(&openpete_vbl);
-    if ((++calls & 0x3FFu) == 1u) {
-        OPL_INFO_F("thunks", "VSync(%d) vbl=%d frame=%u (call #%u)",
-                   mode, observed, openpete_frame, calls);
-    }
-    const int masked = openpete_crit_masked() && s_dlv_depth == 0;
-
-    if (mode < 0) {
-        /* Query: read the counter, wait for nothing. Every Spyro game's
-         * frame wait is `VSync(0); VSync(-1); while (cur - ref < 2)`, so
-         * VSync(0) advances the counter and this call only observes it.
-         * Under the reference's schedule the game sees the reference's
-         * answer to the same read, and the VBLs whose interrupts the
-         * reference had seen by then are charged first. */
-        uint32_t target = 0;
-        int32_t sc = openpete_sched_query(cpu->ra, &target);
-        if (sc >= 0 && target > openpete_sched_pos()) {
-            if (masked) s_masked_query_charges++;
-            sched_charge_to(cpu, target, "VSync(-1)", VBL_SRC_VSYNC);
-        }
-        spu_clock_charge(openpete_sched_query_tick());
-        cpu->v0 = (sc >= 0) ? (uint32_t)sc : (uint32_t)observed;
-        return;
-    }
-    if (masked) s_masked_vsync_waits++;
-    const openpete_park_site_t outer_site = s_wait_site;
-    s_wait_site = openpete_park_site_t{cpu->ra, cpu->sp};
-    int wait = (mode == 0) ? 1 : mode;
-    uint32_t sched_target = 0;
-    if (openpete_sched_active() && openpete_sched_next_vsync(mode, &sched_target)) {
-        cd_defer_before_call(cpu);
-        /* Up to the reference's VBLANK at this wait's return; a wait the
-         * reference returned from at once charges nothing. */
-        if (sched_target <= openpete_sched_pos()) {
-            static uint32_t s_nocharge = 0;
-            if ((++s_nocharge & 0x3FFu) == 1u)
-                OPL_INFO_F("thunks", "VSync(%d) charged nothing: pos=%u ra=0x%08X (#%u)", mode, openpete_sched_pos(), cpu->ra, s_nocharge);
-        }
-        (void)openpete_sched_vblpos_late(sched_target);
-        sched_charge_to(cpu, sched_target, "VSync", VBL_SRC_VSYNC, 1);
-        spu_clock_charge(openpete_sched_wait_tick());
-    } else {
-        /* One VBL body per waited VBL. Past the schedule's rows (the
-         * trace's end) each advances the position, so the game-visible
-         * counter keeps moving. */
-        s_vsync_waits_by_n[(wait >= 4) ? 3 : wait - 1]++;
-        if (wait > 1)
-            OPL_INFO_F("delivery", "VSync(%d) off the schedule: %d VBLs from vbl %d frame %u (ra=0x%08X)",
-                       mode, wait, SDL_GetAtomicInt(&openpete_vbl), openpete_frame, cpu->ra);
-        for (int i = 0; i < wait; i++) deliver_vbl(cpu, VBL_SRC_VSYNC, i == wait - 1);
-    }
-    {
-        /* A waited call's own value: the counter at its return. */
-        int32_t sc = openpete_sched_counter();
-        cpu->v0 = (sc >= 0) ? (uint32_t)sc : (uint32_t)SDL_GetAtomicInt(&openpete_vbl);
-    }
-    s_wait_site = outer_site;
-    if (openpete_sched_active()) cd_defer_after_call(cpu);
-}
-
-/** @brief Deliver one VBL per VBLANK from the schedule position up to `target`.
- *
- * Under the schedule every VBL openpete charges is one the reference spent;
- * each runs through deliver_vbl, which advances the position by one whether
- * the VBL is taken or held. A target behind the position charges nothing;
- * once the first anchor hit is reached and outside a load window it records
- * a schedule failure (an extra wait, or a read the reference completed
- * sooner). Before that hit the boot runs under openpete's own count.
- * @param cpu Guest CPU state.
- * @param target The reference VBLANK to charge up to.
- * @param what The charging site, for the failure message.
- * @param src The delivery source: VBL_SRC_VSYNC for psyq_VSync's charges,
- *        whose VBLs are taken whatever the critical-section flag says.
- * @param final_wait Nonzero when the last VBL ends a psyq_VSync wait (its
- *        yield is the wait's final yield). */
-static void sched_charge_to(CPUState* cpu, uint32_t target, const char* what,
-                            vbl_src src, int final_wait) {
-    uint32_t pos = openpete_sched_pos();
-    if (target < pos) {
-        /* Before the first anchor hit the boot runs under openpete's own
-         * count and the first stamp reconciles it; after it, being ahead
-         * is a desync. */
-        if (openpete_psxtrace_anchor_hits >= openpete_psxtrace_anchor_hit_target && !openpete_sched_in_load())
-            openpete_sched_fail("%s: openpete at reference VBLANK %u, target %u (ahead by %u)",
-                                what, pos, target, pos - target);
-        return;
-    }
-    while (pos < target) {
-        pos++;
-        deliver_vbl(cpu, src, final_wait && pos == target);
-        if (!openpete_sched_active()) openpete_sched_advance_pos(1);
-    }
-}
-
-/** @brief Charge, before the anchor's hash, the in-work VBLANKs of the ending record whose entry openpete did not reach.
- * @param cpu Guest CPU state. */
-static void sched_charge_late(CPUState* cpu) {
-    const uint32_t late = openpete_sched_vblpos_late(0u);
-    if (late > openpete_sched_pos()) sched_charge_to(cpu, late, "late in-work VBLANK");
-}
-
-/** @brief Check the schedule position against the reference at an anchor hit, and deliver disc events due there.
- *
- * Called by the dispatcher at every anchor hit from the hit target on. Inside
- * the game's load window (psyq_game_load_window_word), leaving the window
- * skips the record index to the reference's window end and charges the VBLs
- * up to that record's stamp; nothing else runs at that hit. Otherwise
- * openpete_sched_anchor_target checks the position against the record's
- * stamp (ahead is a schedule failure, behind a long frame the next wait
- * charges), and the deferred-read tick runs with zero VBLs at the anchor.
- * @param cpu Guest CPU state.
- * @param record The hit's index from the hit target; unused, the current
- *        record comes from openpete_psxtrace_current_record(). */
-extern "C" void psyq_sched_anchor(CPUState* cpu, uint32_t record) {
-    uint32_t target;
-    (void)record;
-    /* The loader's window: leaving it re-aligns the record index with the
-     * reference's window end, charging the VBLs its loader spent beyond
-     * openpete's (callbacks included) before this hit's hash, and the
-     * verifier skips the reference records in between. */
-    uint32_t word = psyq_game_load_window_word();
-    if (word && openpete_sched_active()) {
-        uint32_t skip_to = 0;
-        uint32_t rec_now = openpete_psxtrace_current_record();
-        if (openpete_sched_anchor_window(rec_now, cpu->read_word(word), &skip_to)) {
-            if (openpete_psxtrace_skip_current_to(skip_to) == 0 &&
-                openpete_sched_anchor_target(skip_to, &target))
-                sched_charge_to(cpu, target, "load window end");
-            return;
-        }
-    }
-    /* A long frame (openpete behind the record's stamp) is counted here
-     * and charged by the next wait: the interrupt landed inside the tick's
-     * work after the tick had consumed its counters, so a body run before
-     * the hash would count it one tick early. */
-    sched_charge_late(cpu);
-    (void)openpete_sched_anchor_target(openpete_psxtrace_current_record(), &target);
-    s_cd_at_anchor = 1;
-    cd_defer_tick(cpu, 0u);
-    s_cd_at_anchor = 0;
-}
-
 
 /** @brief Run the device half of one VBLANK, rows the drive, the SPU and the CD-ROM controller do whether or not the CPU takes it: the stream pump, the SPU envelope and the audio drain.
  *
@@ -1326,6 +1116,214 @@ static void deliver_vbl(CPUState* cpu, vbl_src src, int final_wait) {
     if (!crit) psyq_crit_flush(cpu);
     if (s_hw_dry) hold_window_close(cpu);
 }
+
+/** @brief Deliver one VBL per VBLANK from the schedule position up to `target`.
+ *
+ * Under the schedule every VBL openpete charges is one the reference spent;
+ * each runs through deliver_vbl, which advances the position by one whether
+ * the VBL is taken or held. A target behind the position charges nothing;
+ * once the first anchor hit is reached and outside a load window it records
+ * a schedule failure (an extra wait, or a read the reference completed
+ * sooner). Before that hit the boot runs under openpete's own count.
+ * @param cpu Guest CPU state.
+ * @param target The reference VBLANK to charge up to.
+ * @param what The charging site, for the failure message.
+ * @param src The delivery source: VBL_SRC_VSYNC for psyq_VSync's charges,
+ *        whose VBLs are taken whatever the critical-section flag says.
+ * @param final_wait Nonzero when the last VBL ends a psyq_VSync wait (its
+ *        yield is the wait's final yield). */
+static void sched_charge_to(CPUState* cpu, uint32_t target, const char* what,
+                            vbl_src src = VBL_SRC_CHARGE, int final_wait = 0) {
+    uint32_t pos = openpete_sched_pos();
+    if (target < pos) {
+        /* Before the first anchor hit the boot runs under openpete's own
+         * count and the first stamp reconciles it; after it, being ahead
+         * is a desync. */
+        if (openpete_psxtrace_anchor_hits >= openpete_psxtrace_anchor_hit_target && !openpete_sched_in_load())
+            openpete_sched_fail("%s: openpete at reference VBLANK %u, target %u (ahead by %u)",
+                                what, pos, target, pos - target);
+        return;
+    }
+    while (pos < target) {
+        pos++;
+        deliver_vbl(cpu, src, final_wait && pos == target);
+        if (!openpete_sched_active()) openpete_sched_advance_pos(1);
+    }
+}
+
+/** @brief Deliver the in-work VBLANK the clock replay schedules at this gate hit, if any.
+ *
+ * Called by the dispatcher on every counted gate hit while the replay is
+ * on. The VBLs run through the VBL body (the game's own VSync callback
+ * included) before the entered function's body, a call boundary where only
+ * argument and return registers are live, which the callback invocation
+ * preserves.
+ * @param cpu Guest CPU state.
+ * @param addr Guest address of the function entered. */
+extern "C" void psyq_sched_clock_gate(CPUState* cpu, uint32_t addr) {
+    uint32_t target = 0;
+    if (!openpete_sched_vblpos_gate(addr, &target)) return;
+    openpete_psxtrace_gate_host_enter();
+    sched_charge_to(cpu, target, "in-work VBLANK");
+    openpete_psxtrace_gate_host_leave();
+}
+
+
+/** @brief Deliver the in-work VBLANK the clock replay schedules before this guest load, if any.
+ *
+ * Called by the read gate (dispatch.c) on every guest load outside a
+ * host-initiated call while the replay holds `read` rows; loads the VBL
+ * body itself makes (the pad buffer's save and restore) are not counted.
+ * The VBLs run through the VBL body before the load reads memory, with
+ * every register preserved (deliver_vbl), since a load sits mid-block.
+ * @param cpu Guest CPU state.
+ * @param addr Guest address of the load. */
+extern "C" void psyq_sched_clock_read_gate(CPUState* cpu, uint32_t addr) {
+    uint32_t target = 0;
+    if (s_dlv_depth || !openpete_sched_vblpos_read_gate(addr, &target)) return;
+    openpete_psxtrace_gate_host_enter();
+    sched_charge_to(cpu, target, "in-work VBLANK at a load");
+    openpete_psxtrace_gate_host_leave();
+}
+
+/** @brief Thunk for libetc VSync: returns the VBL counter, waiting first when a0 is not negative.
+ *
+ * A0 below 0 only reads the counter. A0 of 0 waits one VBL and any other
+ * value waits that many, each through deliver_vbl (one VBL body and one
+ * yield per VBL), the last of them the wait's final yield. Under an active
+ * schedule the wait charges VBLs up to the reference's return instead, and
+ * the returned counter is the reference's value at that call site. The
+ * wait is taken whether or not interrupts are masked. The call's ra and sp
+ * are the park site its final yield publishes (openpete_yield_site).
+ * @param cpu Guest CPU state; a0 is the mode, v0 receives the counter. */
+void psyq_VSync(CPUState* cpu) {
+    /* libetc semantics:
+     *   mode  < 0 : query - return current vbl counter, no wait
+     *   mode == 0 : wait for next vblank, return updated counter
+     *   mode  > 0 : wait that many vblanks
+     *
+     * vbl is yield-driven: each waited VBL bumps the counter by one and
+     * yields once. That keeps Spyro's wait-loop pattern
+     * (`while VSync(-1)-s < 2 VSync(0)`) deterministic - the loop always
+     * exits after exactly 2 yields per logical frame regardless of wall-
+     * clock pacing, which is the invariant BK2 replay relies on.
+     *
+     * Wall-clock pacing lives elsewhere: the host loop (run.c) sleeps to
+     * its own phase-locked deadline between game slices, so 1 yield is one
+     * VBL period. Tab / --headless skip the host-loop wait, which
+     * fast-forwards wall clock without changing yield-per-frame counts -
+     * so BK2 state at any frame is identical regardless of pacing. */
+    int mode = (int)cpu->a0;
+    static uint32_t calls = 0u;
+    int observed = SDL_GetAtomicInt(&openpete_vbl);
+    if ((++calls & 0x3FFu) == 1u) {
+        OPL_INFO_F("thunks", "VSync(%d) vbl=%d frame=%u (call #%u)",
+                   mode, observed, openpete_frame, calls);
+    }
+    const int masked = openpete_crit_masked() && s_dlv_depth == 0;
+
+    if (mode < 0) {
+        /* Query: read the counter, wait for nothing. Every Spyro game's
+         * frame wait is `VSync(0); VSync(-1); while (cur - ref < 2)`, so
+         * VSync(0) advances the counter and this call only observes it.
+         * Under the reference's schedule the game sees the reference's
+         * answer to the same read, and the VBLs whose interrupts the
+         * reference had seen by then are charged first. */
+        uint32_t target = 0;
+        int32_t sc = openpete_sched_query(cpu->ra, &target);
+        if (sc >= 0 && target > openpete_sched_pos()) {
+            if (masked) s_masked_query_charges++;
+            sched_charge_to(cpu, target, "VSync(-1)", VBL_SRC_VSYNC);
+        }
+        spu_clock_charge(openpete_sched_query_tick());
+        cpu->v0 = (sc >= 0) ? (uint32_t)sc : (uint32_t)observed;
+        return;
+    }
+    if (masked) s_masked_vsync_waits++;
+    const openpete_park_site_t outer_site = s_wait_site;
+    s_wait_site = openpete_park_site_t{cpu->ra, cpu->sp};
+    int wait = (mode == 0) ? 1 : mode;
+    uint32_t sched_target = 0;
+    if (openpete_sched_active() && openpete_sched_next_vsync(mode, &sched_target)) {
+        cd_defer_before_call(cpu);
+        /* Up to the reference's VBLANK at this wait's return; a wait the
+         * reference returned from at once charges nothing. */
+        if (sched_target <= openpete_sched_pos()) {
+            static uint32_t s_nocharge = 0;
+            if ((++s_nocharge & 0x3FFu) == 1u)
+                OPL_INFO_F("thunks", "VSync(%d) charged nothing: pos=%u ra=0x%08X (#%u)", mode, openpete_sched_pos(), cpu->ra, s_nocharge);
+        }
+        (void)openpete_sched_vblpos_late(sched_target);
+        sched_charge_to(cpu, sched_target, "VSync", VBL_SRC_VSYNC, 1);
+        spu_clock_charge(openpete_sched_wait_tick());
+    } else {
+        /* One VBL body per waited VBL. Past the schedule's rows (the
+         * trace's end) each advances the position, so the game-visible
+         * counter keeps moving. */
+        s_vsync_waits_by_n[(wait >= 4) ? 3 : wait - 1]++;
+        if (wait > 1)
+            OPL_INFO_F("delivery", "VSync(%d) off the schedule: %d VBLs from vbl %d frame %u (ra=0x%08X)",
+                       mode, wait, SDL_GetAtomicInt(&openpete_vbl), openpete_frame, cpu->ra);
+        for (int i = 0; i < wait; i++) deliver_vbl(cpu, VBL_SRC_VSYNC, i == wait - 1);
+    }
+    {
+        /* A waited call's own value: the counter at its return. */
+        int32_t sc = openpete_sched_counter();
+        cpu->v0 = (sc >= 0) ? (uint32_t)sc : (uint32_t)SDL_GetAtomicInt(&openpete_vbl);
+    }
+    s_wait_site = outer_site;
+    if (openpete_sched_active()) cd_defer_after_call(cpu);
+}
+
+/** @brief Charge, before the anchor's hash, the in-work VBLANKs of the ending record whose entry openpete did not reach.
+ * @param cpu Guest CPU state. */
+static void sched_charge_late(CPUState* cpu) {
+    const uint32_t late = openpete_sched_vblpos_late(0u);
+    if (late > openpete_sched_pos()) sched_charge_to(cpu, late, "late in-work VBLANK");
+}
+
+/** @brief Check the schedule position against the reference at an anchor hit, and deliver disc events due there.
+ *
+ * Called by the dispatcher at every anchor hit from the hit target on. Inside
+ * the game's load window (psyq_game_load_window_word), leaving the window
+ * skips the record index to the reference's window end and charges the VBLs
+ * up to that record's stamp; nothing else runs at that hit. Otherwise
+ * openpete_sched_anchor_target checks the position against the record's
+ * stamp (ahead is a schedule failure, behind a long frame the next wait
+ * charges), and the deferred-read tick runs with zero VBLs at the anchor.
+ * @param cpu Guest CPU state.
+ * @param record The hit's index from the hit target; unused, the current
+ *        record comes from openpete_psxtrace_current_record(). */
+extern "C" void psyq_sched_anchor(CPUState* cpu, uint32_t record) {
+    uint32_t target;
+    (void)record;
+    /* The loader's window: leaving it re-aligns the record index with the
+     * reference's window end, charging the VBLs its loader spent beyond
+     * openpete's (callbacks included) before this hit's hash, and the
+     * verifier skips the reference records in between. */
+    uint32_t word = psyq_game_load_window_word();
+    if (word && openpete_sched_active()) {
+        uint32_t skip_to = 0;
+        uint32_t rec_now = openpete_psxtrace_current_record();
+        if (openpete_sched_anchor_window(rec_now, cpu->read_word(word), &skip_to)) {
+            if (openpete_psxtrace_skip_current_to(skip_to) == 0 &&
+                openpete_sched_anchor_target(skip_to, &target))
+                sched_charge_to(cpu, target, "load window end");
+            return;
+        }
+    }
+    /* A long frame (openpete behind the record's stamp) is counted here
+     * and charged by the next wait: the interrupt landed inside the tick's
+     * work after the tick had consumed its counters, so a body run before
+     * the hash would count it one tick early. */
+    sched_charge_late(cpu);
+    (void)openpete_sched_anchor_target(openpete_psxtrace_current_record(), &target);
+    s_cd_at_anchor = 1;
+    cd_defer_tick(cpu, 0u);
+    s_cd_at_anchor = 0;
+}
+
+
 
 /* Polling-loop quanta off the schedule at counted polls: counted, not
  * delivered, until a guest cycle clock supplies their quantum. */
