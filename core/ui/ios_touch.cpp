@@ -259,7 +259,7 @@ void draw_label(ImDrawList* dl, const char* text, float cx, float cy, float h, f
                 const Stroke& s = g->s[si];
                 for (int k = 0; k < s.n; k++)
                     pts[k] = ImVec2(gx + s.p[k][0] * gw, y + s.p[k][1] * h);
-                dl->AddPolyline(pts, s.n, col, ImDrawFlags_RoundCornersAll, th);
+                dl->AddPolyline(pts, s.n, col, th, ImDrawFlags_RoundCornersAll);
             }
         }
     }
@@ -269,7 +269,7 @@ void draw_pill(ImDrawList* dl, const Rect& r, const char* label, bool down, floa
     const float h = r.y1 - r.y0;
     const ImVec2 p0(r.x0, r.y0), p1(r.x1, r.y1);
     dl->AddRectFilled(p0, p1, with_alpha(down ? IM_COL32(120, 84, 200, 230) : IM_COL32(26, 18, 52, 190), a), h * 0.5f);
-    dl->AddRect(p0, p1, with_alpha(kGoldRGB, a), h * 0.5f, 0, h * 0.07f);
+    dl->AddRect(p0, p1, with_alpha(kGoldRGB, a), h * 0.5f, h * 0.07f, 0);
     draw_label(dl, label, 0.5f * (r.x0 + r.x1), 0.5f * (r.y0 + r.y1), h * 0.46f, a);
 }
 
@@ -293,7 +293,7 @@ void draw_face(ImDrawList* dl, int b, bool down, float a) {
     } else if (b == B_CIRCLE) {
         dl->AddCircle(ImVec2(cx, cy), s * 1.05f, col, 28, th);
     } else if (b == B_SQUARE) {
-        dl->AddRect(ImVec2(cx - s, cy - s), ImVec2(cx + s, cy + s), col, 0.0f, 0, th);
+        dl->AddRect(ImVec2(cx - s, cy - s), ImVec2(cx + s, cy + s), col, 0.0f, th, 0);
     } else {
         const ImVec2 t0(cx, cy - s * 1.1f), t1(cx - s * 1.05f, cy + s * 0.8f), t2(cx + s * 1.05f, cy + s * 0.8f);
         dl->AddTriangle(t0, t1, t2, col, th);
