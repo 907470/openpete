@@ -61,8 +61,11 @@
 # the terrain cache (llvmpipe refuses the cache without FORCE, and
 # `--terrain-cache 0` turns it off). A forwarded `--sector-visibility filled`
 # or `auto` on Spyro 2 or 3 owes a `sector-filled:` exit row with an engaged
-# load window, else VACUOUS (exit 3). The sub-tick re-extract and the live
-# compose run only under a window: the windowed row covers them.
+# load window, else VACUOUS (exit 3). A forwarded `--runahead N` owes the
+# armed line, no disarm and at least one speculation, else VACUOUS (exit 3);
+# the reference's schedule refuses every rollback, so that leg checks
+# speculative execution against the reference. The sub-tick re-extract and
+# the live compose run only under a window: the windowed row covers them.
 # (Flags with values need the `--` separator so the value isn't mistaken
 #  for the trace path.)
 #
@@ -905,6 +908,31 @@ if [[ "$NATIVE_OWED" == 1 ]]; then
     fi
 else
     echo "[psx-oracle] native feed: none owed (--renderer psycross)"
+fi
+
+# Runahead engagement: a forwarded `--runahead N` (N > 0) owes the
+# `runahead: armed` line, no later `runahead: disarmed`, and at least one
+# speculation. Under the reference's schedule every in-memory state load is
+# refused, so no speculation is rolled back and each refusal line marks one
+# speculation whose VBLs became the run: the leg compares speculative
+# execution against the reference, not the committed timeline of a run that
+# rolls back. Zero refusals is VACUOUS (exit 3).
+RA_DEPTH=0
+for (( _i = 0; _i < ${#PASSTHRU[@]}; _i++ )); do
+    case "${PASSTHRU[$_i]}" in
+        --runahead)   RA_DEPTH="${PASSTHRU[$((_i + 1))]:-0}" ;;
+        --runahead=*) RA_DEPTH="${PASSTHRU[$_i]#--runahead=}" ;;
+    esac
+done
+if [[ "$RA_DEPTH" =~ ^[0-9]+$ && "$RA_DEPTH" -gt 0 ]]; then
+    RA_ARMED=$(grep -c 'runahead: armed: leading presentation by' "$LOG" || true)
+    RA_DISARMED=$(grep -c 'runahead: disarmed' "$LOG" || true)
+    RA_SPEC=$(grep -c 'in-memory state load refused' "$LOG" || true)
+    echo "[psx-oracle] runahead: depth=$RA_DEPTH armed=${RA_ARMED:-0} disarmed=${RA_DISARMED:-0} speculations=${RA_SPEC:-0} (rollbacks refused under the reference schedule)"
+    if [[ "${RA_ARMED:-0}" == 0 || "${RA_DISARMED:-0}" != 0 || "${RA_SPEC:-0}" == 0 ]]; then
+        echo "[psx-oracle] runahead: the leg ran no speculation; VACUOUS" >&2
+        [[ "$rc" == 0 ]] && rc=3
+    fi
 fi
 
 # Terrain-cache engagement: a leg that forces the cache on (the oracle runs

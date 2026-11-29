@@ -133,6 +133,7 @@ static int open_hash_log(host_session_t* S) OP_REQUIRES(sim)
         return -1;
     }
     gameplay_hash_log_emit_header(S->out.hash_log);
+    runahead_rows_arm();
     OPL_INFO_F("gameplay-hash-log", "FNV1a-64 over %zu state regions to %s",
                openpete_state_region_count, path);
     return 0;

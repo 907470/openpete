@@ -55,6 +55,9 @@
 #                                    that only surface deep into a movie.
 #     [--exclude=tas,...]            soak/full: comma list of BK2 stems to
 #                                    skip (default: tas,frame-time-test).
+#     [--runaheads=3]                (comma list of --runahead depths;
+#                                     one 4:3 default-fov cell per depth
+#                                     and scenario; "none" = no cell)
 #     [--keep-logs]                  (don't delete per-cell stdout)
 #     [--mod-scenario]               (Spyro 1) one more cell per scenario:
 #                                    4:3, default fov, with the hostctl-probe
@@ -79,6 +82,17 @@
 # the default scenario list. A scan row runs its baseline cell (4:3, default
 # fov) only: the scans read code and data, never the presentation knobs, so
 # the other cells would repeat the same verdict.
+#
+# Runahead: a runahead cell's committed timeline must equal the baseline's
+# row for row, frame and VBL columns included, so a VBL an adopted
+# speculation ran without its row, or a byte a speculative VBL leaves in
+# the committed state, fails it. The title scenario's runahead cell runs to
+# a per-game VBL limit past the attract demo's first level start and first
+# adopted speculation (spyro-1 and spyro-3 3800, spyro-2 4400) against a
+# baseline of the same length. A cell that never armed is BROKEN; the run
+# fails as VACUOUS when no runahead cell retired a led prediction
+# (OPENPETE_RA_PREDICT_CHECK=1). Each cell prints its prediction checks,
+# mismatches and adoptions.
 #
 # Native feed: every cell runs with OPENPETE_HEADLESS_NATIVE=1, so the
 # native renderer is up surfaceless and the game-side scene feeders run
@@ -126,6 +140,9 @@ MOD_SCENARIO=0
 FULL=0
 SOAK=0
 EXCLUDE_CSV="tas,frame-time-test"
+RUNAHEADS_CSV="3"
+RA_TITLE_FRAMES=3800
+[[ "$GAME" == spyro-2 ]] && RA_TITLE_FRAMES=4400
 BK2_STOP_ON_END=0
 SCENARIOS_GIVEN=0
 
@@ -140,11 +157,12 @@ for arg in "$@"; do
         --full)        FULL=1 ;;
         --soak)        SOAK=1 ;;
         --exclude=*)   EXCLUDE_CSV="${arg#--exclude=}" ;;
+        --runaheads=*) RUNAHEADS_CSV="${arg#--runaheads=}" ;;
         --keep-logs)   KEEP_LOGS=1 ;;
         --mod-scenario) MOD_SCENARIO=1 ;;
         --game|--game=*) ;;   # consumed by pg_parse_game above
         spyro-*)       ;;     # the two-word --game SLUG spelling
-        --help|-h)     sed -n '1,78p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --help|-h)     sed -n '2,109p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)             echo "unknown arg: $arg" >&2; exit 2 ;;
     esac
 done
@@ -217,11 +235,16 @@ mkdir -p "$OUT_DIR"
 IFS=',' read -ra ASPECTS   <<< "$ASPECTS_CSV"
 IFS=',' read -ra FOVS      <<< "$FOVS_CSV"
 IFS=',' read -ra SCENARIOS <<< "$SCENARIOS_CSV"
+RUNAHEADS=()
+[[ "$RUNAHEADS_CSV" != none ]] && IFS=',' read -ra RUNAHEADS <<< "$RUNAHEADS_CSV"
+for _d in "${RUNAHEADS[@]}"; do
+    [[ "$_d" =~ ^[1-9][0-9]*$ ]] || { echo "--runaheads: '$_d' is not a positive depth" >&2; exit 2; }
+done
 
-# Build a safe filename tag from a (scenario, aspect, fov[, mods]) tuple.
+# Build a safe filename tag from a (scenario, aspect, fov[, mods[, runahead]]) tuple.
 cell_tag() {
-    local scenario="$1" aspect="$2" fov="$3" mods="${4:-}"
-    echo "$scenario--${aspect/:/x}--fov-$fov${mods:+--mods}"
+    local scenario="$1" aspect="$2" fov="$3" mods="${4:-}" ra="${5:-}"
+    echo "$scenario--${aspect/:/x}--fov-$fov${mods:+--mods}${ra:+--ra-$ra}"
 }
 
 declare -i antipiracy_failures=0 scan_passes_total=0 scan_cells=0
@@ -293,18 +316,20 @@ check_antipiracy() {
 # Run a single cell. Writes hash csv to $OUT_DIR/h-<tag>.csv. Returns
 # 0 on successful run (exit code of openpete), nonzero otherwise.
 run_cell() {
-    local scenario="$1" aspect="$2" fov="$3" mods="${4:-}"
-    local tag; tag=$(cell_tag "$scenario" "$aspect" "$fov" "$mods")
+    local scenario="$1" aspect="$2" fov="$3" mods="${4:-}" ra="${5:-}" limit="${6:-}"
+    local tag; tag=$(cell_tag "$scenario" "$aspect" "$fov" "$mods" "$ra")${limit:+--vbl-$limit}
     local hash="$OUT_DIR/h-$tag.csv"
     local log="$OUT_DIR/log-$tag.txt"
     local frames="$FRAMES"
     [[ -n "${SCAN_ROWS[$scenario]:-}" ]] && frames="${SCAN_ROWS[$scenario]%% *}"
+    [[ -n "$limit" ]] && frames="$limit"
     local args=(--frame-limit "$frames"
                 --gameplay-hash-log "$hash"
                 --max-runtime-seconds 300)
     [[ "$aspect" != "4:3" ]] && args+=(--aspect "$aspect")
     [[ "$fov"    != "default" ]] && args+=(--fov "$fov")
     [[ -n "$mods" ]] && args+=(--mods-dir "$mods")
+    [[ -n "$ra" ]] && args+=(--runahead "$ra")
     if [[ "$scenario" != "title" ]]; then
         local bk2="$PG_BK2_DIR/$scenario.bk2"
         [[ -f "$bk2" ]] || { echo "missing bk2: $bk2" >&2; return 2; }
@@ -314,8 +339,11 @@ run_cell() {
     # pg_capture deletes the hash log before the run and asserts it after, so
     # a cell that failed to start cannot be compared against its predecessor's
     # file. The size test additionally rejects an empty one.
+    local saved_env=("${PG_CAPTURE_ENV[@]}")
+    [[ -n "$ra" ]] && PG_CAPTURE_ENV+=(OPENPETE_RA_PREDICT_CHECK=1)
     pg_capture "$log" "$hash" -- "${args[@]}"
     local rc=$?
+    PG_CAPTURE_ENV=("${saved_env[@]}")
     [[ -s "$hash" ]] || { echo "    cell $tag: openpete rc=$rc, no hash log produced" >&2; return 1; }
     check_antipiracy "$scenario" "$tag" "$log"
     check_native_feed "$tag" "$log" || return 1
@@ -340,6 +368,22 @@ if (( MOD_SCENARIO )); then
     echo hostctl-probe > "$MOD_DIR/enabled.txt"
 fi
 declare -i mod_rows_changed=0
+
+declare -i ra_checked_total=0
+
+# Check a runahead cell's engagement: armed. Prints the prediction checks,
+# mismatches and adoptions and adds the checks to ra_checked_total; returns
+# 1 when runahead never armed.
+check_runahead_cell() {
+    local log="$1" armed pc checked adopted
+    armed=$(grep -c 'runahead: armed: leading presentation by' "$log" || true)
+    pc=$(grep -o '\[ra-predict\] checked=[0-9]* mismatch=[0-9]*' "$log" | tail -1 || true)
+    checked=$(sed -n 's/.*checked=\([0-9]*\).*/\1/p' <<<"$pc")
+    adopted=$(grep -c 'adopted the led timeline' "$log" || true)
+    ra_checked_total+=${checked:-0}
+    echo "    runahead cell: armed=${armed:-0} ${pc:-no [ra-predict] line} adoptions=${adopted:-0}"
+    [[ "${armed:-0}" -gt 0 ]]
+}
 
 # Check the mod cell's probe summary: rows read back changed, none
 # unchanged. Prints the summary; returns 1 when VACUOUS or a row failed.
@@ -434,6 +478,29 @@ for scenario in "${SCENARIOS[@]}"; do
             compare_cell "$label" "$base_csv" "$OUT_DIR/h-$(cell_tag "$scenario" "4:3" "default" "$MOD_DIR").csv"
         fi
     fi
+    ra_limit=""; ra_base_csv="$base_csv"
+    if [[ "$scenario" == title && ${#RUNAHEADS[@]} -gt 0 ]]; then
+        ra_limit="$RA_TITLE_FRAMES"
+        ra_base_csv="$OUT_DIR/h-$(cell_tag "$scenario" "4:3" "default")--vbl-$ra_limit.csv"
+        if ! run_cell "$scenario" "4:3" "default" "" "" "$ra_limit"; then
+            broken_runs+=1
+            printf "  %-50s BROKEN (runahead baseline run failed)\n" "$scenario / 4:3 / default / VBL $ra_limit"
+        fi
+    fi
+    for ra in "${RUNAHEADS[@]}"; do
+        total_cells+=1
+        label="$scenario / 4:3 / default / runahead $ra${ra_limit:+ / VBL $ra_limit}"
+        tag=$(cell_tag "$scenario" "4:3" "default" "" "$ra")${ra_limit:+--vbl-$ra_limit}
+        if ! run_cell "$scenario" "4:3" "default" "" "$ra" "$ra_limit"; then
+            broken_runs+=1
+            printf "  %-50s BROKEN (run failed)\n" "$label"
+        elif ! check_runahead_cell "$OUT_DIR/log-$tag.txt"; then
+            broken_runs+=1
+            printf "  %-50s BROKEN (runahead never armed)\n" "$label"
+        else
+            compare_cell "$label" "$ra_base_csv" "$OUT_DIR/h-$tag.csv"
+        fi
+    done
     for aspect in "${ASPECTS[@]}"; do
         for fov in "${FOVS[@]}"; do
             [[ "$aspect" == "4:3" && "$fov" == "default" ]] && continue
@@ -484,6 +551,10 @@ if (( antipiracy_failures > 0 )); then
 fi
 if (( broken_runs > 0 )); then
     echo "[$mode_tag] FAIL: $broken_runs cell(s) BROKEN - see $OUT_DIR/log-*.txt" >&2
+    exit 1
+fi
+if (( ${#RUNAHEADS[@]} > 0 && ra_checked_total == 0 )); then
+    echo "[$mode_tag] FAIL: VACUOUS - no runahead cell retired a led prediction" >&2
     exit 1
 fi
 if (( rows_compared == 0 )); then

@@ -13,6 +13,7 @@
 #include "psxrt/psx_runtime.h"
 
 #include <stdint.h>
+#include <stdio.h>
 
 /** @brief Read OPENPETE_RA_PREDICT_CHECK once: the runahead prediction-exactness check level.
  *
@@ -107,7 +108,7 @@ int ra_note_owed(int owe, int owed);
  *        also set when the continuation leaves it.
  * @return 0 when parked at the site (the rollback may load), 1 when the
  *         speculation is adopted. */
-int ra_speculate_to_final(openpete_park_site_t site, int cap, int* left);
+int ra_speculate_to_final(openpete_park_site_t site, int cap, int* left) OP_REQUIRES(sim);
 
 /** @brief Log the end of a speculation that left gameplay or was adopted, count it, and commit an adopted one's card writes.
  * @param left Nonzero when the speculation left gameplay.
@@ -180,6 +181,20 @@ void runahead_check_predictions(void);
  * one that was adopted stays.
  * @return The outcome and whether the interp captures skip this tick. */
 runahead_lead_t runahead_lead(void) OP_REQUIRES(sim);
+
+/** @brief Keep a gameplay hash row of every state a speculation runs a VBL from, for runahead_kept_rows_emit; called when the hash log opens. */
+void runahead_rows_arm(void) OP_REQUIRES(sim);
+
+/** @brief Write the rows of the last speculation to the hash log when it stayed the timeline, then drop them.
+ *
+ * A speculation that is adopted, or whose rollback is refused, ran VBLs
+ * the committed iterations never ran; their rows (the committed tick and
+ * every speculative state before the head, whose row the iteration writes
+ * itself) go out before the iteration's row, so the log carries one row
+ * per VBL as without runahead.
+ * @param fp The hash log.
+ * @return The rows written. */
+int runahead_kept_rows_emit(FILE* fp) OP_REQUIRES(sim);
 
 /** @brief Roll an RA_SPECULATED lead back to the committed tick and recapture the committed interp regions from it.
  *

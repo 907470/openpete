@@ -152,7 +152,101 @@ int ra_note_owed(int owe, int owed) {
     return owe;
 }
 
-int ra_speculate_to_final(openpete_park_site_t site, int cap, int* left) {
+/* Runahead's state across iterations, on the sim thread. */
+static struct {
+    int n;                       /* the armed depth, 0 when disarmed */
+    openpete_state_mem_t* snap;  /* the per-tick snapshot, held while armed */
+    int owed;                    /* a snapshot is owed to the next final yield */
+    uint16_t pbits;              /* P1 pad bits of the previous speculation */
+    unsigned char pax[4];        /* P1 analog axes of the previous speculation */
+    int have;                    /* pbits and pax hold a previous speculation's input */
+    int anchored;                /* the speculation counts loop-anchor ticks */
+    uint32_t t0;                 /* the loop-anchor count at the speculation's start */
+} s_ra;
+
+/* Implemented in core/runtime/run.c. */
+extern uint64_t gameplay_hash_compute_ex(uint64_t* out_per_region);
+
+/* The gameplay hash rows of the states a speculation ran from, kept until
+ * it ends: a speculation that stays the timeline (adopted, or its rollback
+ * refused) owes the hash log one row per VBL it ran, as the committed
+ * iterations would have written; a rolled-back one owes none. Each row is
+ * frame, vbl, total, then one hash per region. */
+static struct {
+    int on;          /* the hash log is open */
+    int kept;        /* the last speculation stayed the timeline */
+    size_t width;    /* words per row */
+    int cap, n;      /* rows allocated, rows held */
+    uint64_t* rows;
+} s_ra_rows OP_GUARDED_BY(sim);
+
+/* Documented at the declaration in runahead.h. */
+void runahead_rows_arm(void) OP_REQUIRES(sim) { s_ra_rows.on = 1; }
+
+/** @brief Drop the held rows and the kept mark at the start of a speculation. */
+static void ra_rows_reset(void) OP_REQUIRES(sim) { s_ra_rows.n = 0; s_ra_rows.kept = 0; }
+
+/** @brief Hash the state in RAM into a held row, as host_tick_outputs would for a committed iteration ending at it.
+ *
+ * Called before each speculative VBL, so the rows are the committed tick
+ * and every speculative state but the last, which the iteration's own row
+ * hashes. A row past the allocation is dropped with an error, and the row
+ * count of the log then exposes it. */
+static void ra_rows_note(void) OP_REQUIRES(sim) {
+    if (!s_ra_rows.on) return;
+    if (!s_ra_rows.rows) {
+        s_ra_rows.width = 3u + openpete_state_region_count;
+        s_ra_rows.cap = 2 * (8 * s_ra.n + 16) + 2;
+        s_ra_rows.rows = (uint64_t*)calloc((size_t)s_ra_rows.cap * s_ra_rows.width, sizeof(uint64_t));
+        if (!s_ra_rows.rows) { s_ra_rows.on = 0; return; }
+    }
+    if (s_ra_rows.n >= s_ra_rows.cap) {
+        OPL_ERROR_F("runahead", "hash rows: speculation ran past %d VBLs; row f=%u dropped",
+                    s_ra_rows.cap, openpete_frame);
+        return;
+    }
+    uint64_t* r = s_ra_rows.rows + (size_t)s_ra_rows.n++ * s_ra_rows.width;
+    game_on_hash_emit(openpete_frame);
+    r[0] = openpete_frame;
+    r[1] = (uint64_t)(uint32_t)SDL_GetAtomicInt(&openpete_vbl);
+    r[2] = gameplay_hash_compute_ex(r + 3);
+}
+
+/* Documented at the declaration in runahead.h. */
+int runahead_kept_rows_emit(FILE* fp) OP_REQUIRES(sim) {
+    if (!s_ra_rows.kept) return 0;
+    const int n = s_ra_rows.n;
+    for (int i = 0; i < n; i++) {
+        const uint64_t* r = s_ra_rows.rows + (size_t)i * s_ra_rows.width;
+        gameplay_hash_log_emit(fp, (unsigned)r[0], (int)(uint32_t)r[1], r[2], r + 3);
+    }
+    ra_rows_reset();
+    return n;
+}
+
+/** @brief Run one speculative VBL: libpad's pad-buffer rewrite from the held sample, the game's pre-VBL hook, then the game fiber to its next yield.
+ *
+ * libpad rewrites the pad buffers at every VBLANK, so a value the game
+ * stores into its own buffer lasts one VBL on hardware (Spyro 2 and 3
+ * store 0x7F7F7F7F into the analog bytes of their pad buffer on every pad
+ * read; without the rewrite the next speculative tick reads it). A
+ * committed VBL gets that rewrite from PsyX_Pad_InternalPadUpdates in
+ * host_input_latch; a speculative VBL holds the committed VBL's input,
+ * which the override channel still carries, and gets the same call. With
+ * the override inactive (the legacy input A/B before its first stamp) the
+ * call would decode SDL on the sim thread, so the rewrite is skipped there,
+ * as on a fast-boot VBL. A row of every VBL run is kept while the hash log
+ * asks for them (ra_rows_note). */
+static void ra_run_vbl(void) OP_REQUIRES(sim) {
+    ra_rows_note();
+    if (g_PsyX_Pad_OverrideActive) PsyX_Pad_InternalPadUpdates();
+    game_on_frame_pre(&g_game.cpu, openpete_frame);
+    g_openpete_guest_running = 1;
+    openpete_fiber_switch(openpete_game_fiber);
+    g_openpete_guest_running = 0;
+}
+
+int ra_speculate_to_final(openpete_park_site_t site, int cap, int* left) OP_REQUIRES(sim) {
     if (openpete_park_site_matches(&site)) return 0;
     ra_count_deferral(1);
     if (openpete_yield_final) s_site_deferred[SITE_DEF_RUNAHEAD]++;
@@ -160,10 +254,7 @@ int ra_speculate_to_final(openpete_park_site_t site, int cap, int* left) {
                 "snapshot's park site", openpete_frame,
                 openpete_yield_final ? "at another park site" : "below an intermediate yield");
     for (int v = 0; v < cap && !(*left && openpete_yield_final); v++) {
-        game_on_frame_pre(&g_game.cpu, openpete_frame);
-        g_openpete_guest_running = 1;
-        openpete_fiber_switch(openpete_game_fiber);
-        g_openpete_guest_running = 0;
+        ra_run_vbl();
         if (!game_is_gameplay_live(&g_game.cpu)) *left = 1;
         if (openpete_park_site_matches(&site)) return 0;
     }
@@ -188,7 +279,6 @@ void ra_end_log(int left, int adopted) {
                    "its bound; adopted the led timeline through f=%u", openpete_frame);
 }
 
-
 /* Live runahead depth (dev overlay). Same dirty-flag shape: the host loop
  * re-arms at its top-of-iteration quiescent point - speculation is fully
  * contained inside one ticked iteration (save -> speculate -> restore), so
@@ -197,18 +287,6 @@ void ra_end_log(int left, int adopted) {
 static int s_runahead_req   = 0;
 static int s_runahead_dirty = 0;
 static SDL_AtomicInt s_runahead_live;   /* written by the host loop, read anywhere */
-
-/* Runahead's state across iterations, on the sim thread. */
-static struct {
-    int n;                       /* the armed depth, 0 when disarmed */
-    openpete_state_mem_t* snap;  /* the per-tick snapshot, held while armed */
-    int owed;                    /* a snapshot is owed to the next final yield */
-    uint16_t pbits;              /* P1 pad bits of the previous speculation */
-    unsigned char pax[4];        /* P1 analog axes of the previous speculation */
-    int have;                    /* pbits and pax hold a previous speculation's input */
-    int anchored;                /* the speculation counts loop-anchor ticks */
-    uint32_t t0;                 /* the loop-anchor count at the speculation's start */
-} s_ra;
 
 /* Documented at the declaration in run_internal.h. */
 void host_runahead_seed(const openpete_options_t* opts)
@@ -412,7 +490,7 @@ int openpete_draw_unseen(void) OP_REQUIRES(sim)
  * The anchor count at the start and the last yield's frame are kept for
  * openpete_draw_unseen.
  * @param left Set when the speculation left gameplay (a load, a cutscene). */
-static void ra_speculate_ticks(int* left)
+static void ra_speculate_ticks(int* left) OP_REQUIRES(sim)
 {
     s_ra.t0 = openpete_loop_anchor_ticks();
     s_ra.anchored = openpete_game_runtime()->loop_anchor_pc != 0u;
@@ -422,10 +500,7 @@ static void ra_speculate_ticks(int* left)
             openpete_loop_anchor_ticks() - s_ra.t0 >= (uint32_t)s_ra.n)
             break;
         unsigned bf = openpete_frame;
-        game_on_frame_pre(&g_game.cpu, openpete_frame);
-        g_openpete_guest_running = 1;
-        openpete_fiber_switch(openpete_game_fiber);
-        g_openpete_guest_running = 0;
+        ra_run_vbl();
         if (openpete_frame == bf) break;   /* safety */
         /* Speculation left gameplay (a load, a cutscene):
          * stop counting ticks. The rollback still loads when the
@@ -446,11 +521,12 @@ static void ra_speculate_ticks(int* left)
  * speculation that is not adopted restores them.
  * @param left Set when the speculation left gameplay.
  * @return Nonzero when the speculation was adopted as the timeline. */
-static int ra_speculate(int* left)
+static int ra_speculate(int* left) OP_REQUIRES(sim)
 {
     int      ra_pp    = openpete_present_pending;
     unsigned ra_prims = openpete_primitives_drawn;
     PsyX_SPUAL_Speculate(1, 0);
+    ra_rows_reset();
     openpete_speculative = 1;
     /* Speculated ticks run inside this VBL's bracket but are
      * not this VBL: their pad reads must not be measured
@@ -497,6 +573,8 @@ static void ra_end_away(int left, int adopted) OP_REQUIRES(sim)
         const int ra_rc = openpete_state_mem_load(s_ra.snap, &g_game.cpu, &ra_lf, 1);
         if (ra_rc == 0)
             openpete_frame_set(ra_lf);
+        else
+            s_ra_rows.kept = 1;
         ra_card_settle(ra_rc);
     }
     if (!left && !adopted) return;
@@ -536,6 +614,7 @@ runahead_lead_t runahead_lead(void) OP_REQUIRES(sim)
         ra_input_edge_update();
         runahead_check_predictions();
         ra_adopted = ra_speculate(&ra_left);
+        s_ra_rows.kept = ra_adopted;
         ra_speculated = true;
         host_trace_ra(HT_RA_SPECULATED);
     }
@@ -561,6 +640,7 @@ void runahead_settle(runahead_lead_t r) OP_REQUIRES(sim)
     unsigned ra_lf = openpete_frame;
     const int ra_rc = ra_snapshot_rollback(s_ra.snap, &g_game.cpu, &ra_lf);
     ra_card_settle(ra_rc);
+    s_ra_rows.kept = ra_rc != 0;
     if (ra_rc == 0) {
         openpete_frame_set(ra_lf);
         /* Committed-timeline regions (g_Camera): replace

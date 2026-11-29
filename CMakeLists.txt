@@ -2637,6 +2637,26 @@ if(OPENPETE_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/CMake
             ENVIRONMENT "OPENPETE_BIN=${_gbin}")
     endforeach()
 
+    # The runahead rows, Spyro 2 and 3: the full golden under --runahead 3.
+    # The reference's schedule refuses every in-memory state load, so no
+    # speculation rolls back and every speculative VBL is compared with the
+    # reference: the rows prove speculation exact (held input, libpad's
+    # per-VBL pad-buffer rewrite), not the committed timeline. VACUOUS when
+    # runahead never armed or ran no speculation (check_psx_oracle.sh).
+    foreach(_g spyro-2 spyro-3)
+        openpete_game_bin(${_g} _gbin _gargs)
+        add_test(NAME psx_oracle_runahead_${_g}
+                 COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tests/harness/check_psx_oracle.sh
+                         --game ${_g} -- --runahead 3)
+        set_tests_properties(psx_oracle_runahead_${_g} PROPERTIES
+            LABELS "slow;oracle;runahead"
+            RESOURCE_LOCK openpete_game
+            TIMEOUT 1800
+            SKIP_RETURN_CODE 64
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+            ENVIRONMENT "OPENPETE_BIN=${_gbin}")
+    endforeach()
+
     # Live controller input against DuckStation, one row per game: the
     # game's timed pad stream (tests/livepad/) through openpete's live input
     # path and through DuckStation's live mapping (-bk2-phys), Spyro's
