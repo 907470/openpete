@@ -752,7 +752,11 @@ void openpete_menu_get_layout(openpete_menu_layout_t* out) {
     /* Full-height, flush-left sidebar. Overlay space: x = window-height
      * fractions (0 = left window edge), y = [0,1] = the FULL window height
      * (window-relative, not the letterboxed game viewport). */
-    out->panel_x0 = 0.0f;  out->panel_x1 = 0.62f;
+    /* Flush with the safe area's left edge (0 except on iOS, where the rounded
+     * corner / notch would otherwise cut the panel and its text). */
+    float sl = 0.0f;
+    openpete_native_safe_area_overlay(&sl, NULL, NULL, NULL);
+    out->panel_x0 = sl;    out->panel_x1 = sl + 0.62f;
     out->panel_y0 = 0.0f;  out->panel_y1 = 1.0f;
     /* Fill a y for EVERY row the draw loop will visit (row_count), capped only
      * by the row_y array's real capacity. */
@@ -802,8 +806,8 @@ void openpete_menu_get_layout(openpete_menu_layout_t* out) {
     /* Split point (labels right-align to label_x, values left-align at value_x).
      * Kept left of centre - reduces the left padding and gives the widest row's
      * value ("EXTENDED") room before the right border. */
-    out->label_x = 0.300f;   /* label RIGHT-edge column */
-    out->value_x = 0.335f;   /* value LEFT column        */
+    out->label_x = sl + 0.300f;   /* label RIGHT-edge column */
+    out->value_x = sl + 0.335f;   /* value LEFT column        */
     /* Close glyph: a square in the panel's top-right corner, above the
      * title's line and clear of its right end, so it reads as a corner
      * button rather than a superscript on the title. */
