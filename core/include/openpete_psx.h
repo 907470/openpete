@@ -315,6 +315,9 @@ uint16_t openpete_psx_root_counter2(void);
  * openpete_psx_set_diag_cpu. */
 void openpete_psx_install_crash_handler(void);
 
+/** @brief Copy pc, ra, sp, v0, a0, a1, s0, s1 of the diag CPUState into out[8]; 1 when registered. */
+int openpete_psx_diag_regs(uint32_t out[8]);
+
 /** @brief Fault the calling thread when OPENPETE_CRASH_TEST asks for it, to exercise the crash path.
  *
  * "segv" stores through a null pointer; "overflow" recurses with a 4 KiB

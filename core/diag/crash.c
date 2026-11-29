@@ -110,6 +110,20 @@ static CPUState* g_diag_cpu = NULL;
  * @param cpu The game's CPUState; NULL prints "(no CPUState registered)". */
 void openpete_psx_set_diag_cpu(CPUState* cpu) { g_diag_cpu = cpu; }
 
+/** @brief Copy a few guest registers of the registered CPUState for a diagnostic log line.
+ *
+ * Racy by design (the sim thread keeps running); only meant to show where a
+ * stuck game is spinning.
+ * @param out Receives pc, ra, sp, v0, a0, a1, s0, s1 (8 words).
+ * @return 1 when a CPUState is registered. */
+int openpete_psx_diag_regs(uint32_t out[8]) {
+    const CPUState* c = g_diag_cpu;
+    if (!c) return 0;
+    out[0] = c->pc; out[1] = c->ra; out[2] = c->sp; out[3] = c->v0;
+    out[4] = c->a0; out[5] = c->a1; out[6] = c->s0; out[7] = c->s1;
+    return 1;
+}
+
 /** @brief Append the guest registers of the registered CPUState and the mod whose override chain was executing. */
 static void rep_guest_state(void) {
     const CPUState* c = g_diag_cpu;

@@ -6177,6 +6177,20 @@ static int run_host_loop(const openpete_options_t* opts) {
                            "frame=%u prims_last=%u elapsed_ms=%llu",
                            openpete_frame, openpete_primitives_drawn,
                            (unsigned long long)(SDL_GetTicks() - start));
+                /* A game that stops drawing is either between scenes or stuck:
+                 * name where the guest is, so a log can tell the two apart. */
+                static int s_idle_samples = 0;
+                if (openpete_primitives_drawn == 0u) {
+                    if (++s_idle_samples >= 3 && (s_idle_samples & 3) == 3) {
+                        uint32_t r[8];
+                        if (openpete_psx_diag_regs(r))
+                            OPL_WARN_F("loop",
+                                       "idle %d samples: pc=%08X ra=%08X sp=%08X v0=%08X "
+                                       "a0=%08X a1=%08X s0=%08X s1=%08X",
+                                       s_idle_samples, r[0], r[1], r[2], r[3],
+                                       r[4], r[5], r[6], r[7]);
+                    }
+                } else s_idle_samples = 0;
             }
             openpete_primitives_drawn = 0u;
         }
