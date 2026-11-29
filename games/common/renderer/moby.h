@@ -100,6 +100,15 @@ int moby_native_late_active(void);
  * @return 1 when the record is left out, else 0. */
 int moby_native_late_spawned(uint32_t moby);
 
+/** @brief Whether a late present leaves a moby's drop-shadow out because the moby first appeared in tick N's capture; counts the deferral.
+ *
+ * The verdict moby_native_late_spawned takes for the moby's own record, for
+ * the shadow walk, which runs outside the moby pass: the caller passes only
+ * presents the late switch covers.
+ * @param moby The shadow's moby.
+ * @return 1 when the shadow is left out, else 0. */
+int moby_native_late_shadow_spawned(uint32_t moby) OP_REQUIRES(sim);
+
 /** @brief Whether a late present replays a previous-queue record whose moby tick N's capture evicted, staging the moby's bytes at that state.
  *
  * The moby's span is staged in the sub-tick view and overwritten with the

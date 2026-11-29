@@ -19599,6 +19599,8 @@ static int moby_late_staged(uint32_t moby) {
 /* Since startup: late presents, records left out as spawns, despawned records
  * replayed, and despawned records refused (no span could be staged). */
 static unsigned long s_late_presents, s_late_deferred, s_late_ghosts, s_late_refused;
+/* Moby drop-shadows a late present left out with their spawned moby, since startup. */
+static unsigned long s_late_shadow_deferred OP_GUARDED_BY(sim);
 /* Late presents whose set differs from tick N's, and the two counts as the
  * present began, which set_late(0) compares against. */
 static unsigned long s_late_changed, s_late_mark_d, s_late_mark_g;
@@ -19607,9 +19609,10 @@ static unsigned long s_late_changed, s_late_mark_d, s_late_mark_g;
 static void moby_late_report(void) {
     OP_ROLE_ASSERT(sim);
     fprintf(stderr, "[late-switch] kind=moby presents=%lu changed=%lu deferred=%lu held=%lu refused=%lu "
-                    "evdrop=%lu reborn=%lu\n",
+                    "evdrop=%lu reborn=%lu shadow_deferred=%lu\n",
             s_late_presents, s_late_changed, s_late_deferred, s_late_ghosts, s_late_refused,
-            openpete_interp_objs_evicted_dropped(), openpete_interp_objs_reborn_count());
+            openpete_interp_objs_evicted_dropped(), openpete_interp_objs_reborn_count(),
+            s_late_shadow_deferred);
 }
 
 /** @brief Whether OPENPETE_LATE_CENSUS is set to a nonzero value, read once; registers the exit report.
@@ -19638,10 +19641,23 @@ void moby_native_set_late(int on) {
 
 int moby_native_late_active(void) { return s_late && !s_rec_ref_prev; }
 
+/** @brief Whether @p moby's interp entry first appeared in tick N's capture: a spawn, or a record the store restarted as one.
+ *
+ * @param moby The Moby address.
+ * @return 1 when it did, else 0. */
+static int moby_spawned_in_newest_capture(uint32_t moby) {
+    return moby >= 0x80000000u && openpete_interp_objs_spawned_last_tick(moby_interp_find(moby));
+}
+
 int moby_native_late_spawned(uint32_t moby) {
-    if (!s_late || s_late_ghost_pass || s_rec_ref_prev || moby < 0x80000000u) return 0;
-    if (!openpete_interp_objs_spawned_last_tick(moby_interp_find(moby))) return 0;
+    if (!s_late || s_late_ghost_pass || s_rec_ref_prev || !moby_spawned_in_newest_capture(moby)) return 0;
     s_late_deferred++;
+    return 1;
+}
+
+int moby_native_late_shadow_spawned(uint32_t moby) OP_REQUIRES(sim) {
+    if (!moby_spawned_in_newest_capture(moby)) return 0;
+    s_late_shadow_deferred++;
     return 1;
 }
 

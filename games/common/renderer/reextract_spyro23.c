@@ -701,7 +701,7 @@ static void game_reextract_body(void* cpu_v) {
     RX_CENSUS_STEP("player");
     shadow_replay_prev_list(hold);
     { OP_PROF_ACCUM_SCOPE("rex.shadow");
-      shadow_reextract(cpu);          /* drop-shadows under mobys */ }
+      shadow_reextract(cpu, late);    /* drop-shadows under mobys */ }
     shadow_replay_prev_list(0);
     RX_CENSUS_STEP("shadow");
     particles_replay_prev(hold || late);

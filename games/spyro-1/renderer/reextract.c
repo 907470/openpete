@@ -22,7 +22,7 @@
 #include "renderer/render_paths.h"  /* canon-drawn mask (load-window census) */
 #include "interp_regions.h"   /* game_interp_moby_key */
 #include "renderer/cut_guard.h"        /* the shared camera-cut guard and its census */
-#include "renderer/shadow.h"           /* shadow_replay_prev_list */
+#include "renderer/shadow.h"           /* shadow_reextract, shadow_replay_prev_list */
 #include "renderer/flame.h"          /* the shared fire-breath producer + its bracket */
 
 #include <math.h>
@@ -2699,7 +2699,7 @@ static void game_reextract_body(void* cpu_v) {
     if (pt_on) { pt_t1 = openpete_phase_now_us(); openpete_phase_add(OPPT_REX_MOBY, pt_t1 - pt_t0); pt_t0 = pt_t1; }
     shadow_replay_prev_list(cam_hold);
     { OP_PROF_ACCUM_SCOPE("rex.shadow");
-      shadow_reextract(cpu);         /* drop-shadows under mobys (Spyro's: the record loop below) */ }
+      shadow_reextract(cpu, 0);      /* drop-shadows under mobys; no late switch (Spyro's: the record loop below) */ }
     shadow_replay_prev_list(0);
     if (pt_on) { pt_t1 = openpete_phase_now_us(); openpete_phase_add(OPPT_REX_SHADOW, pt_t1 - pt_t0); }
     /* The moby + shadow feeders have now consumed the FULL regular cull records;

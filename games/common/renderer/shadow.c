@@ -170,6 +170,8 @@ static void shadow_list_read(CPUState* cpu, uint32_t list_end) {
 
 /* The list a held present walks (cut_held_set_pick), or -1 outside a hold. */
 static int s_list_held = -1;
+/* 1 while shadow_reextract walks a late present (the late switch), else 0. */
+static int s_shadow_late OP_GUARDED_BY(sim);
 
 /** @brief Latches the drawn-moby list base and copies the list records.
  *
@@ -969,9 +971,10 @@ static void shadow_record_project(CPUState* cpu, const shadow_walk* w, const sha
 
 /** @brief Admits one list record by the game's integer verdict and projects its drawn shadow in float.
  *
- * A record is rejected when its moby lies outside the first 8 MiB, its
- * ground word is zero (shadow_entry_world), or shadow_record_verdict rejects
- * it. The verdict reads the tick's own camera and moby words, so a sub-tick
+ * A record is rejected when its moby lies outside the first 8 MiB, when a
+ * late present leaves its moby out as new in tick N's capture
+ * (moby_native_late_shadow_spawned), when its ground word is zero
+ * (shadow_entry_world), or when shadow_record_verdict rejects it. The verdict reads the tick's own camera and moby words, so a sub-tick
  * present admits the set the tick admitted; the drawn points are
  * shadow_record_project under the view's camera and the entry's pose.
  * @param cpu The guest CPU state, read only.
@@ -980,9 +983,10 @@ static void shadow_record_project(CPUState* cpu, const shadow_walk* w, const sha
  * @param f Receives the projected points and the integer slots when admitted.
  * @return 1 when the shadow is drawn, else 0. */
 static int shadow_record_admit(CPUState* cpu, const shadow_walk* w, const shadow_list_rec* rec,
-                               shadow_fan_pts* f) {
+                               shadow_fan_pts* f) OP_REQUIRES(sim) {
     const uint32_t mob = rec->moby;
     if (mob < 0x80000000u || mob >= 0x80800000u) return 0;
+    if (s_shadow_late && moby_native_late_shadow_spawned(mob)) return 0;
     shadow_entry_pose ep;
     if (!shadow_entry_world(cpu, w->v, mob, game_layout.shadow.moby_pos,
                             game_layout.shadow.moby_ground, &ep)) return 0;
@@ -1701,9 +1705,11 @@ static int on_moby_shadows(CPUState* cpu, uint32_t addr) {
 }
 
 /* Sub-tick moby drop-shadow re-extract; see shadow.h. */
-void shadow_reextract(CPUState* cpu) OP_REQUIRES(sim) {
+void shadow_reextract(CPUState* cpu, int late) OP_REQUIRES(sim) {
     if (!hook_reextract_ready_held(RP_MOBY_SHADOW, s_list_held)) return;
+    s_shadow_late = late != 0;
     shadow_moby_feed_native(cpu, NULL);
+    s_shadow_late = 0;
 }
 
 int shadow_replay_prev_list(int on) {

@@ -327,14 +327,20 @@ static void entry_roll(openpete_interp_obj_t* e) {
     e->curr_ns      = objs_tick_stamp();
 }
 
-/** @brief Restart a never-rolled entry whose curr was not shown as a fresh spawn at this tick, counting it.
+/** @brief Restart an entry whose curr was not shown as a fresh spawn at this tick, counting it.
  *
  * Applies to a record spawned at a parking pose and changed into a shown
  * state, so no channel pairs from the unshown pose; a change between two
  * unshown states rolls instead, so the pair is there when the record is
- * first shown unchanged.
+ * first shown unchanged. Applies also to a record the game's draw gate hid on
+ * the tick before (curr_gated), whose previous states are dropped: the game
+ * drew none of them on that tick.
  * @param e The tracked entry. */
 static void entry_unshown_replace(openpete_interp_obj_t* e) {
+    e->have_prev    = 0;
+    e->have_prev2   = 0;
+    e->prev_unshown = 0;
+    e->prev_serial_off = 0;
     e->curr_ns = objs_tick_stamp();
     s_unshown_replaced++;
     if (openpete_interp_objs_keylog())
@@ -351,6 +357,8 @@ int openpete_interp_objs_capture_serial(uint32_t key, const void* data, uint32_t
     if (key == 0 || !data) return 0;
     if (!objs_alloc()) return 0;
     if (len > BLOB) len = BLOB;
+    const uint8_t gated = shown == OPENPETE_INTERP_OBJ_GATED;
+    if (gated) shown = 0;
     if (serial_off + 4u > len) serial_off = 0u;   /* no room for the word: no serial */
 
     int found;
@@ -385,10 +393,11 @@ int openpete_interp_objs_capture_serial(uint32_t key, const void* data, uint32_t
          * now been drawn, so a later change pairs from it (rolls) rather
          * than replacing it as an unshown spawn's curr. */
         if (shown) e->curr_unshown = 0;
+        e->curr_gated   = gated;
         e->seen         = 1;
         e->curr_seen_ns = objs_tick_stamp();
         return 0;                     /* unchanged - keep prev/curr + their roll timestamps */
-    } else if (shown && !e->have_prev && e->curr_unshown) {
+    } else if (shown && (e->curr_gated || (!e->have_prev && e->curr_unshown))) {
         entry_unshown_replace(e);
         replaced = 1;
     } else {
@@ -398,6 +407,7 @@ int openpete_interp_objs_capture_serial(uint32_t key, const void* data, uint32_t
     e->blob_len     = (uint16_t)len;
     e->curr_serial_off = (uint16_t)serial_off;
     e->curr_unshown = shown ? 0 : 1;
+    e->curr_gated   = gated;
     e->seen         = 1;
     e->curr_seen_ns = e->curr_ns;
     return replaced;

@@ -68,6 +68,7 @@ typedef struct {
                           * the linear prev->curr lerp. */
     uint8_t  curr_unshown;  /* 1 iff no tick that captured curr's state showed the record */
     uint8_t  prev_unshown;  /* curr_unshown of the state prev holds, copied when curr rolls into prev */
+    uint8_t  curr_gated;    /* 1 iff the latest capture was OPENPETE_INTERP_OBJ_GATED */
     uint16_t blob_len;   /* valid bytes in prev/curr/prev2 (<= the registered size) */
     uint16_t curr_serial_off;  /* offset of the serial word the capture declared in curr, 0 = none */
     uint16_t prev_serial_off;  /* curr_serial_off of the state prev holds, copied when curr rolls into prev */
@@ -157,6 +158,10 @@ void openpete_interp_objs_begin_tick(void);
  * @param len Bytes to record, clamped to the registered blob size. */
 void openpete_interp_objs_capture(uint32_t key, const void* data, uint32_t len);
 
+/* The capture's shown value for a record the game itself hid on the tick: its
+ * own draw gate made the cull skip it whatever the view. Not shown. */
+#define OPENPETE_INTERP_OBJ_GATED 2
+
 /** @brief Record object @p key's current blob, with whether the record was shown on this tick.
  *
  * openpete_interp_objs_capture with @p shown 1. With @p shown 0 the entry
@@ -168,12 +173,17 @@ void openpete_interp_objs_capture(uint32_t key, const void* data, uint32_t len);
  * placed into view on a later tick pairs from its placed state, so every
  * channel snaps on its first shown tick as on a spawn. A spawn shown on its
  * spawn tick, and a change between two unshown states, roll as before; a
- * roll copies curr_unshown into prev_unshown.
+ * roll copies curr_unshown into prev_unshown. A changed blob with @p shown 1
+ * on an entry whose latest capture was OPENPETE_INTERP_OBJ_GATED restarts
+ * the entry as a spawn at this tick (have_prev 0): the game drew nothing for
+ * the record on the tick before, so no state it held then is paired from.
  * @param key Object identity; 0 is ignored.
  * @param data Blob source; NULL is ignored.
  * @param len Bytes to record, clamped to the registered blob size.
- * @param shown 1 when the record was drawn on this tick, else 0.
- * @return 1 when the blob replaced an unshown spawn's curr, else 0. */
+ * @param shown 1 when the record was drawn on this tick, OPENPETE_INTERP_OBJ_GATED
+ *              when the game's draw gate hid it, else 0.
+ * @return 1 when the blob replaced an unshown spawn's curr or restarted a
+ *         gated record, else 0. */
 int openpete_interp_objs_capture_shown(uint32_t key, const void* data, uint32_t len, int shown);
 
 /** @brief Record object @p key's current blob, whose 4 bytes at @p serial_off name the record the key holds.
@@ -191,10 +201,12 @@ int openpete_interp_objs_capture_shown(uint32_t key, const void* data, uint32_t 
  * @param key Object identity; 0 is ignored.
  * @param data The object's current bytes.
  * @param len Bytes to record, clamped to the registered blob size.
- * @param shown Nonzero when the record was shown on this tick.
+ * @param shown 1 when the record was shown on this tick, OPENPETE_INTERP_OBJ_GATED
+ *              when the game's draw gate hid it, else 0.
  * @param serial_off Offset of the record's serial word in the blob, or 0.
  * @param respawn Nonzero to make a changed serial a despawn and a spawn.
- * @return 1 when the blob replaced an unshown spawn's curr, else 0. */
+ * @return 1 when the blob replaced an unshown spawn's curr or restarted a
+ *         gated record, else 0. */
 int openpete_interp_objs_capture_serial(uint32_t key, const void* data, uint32_t len, int shown,
                                         uint32_t serial_off, int respawn);
 

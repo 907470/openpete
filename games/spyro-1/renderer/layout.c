@@ -323,6 +323,9 @@ const game_layout_t spyro1_game_layout = {
         .colour_off   = 0u,               /* no per-moby colour word */
         .size_off     = offsetof(Moby, m_ScaleOverride),
         .drawn_off    = offsetof(Moby, m_WasDrawn),
+        /* No draw gate: a zero m_RenderRadius still leaves a 0x200 box for a
+         * moby drawn the tick before (r_moby.s:53-60, the m_WasDrawn bit). */
+        .draw_gate_off = 0u,
         /* No distance bound (jump_bound 0): Sparx (class 120) closes on
          * Spyro in steps of up to about 49000 units a tick while respawned
          * and relocated mobys jump as little as about 900, so no bound

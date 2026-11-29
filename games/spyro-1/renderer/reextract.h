@@ -86,8 +86,7 @@ void portal_reextract(struct CPUState* cpu, double alpha, int interp_on, int hol
  * Pairs every portal_reextract; canonical renders see no held set. */
 void portal_reextract_leave(void);
 /* terrain_reextract, terrain_native_topdown_pose, terrain_native_sweep_pose:
- * renderer/terrain.h (the shared feeder). */
-void shadow_reextract(struct CPUState* cpu) OP_REQUIRES(sim);
+ * renderer/terrain.h (the shared feeder); shadow_reextract: renderer/shadow.h. */
 /** @brief Feeds the Spyro silhouette shadow of one shadow record for a sub-tick present.
  *
  * The record loop of the sub-tick re-extract calls it once per record with

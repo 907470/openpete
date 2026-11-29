@@ -424,8 +424,12 @@ static int moby_reuse_spawn_on(void) {
  * view drew it (a cull record or a reveal admission of the tick: the widened
  * view and extended LOD draw mobys the 4:3 cull leaves undrawn), so a spawn
  * parked unshown by both and placed into view on a later tick snaps on its
- * first shown tick. When the layout names a moby allocator and the store's
- * blob has room, the slot's allocation serial (moby_slot_serial) follows the
+ * first shown tick. A record neither drew whose draw gate byte
+ * (game_layout.moby.draw_gate_off) is zero is captured as
+ * OPENPETE_INTERP_OBJ_GATED: the game hid it whatever the view, so the store
+ * restarts it as a spawn on its first shown change rather than pairing that
+ * change with the state it held while hidden. When the layout names a moby
+ * allocator and the store's blob has room, the slot's allocation serial (moby_slot_serial) follows the
  * record's bytes and is declared to the store at that offset, and, where the
  * layout sets alloc_respawn, a serial other
  * than the tracked one's makes the capture a despawn of the tracked record and
@@ -441,7 +445,9 @@ static int moby_reuse_spawn_on(void) {
 static void capture_moby_shown(uint32_t m, const uint8_t* host, const void* src, uint32_t blob,
                                uint32_t key, int view) {
     const int native = view && view_set_has(m);
-    const int shown  = host[game_layout.moby.drawn_off] != 0 || native;
+    const uint32_t gate = game_layout.moby.draw_gate_off;
+    int shown = host[game_layout.moby.drawn_off] != 0 || native;
+    if (!shown && gate && gate < blob && host[gate] == 0) shown = OPENPETE_INTERP_OBJ_GATED;
     uint8_t buf[256];
     uint32_t len = blob, serial_off = 0u;
     if (moby_serial_enabled() && blob + 4u <= openpete_interp_objs_blob_bytes() && blob + 4u <= sizeof buf) {
