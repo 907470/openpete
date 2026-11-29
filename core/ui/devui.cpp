@@ -41,6 +41,7 @@ extern "C" {
 #include "openpete_config.h"
 #include "openpete_log.h"
 #include "openpete_menu.h"
+#include "openpete_ios_touch.h"
 #include "openpete_mods.h"
 #include "openpete_mod_ui.h"
 
@@ -1457,6 +1458,7 @@ int openpete_devui_frame_wanted(void)
     if (!s_inited) return 0;
     if (s_open) return 1;
     if (openpete_fillpick_active()) return 1;
+    if (openpete_ios_touch_ui_wanted()) return 1;
     return openpete_mods_ui_always_count() > 0 ? 1 : 0;
 }
 
@@ -1475,7 +1477,8 @@ void openpete_devui_render(struct rhi_device *dev)
 
     bool fillpick = openpete_fillpick_active() != 0;
     const int always_n = openpete_mods_ui_always_count();
-    if (!s_open && !fillpick && always_n == 0) { devui_publish_none(); return; }
+    const bool touch_ui = openpete_ios_touch_ui_wanted() != 0;
+    if (!s_open && !fillpick && always_n == 0 && !touch_ui) { devui_publish_none(); return; }
     if (dev != s_dev) { devui_publish_none(); return; }
     void *cb = rhi_current_command_buffer(dev);
     if (!cb) { devui_publish_none(); return; }
@@ -1521,6 +1524,7 @@ void openpete_devui_render(struct rhi_device *dev)
     ImGui::NewFrame();
     if (s_open) draw_panel();
     if (always_n > 0) draw_always_sections();
+    if (touch_ui) openpete_ios_touch_ui_draw();
     if (fillpick) { draw_fillpick_crosshair(); draw_fillpick_panel(); }
     ImGui::Render();
     devui_publish_io_wants();

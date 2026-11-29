@@ -13,6 +13,7 @@
 #include "game_extras.h"
 #include "openpete_mods.h"
 #include "openpete_native_render.h"
+#include "openpete_ios_touch.h"
 #include "recomp_attach.h"
 #include "mods/mod_wad_overlay.h"
 
@@ -336,9 +337,7 @@ int main(int argc, char** argv) {
     /* ...and the draw service's text rasterizer (Spyro's 3D gold
      * text-moby glyphs - the same font as the FPS overlay). */
     openpete_mods_draw_set_text_fn(text_moby_native_mod_emit);
-#if defined(__APPLE__) && TARGET_OS_IOS
-    openpete_ios_touch_install();   /* on-screen MENU button */
-#endif
+    openpete_ios_touch_install();   /* on-screen controller + MENU button (iOS only) */
     /* ...and the content registries' game ops (moby classes, level slots). */
     spyro1_moby_ops_register();
     spyro1_level_ops_register();

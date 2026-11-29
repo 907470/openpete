@@ -5384,7 +5384,10 @@ static void update_layout(void)
     float chx = 1.0f / (float)np;
     float cell_cx = -1.0f + chx;
 #if defined(__APPLE__) && TARGET_OS_IOS
-    if (s_nr.window) {
+    /* Off by default: the picture runs edge to edge. OPENPETE_SAFE_AREA_VIEW=1
+     * letterboxes it into the safe area instead. The overlays always stay inside. */
+    if (s_nr.window && SDL_getenv("OPENPETE_SAFE_AREA_VIEW") &&
+        SDL_getenv("OPENPETE_SAFE_AREA_VIEW")[0] == '1') {
         SDL_Rect sa; int pw = 0, ph = 0;
         if (SDL_GetWindowSafeArea(s_nr.window, &sa) &&
             SDL_GetWindowSize(s_nr.window, &pw, &ph) && pw > 0 && sa.w > 0 && sa.w <= pw) {
