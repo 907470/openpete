@@ -2458,6 +2458,17 @@ if(OPENPETE_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/CMake
                 SKIP_RETURN_CODE 64
                 WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
         endforeach()
+        # The message panel under long text (check_launcher.py error-text):
+        # 78 windowed runs in series.
+        add_test(NAME launcher_error-text
+                 COMMAND ${Python3_EXECUTABLE}
+                         ${CMAKE_CURRENT_SOURCE_DIR}/tests/harness/check_launcher.py
+                         error-text --build-dir ${CMAKE_BINARY_DIR})
+        set_tests_properties(launcher_error-text PROPERTIES
+            LABELS "launcher"
+            TIMEOUT 1800
+            SKIP_RETURN_CODE 64
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
         # The launcher's flow checks (tests/harness/check_launcher_flow.py):
         # start-up time, the pick's resolved options, the multi-install dump,
         # the launcher asset cache and its box picture, the quit during work, and the job runner's module cases, which

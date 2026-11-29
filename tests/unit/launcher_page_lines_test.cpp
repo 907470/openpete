@@ -8,13 +8,16 @@
  * and at each supported window, with 1, 2 and 3 boxes, every chip stays
  * inside the window; a serial's chip lies below the lowest frame of the grown
  * box, within its box's width, and above the corner chips' row; the hint's
- * chip is clear of both corner chips. Each row's rects are printed. */
+ * chip is clear of both corner chips. Each row's rects are printed. The row
+ * raised for the message panel (row_fit): its lowest frame meets the limit,
+ * its top and centre column stay put. */
 #include "launcher_internal.h"
 #include "launcher_page_layout.h"
 
 #include "imgui.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -129,6 +132,25 @@ void check_fit(float W, float H, size_t n, bool print) {
            (double)right.x);
 }
 
+/** @brief Check the row raised for the message panel (row_fit, box_rects' row scale): at each limit the scaled row's lowest frame lies at or above it, its top stays at the unscaled row's top and its centre column, and a limit below the row leaves it at its own size.
+ *
+ * @param W The window width.
+ * @param H The window height. */
+void check_row_fit(float W, float H) {
+    const std::string at = std::to_string((int)W) + "x" + std::to_string((int)H) + " row fit: ";
+    const Rect r0 = box_rects(3, W, H)[0];
+    const float top = reach_top(r0), bottom = frame_bottom(r0);
+    check(row_fit(3, W, H, H) == 1.0f && row_fit(3, W, H, bottom) == 1.0f, at + "an unconstrained row scales");
+    for (float frac : {0.55f, 0.65f, 0.75f}) {
+        const float limit = frac * H, k = row_fit(3, W, H, limit);
+        const std::vector<Rect> r = box_rects(3, W, H, k);
+        check(frame_bottom(r[0]) <= limit + 0.01f, at + "the lowest frame passes the limit");
+        check(k == kRowMin || frame_bottom(r[0]) >= limit - 0.01f, at + "the row is smaller than the limit needs");
+        check(std::fabs(reach_top(r[0]) - top) < 0.01f, at + "the row's top moves");
+        check(std::fabs(r[0].x + r[2].x + r[2].w - W) < 0.01f, at + "the row leaves the centre column");
+    }
+}
+
 }  // namespace
 
 /** @brief Run the text and fit checks.
@@ -148,6 +170,8 @@ int main() {
                                    {2560, 1080}, {2560, 1440}, {3840, 2160}};
     for (const auto& s : sizes)
         for (size_t n = 1; n <= 3; n++) check_fit((float)s[0], (float)s[1], n, n == 3);
+    for (const auto& s : sizes) check_row_fit((float)s[0], (float)s[1]);
+    check_row_fit(960.0f, 540.0f);
     ImGui::EndFrame();
     ImGui::DestroyContext();
     printf("launcher_page_lines_test: %s\n", g_bad ? "FAIL" : "PASS");

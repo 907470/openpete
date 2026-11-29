@@ -36,7 +36,12 @@
 // <base>.<screen>.json (launcher_manifest.cpp). The contrast check's harness
 // variables: OPENPETE_LAUNCHER_CLEAR=r,g,b replaces the clear colour, and
 // OPENPETE_LAUNCHER_TEXT_HIDE=1 draws imgui's output at alpha 0, so a shot
-// holds the background and the shape pass alone.
+// holds the background and the shape pass alone. The panel shot is the first
+// frame drawing the message panel at full dome cover with the page settled
+// (launcher_page_animating), or under OPENPETE_LAUNCHER_PANEL_SHOT=first the
+// first settled frame drawing it.
+// OPENPETE_LAUNCHER_ERROR_INJECT=<surface>:<text> raises a message of that
+// text on a panel surface (launcher_panel_inject, launcher_panel_inject_refusal).
 #include "launcher_internal.h"
 #include "openpete_env_rows.h"
 #include "openpete_thread_roles.h"
@@ -127,6 +132,7 @@ struct State {
     bool have_progress = false;
     bool fail_deferred = false;  /* the device failed; its message waits for the next open */
     bool panel_only = false;     /* the page draws the message panel and no box (openpete_launcher_refuse) */
+    bool error_injected = false; /* the harness's injected message was raised (launcher_panel_inject) */
     bool no_precompile = false;  /* the window opens without the pipeline precompile */
     std::string fail_why;        /* the deferred message's reason */
     Uint32 wake_event = 0;       /* posted by the scan worker when it returns */
@@ -469,7 +475,8 @@ void draw_view(void* ud) {
     } else {
         if (!s.panel_only) {
             v.mods_pressed = launcher_mods_chip_draw(f.scale, v.mods_focus);
-            v.activated = launcher_page_draw(v.entry_games, v.count, v.focus, &v.hovered);
+            v.activated = launcher_page_draw(v.entry_games, v.count, v.focus, &v.hovered,
+                                             launcher_panel_row_limit(f.scale));
             launcher_page_lines_draw(v.entry_games, v.count, f.scale);
         }
         if (v.quit_asked) draw_quit_ask(f);
@@ -491,7 +498,7 @@ constexpr int kShotPrecompile = 4;
 constexpr int kShotSky = 5;   /* the first frame whose sky is one opaque dome */
 constexpr int kShotTitle = 6;   /* the first frame drawing the 3D title */
 constexpr int kShotPicker = 7;  /* the first frame drawing the drawn picker */
-constexpr int kShotPanel = 8;   /* the first frame drawing the message panel's fill at full dome cover */
+constexpr int kShotPanel = 8;   /* the first frame drawing the message panel's fill at full dome cover, the page settled */
 
 /** @brief Return the clear colour of every launcher present: kBg, or the harness variable OPENPETE_LAUNCHER_CLEAR=r,g,b read once.
  *
@@ -575,7 +582,9 @@ void present(View& v, bool may_wait) {
         const ImVec2 d = ImGui::GetIO().DisplaySize;
         launcher_manifest_write((unsigned)kShotSky, kShotTag[kShotSky], d.x, d.y);
     }
-    if (launcher_panel_full()) {
+    const char* panel_shot = op_envrow_get("OPENPETE_LAUNCHER_PANEL_SHOT");
+    const bool first = panel_shot && !strcmp(panel_shot, "first");
+    if (!launcher_page_animating() && (first ? launcher_panel_drawn() : launcher_panel_full())) {
         maybe_shot(nullptr, kShotPanel);
         const ImVec2 d = ImGui::GetIO().DisplaySize;
         launcher_manifest_write((unsigned)kShotPanel, kShotTag[kShotPanel], d.x, d.y);
@@ -1535,7 +1544,7 @@ constexpr int kPageStays = -100;
 /* panel_command's result for a command the panel lets through. */
 constexpr int kPagePass = -101;
 
-/** @brief Take a command while the message panel shows: it dismisses the panel and is consumed, except a quit, Escape and a dropped disc, which act after the dismissal; a panel whose dismissal quits turns every command into a quit.
+/** @brief Take a command while the message panel shows: up and down scroll a panel whose text is taller than its viewport; any other command dismisses the panel and is consumed, except a quit, Escape and a dropped disc, which act after the dismissal; a panel whose dismissal quits turns every command into a quit.
  *
  * Pick (Enter, South) first opens the error's troubleshooting entry.
  *
@@ -1544,6 +1553,7 @@ constexpr int kPagePass = -101;
  * @return kPagePass when no panel shows or the command acts, kPageStays when it was consumed, or LAUNCHER_SEL_QUIT. */
 int panel_command(Ask a, bool clicked) {
     if (!launcher_panel_shown() || (a == Ask::None && !clicked)) return kPagePass;
+    if ((a == Ask::Up || a == Ask::Down) && launcher_panel_scroll(a == Ask::Up ? -1 : 1)) return kPageStays;
     static const char* const k_name[] = {"none", "quit", "escape", "east", "activate", "browse", "up", "down",
                                          "left", "right", "a dropped disc"};
     const bool quits = launcher_panel_quits();
@@ -1724,6 +1734,10 @@ int page_loop(const char* const* games, int count, int scripted) {
     launcher_focus focus = {std::max(0, first), launcher_page_box_count(games, count), true, false};
     launcher_quit_ask ask = {};
     s.pointer_moved = false;
+    if (!s.error_injected) {
+        s.error_injected = true;
+        launcher_panel_inject();
+    }
     for (;;) {
         v.activated = LAUNCHER_PAGE_NONE;
         v.picked = LAUNCHER_PICKER_STAYS;
@@ -2182,7 +2196,8 @@ int openpete_launcher_refuse(const char* text) {
     openpete_native_launcher_pipeline_cache_off();
     if (launcher_open(s.opts, 0) != 0) return -1;
     s.panel_only = true;
-    launcher_panel_raise(OP_E_LIBRARY, text, true);
+    std::string injected;
+    launcher_panel_raise(OP_E_LIBRARY, launcher_panel_inject_refusal(injected) ? injected.c_str() : text, true);
     (void)page_loop(nullptr, 0, -1);
     launcher_page_closed();
     s.panel_only = false;

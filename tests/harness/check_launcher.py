@@ -134,6 +134,25 @@ Cases:
             returns. The control kills only the xvfb-run wrapper on its timeout, as a plain
             subprocess timeout does, and must find the binary still running (the instrument sees
             a leak); the control's session is then ended.
+  error-text The game page's message panel under long text: every injected surface
+            (OPENPETE_LAUNCHER_ERROR_INJECT: panel, noref, build, refuse) with a short message, a
+            300-character sentence, a 200-character path without a space and a 60-line log; the
+            real messages: the ingest refusals (a cue whose bin is missing, a file that is not a
+            disc image, a zero-filled image, an image cut before SYSTEM.CNF, a cut image whose
+            serial no game claims, a cut image whose serial is a PAL release, a disc of a game the
+            library holds), the failed build's two texts at its longest step (build and buildgone)
+            and the unsupported-build warning of a library entry whose boot program differs from
+            the supported one; each at 1280x800, 960x540 and 1024x768. The shot is the panel's
+            first frame with the page settled (OPENPETE_LAUNCHER_PANEL_SHOT=first). A row passes
+            when the panel box lies inside the window and is at most 40% of its height, every
+            panel text item lies inside the box and the window, the error reference is drawn
+            whole where the message has one, and the box meets no title, box, Mods chip or corner
+            chip rect at the row's scaled size; the 60-line log scrolls (the settled draw line
+            says so and the manifest holds the scroll bar), and every other text shows whole: the
+            settled draw line says whole with the text no taller than its viewport (1 px for the
+            rounding of the logged heights), no scroll bar, and a manifest item for each line. A
+            row whose panel drew nothing (no draw line, no panel item, no pixel over the clear) is
+            VACUOUS. Labelled slow.
   calibrate Not a ctest case: compares the drop screen with a reference
             manifest of the same screen (--calibration PATH: per preset, a
             "drop" list of id/kind/rect items), printing each element's rect
@@ -152,6 +171,7 @@ import re
 import resource
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -1402,10 +1422,238 @@ def case_calibrate(a):
     return 0
 
 
+# ---- error-text: the message panel under long text ----
+
+ERROR_SIZES = ("1280x800", "960x540", "1024x768")
+ERROR_SURFACES = ("panel", "noref", "build", "refuse")
+SECTOR = 2352
+# Element ids the panel box must not meet: the title, every box element, the Mods chip and the corner chips.
+ERROR_KEEP_OUT = re.compile(r"^(title|box\.|page\.mods|status\.)")
+# A rect edge inside this many px of a bound counts as inside (manifest rects are rounded to 0.01 px).
+ERROR_SLACK = 0.5
+# The panel's tallest, of the window height.
+ERROR_MAX_H = 0.40
+# The failed build's longest step text (the progress screen's stage).
+ERROR_BUILD_STEP = "READING GAME CODE FROM YOUR DISC"
+
+
+def error_texts(d):
+    """The injected texts by name: a short message, a 300-character sentence, a 200-character path without a
+    space, and a 60-line log (written to a file, passed as @<path>)."""
+    sentence = ("This disc image could not be added to the library because the copy stopped before its end, "
+                "which happens when the drive is removed, the file is still downloading, or the folder that holds "
+                "the library has run out of space; check the drive and the free space, then drop the image on its "
+                "box again to retry the copy.")[:300]
+    path = ("/home/player/" + "Games_PSX_Backups_" * 12)[:185] + "/SCUS-94228.cue"
+    log = os.path.join(d, "log60.txt")
+    with open(log, "w") as f:
+        for i in range(60):
+            f.write(f"[{i:02d}] mods: crash-gems [spyro-1]: compile failed: src/gems.c:{100 + i}: error: unknown "
+                    f"type name 'gem_t'\n")
+    return {"short": "The disc image could not be read.", "sentence": sentence, "path": path[:200],
+            "log": "@" + log}
+
+
+def error_image(d, name, data, binname=None):
+    """A one-track cue under d/images naming binname (default name.bin), with data written to name.bin when given;
+    returns the cue."""
+    img = os.path.join(d, "images")
+    os.makedirs(img, exist_ok=True)
+    if data is not None:
+        with open(os.path.join(img, name + ".bin"), "wb") as f:
+            f.write(data)
+    cue = os.path.join(img, name + ".cue")
+    with open(cue, "w") as f:
+        f.write(f'FILE "{binname or name + ".bin"}" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
+    return cue
+
+
+def error_real_images(d):
+    """The real ingest refusals' images by row name, made from the repository's Spyro 1 image without changing it."""
+    if not os.path.isfile(DISC_BIN):
+        raise Skip(f"{DISC_BIN} missing")
+    with open(DISC_BIN, "rb") as f:
+        head = f.read(1200 * SECTOR)
+    return {
+        "cue-no-bin": error_image(d, "missingbin", None, "SCUS-94228.bin"),
+        "not-a-disc": error_image(d, "notadisc", b"this is not a disc image\n" * 40),
+        "zero": error_image(d, "zero", bytes(600 * SECTOR)),
+        "truncated": error_image(d, "truncated", head[:20 * SECTOR]),
+        "unclaimed": error_image(d, "unclaimed", head.replace(b"SCUS_942.28", b"SLUS_999.99")),
+        "pal": error_image(d, "pal", head.replace(b"SCUS_942.28", b"SCES_003.44")),
+        "held": error_image(d, "held", head),
+    }
+
+
+def iso_root_file(f, name):
+    """(lba, size) of a root-directory file of a MODE2/2352 image open in f, or None."""
+    def sector(lba):
+        f.seek(lba * SECTOR + 24)
+        return f.read(2048)
+    root = sector(16)[156:190]
+    lba, size = struct.unpack_from("<I", root, 2)[0], struct.unpack_from("<I", root, 10)[0]
+    for n in range(size // 2048):
+        s, at = sector(lba + n), 0
+        while at < 2048 and s[at]:
+            if bytes(s[at + 33:at + 33 + s[at + 32]]).split(b";")[0] == name:
+                return struct.unpack_from("<I", s, at + 2)[0], struct.unpack_from("<I", s, at + 10)[0]
+            at += s[at]
+    return None
+
+
+def seed_unsupported(d):
+    """A library entry of Spyro 1 classified unknown and never warned about, whose disc.bin is a sparse copy of the
+    repository image's first 1200 sectors and its boot program with one byte flipped: the scan raises the
+    unsupported-build warning for a disc whose serial is supported and whose program is not."""
+    e = os.path.join(d, "data", "openpete", "library", "0000000000spyro-1")
+    os.makedirs(e)
+    with open(DISC_BIN, "rb") as src, open(os.path.join(e, "disc.bin"), "wb") as dst:
+        dst.write(src.read(1200 * SECTOR))
+        lba, size = iso_root_file(src, b"SCUS_942.28")
+        n = (size + 2047) // 2048
+        src.seek(lba * SECTOR)
+        exe = bytearray(src.read(n * SECTOR))
+        exe[(n // 2) * SECTOR + 24 + 100] ^= 0xFF
+        dst.seek(lba * SECTOR)
+        dst.write(exe)
+    with open(os.path.join(e, "disc.cue"), "w") as f:
+        f.write('FILE "disc.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
+    with open(os.path.join(e, "meta.toml"), "w") as f:
+        f.write('label = "Spyro the Dragon (launcher test)"\nsource = "SCUS-94228.bin"\nsha256 = "%s"\n'
+                'last_played = 1\ngame = "spyro-1"\ndisc_build = "unknown"\n' % ("0" * 64))
+
+
+def seed_held(d):
+    """A library entry of Spyro 1 whose disc.bin links the repository's image: the library holds its disc."""
+    e = os.path.join(d, "data", "openpete", "library", "0000000000spyro-1")
+    os.makedirs(e)
+    os.symlink(DISC_BIN, os.path.join(e, "disc.bin"))
+    with open(os.path.join(e, "disc.cue"), "w") as f:
+        f.write('FILE "disc.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n')
+    with open(os.path.join(e, "meta.toml"), "w") as f:
+        f.write('label = "Spyro the Dragon (launcher test)"\nsource = "SCUS-94228.bin"\nsha256 = "%s"\n'
+                'last_played = 1\ngame = "spyro-1"\n' % ("0" * 64))
+
+
+def inside(r, box, slack=ERROR_SLACK):
+    return r[0] >= box[0] - slack and r[1] >= box[1] - slack and r[2] <= box[2] + slack and r[3] <= box[3] + slack
+
+
+def meets(a, b):
+    return min(a[2], b[2]) - max(a[0], b[0]) > ERROR_SLACK and min(a[3], b[3]) - max(a[1], b[1]) > ERROR_SLACK
+
+
+def error_fit_problems(log, items, scrolls):
+    """Problems of the text's fit: with scrolls, the settled draw scrolls and the scroll bar is drawn; else the
+    settled draw shows the whole text in its viewport, no scroll bar, and a manifest item for each of its lines."""
+    settled = re.search(r"error panel settled: (\d+) lines in .*?, text (\d+) px in a (\d+) px viewport, (whole|scrolls)",
+                        log)
+    if not settled:
+        return ["no settled draw line"]
+    n, text, view, how = int(settled.group(1)), settled.group(2), settled.group(3), settled.group(4)
+    lines = [r for k, r in items.items() if k.startswith("panel.error.line.")]
+    if scrolls:
+        return [] if how == "scrolls" and "panel.error.scroll" in items else [
+            f"the text does not scroll ({how}, text {text} px in a {view} px viewport, "
+            f"scroll bar {'drawn' if 'panel.error.scroll' in items else 'not drawn'})"]
+    if how != "whole" or int(text) > int(view) + 1 or "panel.error.scroll" in items or len(lines) != n:
+        return [f"the text does not show whole: {how}, text {text} px in a {view} px viewport, {len(lines)} of {n} "
+                f"lines drawn, scroll bar {'drawn' if 'panel.error.scroll' in items else 'not drawn'}"]
+    return []
+
+
+def error_row_problems(log, man, size, want_ref, scrolls):
+    """(problems, vacuous) for one row: its draw lines and panel shot from the log, its rects from the manifest."""
+    w, h = (int(x) for x in size.split("x"))
+    drawn = re.search(r"error panel drawn: \d+ lines in ([\d.-]+),([\d.-]+)-([\d.-]+),([\d.-]+) of", log)
+    shot = re.search(r"screen panel: (\d+) of \d+ pixels drawn", log)
+    items = {it["id"]: it["rect"] for it in man["items"]} if man else {}
+    texts = {k: v for k, v in items.items() if k.startswith("panel.error.line.") or k == "panel.error.ref"}
+    if not drawn or not shot or int(shot.group(1)) == 0 or not texts:
+        return [f"VACUOUS: draw line {bool(drawn)}, shot {shot.group(1) if shot else 'none'}, "
+                f"{len(texts)} panel text items"], True
+    box = items.get("panel.error") or [float(drawn.group(i)) for i in range(1, 5)]
+    bad = []
+    if not inside(box, (0, 0, w, h)):
+        bad.append(f"panel {box[0]:.0f},{box[1]:.0f}-{box[2]:.0f},{box[3]:.0f} outside the {size} window "
+                   f"({max(0.0, box[3] - h):.0f} px below)")
+    if box[3] - box[1] > ERROR_MAX_H * h + ERROR_SLACK:
+        bad.append(f"panel {box[3] - box[1]:.0f} px tall, over {ERROR_MAX_H:.0%} of {h}")
+    bad += error_fit_problems(log, items, scrolls)
+    out = [k for k, r in texts.items() if not inside(r, box) or not inside(r, (0, 0, w, h))]
+    if out:
+        bad.append(f"{len(out)} text items outside the panel or window (first {out[0]})")
+    if want_ref and "panel.error.ref" not in texts:
+        bad.append("the error reference is not drawn")
+    elif want_ref and not inside(texts["panel.error.ref"], (0, 0, w, h)):
+        bad.append("the error reference is cut by the window")
+    over = [f"{k} {min(box[3], r[3]) - max(box[1], r[1]):.0f}px" for k, r in items.items()
+            if ERROR_KEEP_OUT.match(k) and meets(box, r)]
+    if over:
+        bad.append("panel meets " + ", ".join(over[:5]) + (f" (+{len(over) - 5})" if len(over) > 5 else ""))
+    return bad, False
+
+
+def error_row(a, d0, name, size, env, args=(), setup=None):
+    """One row: a launch on its own data root until the panel shot, then its problems; a row named *-log scrolls."""
+    d = os.path.join(d0, name, size)
+    os.makedirs(d)
+    if setup:
+        setup(d)
+    env = dict(env, OPENPETE_LAUNCHER_SHOT=os.path.join(d, "shot"), OPENPETE_LAUNCHER_MANIFEST=os.path.join(d, "m"),
+               OPENPETE_LAUNCHER_PANEL_SHOT="first", OPENPETE_LAUNCHER_OPEN_URL_STUB="1",
+               OPENPETE_LAUNCHER_INPUT="shot+0:quit")
+    _, log, gates = gated_launch(a.binary, d, "run", ["--launcher-window", size] + list(args), env,
+                                 [Gate("shot", r"screen panel: \d+ of", cap=120)], timeout=300)
+    path = os.path.join(d, "m.panel.json")
+    man = read_json(path) if os.path.isfile(path) else None
+    raised = re.search(r"error panel raised[^\n]*", log)
+    bad, vac = error_row_problems(log, man, size, bool(raised and "[OP-E-" in raised.group(0)), name.endswith("-log"))
+    return bad + [f"gate: {g}" for g in gates if not vac], vac
+
+
+def error_rows(a, d0):
+    """Every row of the case: (name, size, env, args, setup)."""
+    texts = error_texts(d0)
+    rows = []
+    for surf in ERROR_SURFACES:
+        for tk, tv in texts.items():
+            rows += [(f"inject-{surf}-{tk}", sz, {"OPENPETE_LAUNCHER_ERROR_INJECT": f"{surf}:{tv}"}, (), None)
+                     for sz in ERROR_SIZES]
+    for name, cue in error_real_images(d0).items():
+        env = {"OPENPETE_LAUNCHER_DROP": cue, "OPENPETE_LAUNCHER_PICK_DELAY_MS": "500"}
+        rows += [(f"ingest-{name}", sz, env, (), seed_held if name == "held" else None) for sz in ERROR_SIZES]
+    for surf in ("build", "buildgone"):
+        rows += [(f"real-{surf}", sz, {"OPENPETE_LAUNCHER_ERROR_INJECT": f"{surf}:{ERROR_BUILD_STEP}"}, (), None)
+                 for sz in ERROR_SIZES]
+    rows += [("real-unsupported", sz, {}, (), seed_unsupported) for sz in ERROR_SIZES]
+    return rows
+
+
+def case_error_text(a):
+    """The message panel under long text: injected surfaces and real refusals at three window sizes."""
+    d0 = case_dir(a.out, "error-text")
+    rows = error_rows(a, d0)
+    only = os.environ.get("LAUNCHER_ERROR_ROWS")   # a regular expression narrowing the rows, for a reduced run
+    if only:
+        rows = [r for r in rows if re.search(only, f"{r[0]} {r[1]}")]
+    fails, vacs = 0, 0
+    for name, size, env, args, setup in rows:
+        bad, vac = error_row(a, d0, name, size, env, args, setup)
+        fails += 1 if bad and not vac else 0
+        vacs += 1 if vac else 0
+        print(f"[launcher] error-text {name} {size}: {'VACUOUS' if vac else 'FAIL' if bad else 'PASS'}"
+              + (f": {'; '.join(bad)}" if bad else ""), flush=True)
+    verdict = "FAIL" if fails else "VACUOUS" if vacs else "PASS"
+    print(f"[launcher] error-text: {verdict} ({len(rows) - fails - vacs} of {len(rows)} rows pass, {fails} fail, "
+          f"{vacs} vacuous)")
+    return 1 if fails else 3 if vacs or not rows else 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("case", choices=["manifest", "layout", "page", "handoff", "window-fit", "window-default",
-                                     "font", "density", "reap", "calibrate"])
+                                     "font", "density", "reap", "error-text", "calibrate"])
     ap.add_argument("--build-dir", default=os.path.join(ROOT, "build", "linux-release"))
     ap.add_argument("--out", default=None)
     ap.add_argument("--calibration", default=None)
@@ -1422,7 +1670,7 @@ def main():
         return {"manifest": case_manifest, "layout": case_layout, "page": case_page, "handoff": case_handoff,
                 "window-fit": case_window_fit,
                 "window-default": case_window_default, "font": case_font, "density": case_density,
-                "reap": case_reap, "calibrate": case_calibrate}[a.case](a)
+                "reap": case_reap, "error-text": case_error_text, "calibrate": case_calibrate}[a.case](a)
     except Skip as e:
         print(f"[launcher] SKIP: {e}")
         return 64

@@ -2762,7 +2762,7 @@ def case_error_refuse(a):
         bad.append(f"drop: exit {rc}")
     counts["drop"] = f"{n} refusal, {written} bytes, panel {'drawn' if 'error panel drawn' in log else 'not drawn'}"
     # Over a dome: a library entry whose launch-time asset job loads the sky, then the drop; the panel's fill
-    # draws at full opacity and the first such frame is read back (shot tag "panel").
+    # draws and the first frame at full dome cover is read back (shot tag "panel").
     d = os.path.join(d0, "dome")
     os.makedirs(d)
     seed_entry(d, "spyro-1", 1)
@@ -2774,13 +2774,13 @@ def case_error_refuse(a):
         cl.Gate("sky", r"sky: \d+ domes of spyro-1"), cl.Gate("shot", r"screen panel: \d+ of")], timeout=600)
     bad += [f"dome: {g}" for g in gates]
     shot = re.search(r"screen panel: (\d+) of (\d+) pixels drawn over the clear \(shot (\S+),", log)
-    # The first fill's opacity is half the dome cover at that frame: the drop can land inside the sky's reveal,
-    # whose start waits for the box picture's render. The panel shot is taken only at full cover.
+    # The fill draws at half opacity at every dome cover, the flat background's included. The panel shot is
+    # taken only at full cover.
     bad += [f"dome: {x}" for x in ordered(log, r"sky: \d+ domes of spyro-1", r"scripted drop",
                                            r"error panel raised: zero\.cue", r"error panel fill drawn at")]
     fill = re.search(r"error panel fill drawn at ([\d.]+) opacity \(dome cover ([\d.]+)\)", log)
-    if fill and abs(float(fill.group(1)) - 0.5 * float(fill.group(2))) > 0.006:
-        bad.append(f"dome: fill {fill.group(1)} is not half the dome cover {fill.group(2)}")
+    if not fill or abs(float(fill.group(1)) - 0.5) > 0.006:
+        bad.append(f"dome: fill {fill.group(1) if fill else 'not drawn'}, want 0.50")
     if not shot or int(shot.group(1)) == 0:
         bad.append(f"dome: no panel shot ({shot.group(0) if shot else 'no screen panel line'})")
     counts["dome"] = f"shot {shot.group(3) if shot else 'none'}"

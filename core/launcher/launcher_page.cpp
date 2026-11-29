@@ -13,7 +13,10 @@
 // disc adds its title logo,
 // centred and overlapping the frame's top edge by a quarter of the logo's
 // height. The focused box tints its frame toward its focus palette and grows
-// to 1.08x about its centre, easing with a 40 ms time constant. Every shape
+// to 1.08x about its centre, easing with a 40 ms time constant. While the
+// message panel shows, the whole row scales about its top centre so its
+// lowest frame clears the panel (launcher_layout::row_fit), easing with the
+// same time constant and returning when the panel goes. Every shape
 // is an ImDrawList call: convex fills, vertical or horizontal colour ramps,
 // circles, polylines and arcs; the frame units are u = box width / 300.
 //
@@ -49,13 +52,10 @@ using namespace launcher_layout;
 
 constexpr double kGrowTau = 0.040;   /* the grow's time constant, seconds */
 
-/* The title logo: its width at most kLogoW of the box width, its height at
- * most kLogoMaxH of it, kLogoDrop of its height below the frame's top edge;
- * a texel kLogoPar as wide as it is tall (the games draw it 1:1 into a
- * 512x240 display shown 4:3). */
+/* The title logo: its width at most kLogoW of the box width, its height and
+ * drop as launcher_layout's kLogoMaxH and kLogoDrop; a texel kLogoPar as wide
+ * as it is tall (the games draw it 1:1 into a 512x240 display shown 4:3). */
 constexpr float kLogoW = 0.92f;
-constexpr float kLogoMaxH = 0.42f;
-constexpr float kLogoDrop = 0.25f;
 constexpr float kLogoPar = (4.0f / 3.0f) / (512.0f / 240.0f);
 
 /* A box's empty-box name: laid out in a box of the resting size, its size
@@ -486,7 +486,9 @@ struct BoxState {
 
 std::deque<BoxState> s_boxes;    /* by game, in first-seen order; a push keeps references valid */
 op_time_t s_last = 0;            /* the last page present; 0 while the page is not showing */
-bool s_animating = false;        /* a box's scale had not reached its target at the last present */
+bool s_animating = false;        /* a box's or the row's scale had not reached its target at the last present */
+float s_row = 1.0f;              /* the row's drawn scale (launcher_layout::box_rects) */
+float s_row_target = 1.0f;       /* the scale it eases toward: row_fit of the panel's limit */
 
 /** @brief Return a game's box state, adding it on first use.
  *
@@ -626,14 +628,27 @@ void animate(const std::vector<Box>& boxes, size_t focus, op_time_t now) {
     const double dt = s_last ? (double)(now - s_last) / 1e9 : -1.0;
     const float step = dt < 0 ? 1.0f : (float)(1.0 - std::exp(-dt / kGrowTau));
     s_animating = false;
-    for (size_t i = 0; i < boxes.size(); i++) {
-        float& s = boxes[i].st->scale;
-        const float tgt = i == focus ? kGrow : 1.0f;
+    const auto ease = [step](float& s, float tgt) {
         s += (tgt - s) * step;
         if (std::fabs(s - tgt) < 1e-4f) s = tgt;
         else s_animating = true;
-    }
+    };
+    for (size_t i = 0; i < boxes.size(); i++) ease(boxes[i].st->scale, i == focus ? kGrow : 1.0f);
+    ease(s_row, s_row_target);
     s_last = now;
+}
+
+/** @brief Set the row's target scale to the largest whose lowest frame lies at or above a limit (row_fit), logging each change.
+ *
+ * @param n The number of boxes.
+ * @param d The window size.
+ * @param limit The lowest y the row may reach. */
+void row_target(size_t n, ImVec2 d, float limit) {
+    const float t = row_fit(n, d.x, d.y, limit);
+    if (t == s_row_target) return;
+    OPL_INFO_F("launcher", "game page: row scale %.3f -> %.3f (lowest frame at most %.0f of %.0fx%.0f)",
+               (double)s_row_target, (double)t, (double)limit, (double)d.x, (double)d.y);
+    s_row_target = t;
 }
 
 /** @brief Record a box element in the element manifest under box.<game>.<part>.
@@ -655,7 +670,7 @@ void manifest_box(const char* game, const char* part, const char* kind, const Re
  * @param game The game id, for the manifest.
  * @param name The game's display name.
  * @param b The drawn box.
- * @param rest The box at rest. */
+ * @param rest The box at rest in the row at its target scale. */
 void draw_name(ImDrawList* dl, const char* game, const char* name, const Rect& b, const Rect& rest) {
     const float w0 = std::round(rest.w), h0 = std::round(rest.h), k = b.w / w0;
     const float cx = b.x + b.w * 0.5f, cy = b.y + b.h * 0.5f, ox = cx - w0 * 0.5f, oy = cy - h0 * 0.5f;
@@ -703,7 +718,7 @@ void draw_fill(ImDrawList* dl, const Box& bx, const Rect& b) {
  * @param dl The draw list.
  * @param bx The box.
  * @param b The drawn box.
- * @param rest The box at rest. */
+ * @param rest The box at rest in the row at its target scale. */
 void draw_empty(ImDrawList* dl, const Box& bx, const Rect& b, const Rect& rest) {
     const Theme& t = theme_of(bx.g->game_id);
     const float u = b.w / 300.0f;
@@ -741,8 +756,9 @@ void draw_picture(ImDrawList* dl, const Box& bx, const Rect& b) {
 /** @brief Draw the box's title logo centred on it, kLogoDrop of its height below the frame's top edge, at kLogoPar texel aspect, linearly filtered from a texture resampled to its size at full focus.
  *
  * The texture holds the source resampled to the logo's drawn size at the
- * focused scale (kGrow), so a box at any scale between rest and focus
- * samples it at 1 to kGrow texels per pixel.
+ * focused scale (kGrow) and the row's target scale, so a box at any scale
+ * between rest and focus samples it at 1 to kGrow texels per pixel once the
+ * row settles, and an easing row resamples nothing.
  * @param dl The draw list.
  * @param bx The box.
  * @param b The drawn box. */
@@ -751,7 +767,7 @@ void draw_logo(ImDrawList* dl, const Box& bx, const Rect& b) {
     const float aw = (float)st.logo_sw * kLogoPar;
     const float s = std::min(b.w * kLogoW / aw, b.w * kLogoMaxH / (float)st.logo_sh);
     const float w = aw * s, h = (float)st.logo_sh * s, x = b.x + (b.w - w) * 0.5f, y = b.y - h * (1.0f - kLogoDrop);
-    const float grow = kGrow / std::max(st.scale, 1e-3f);
+    const float grow = kGrow / std::max(st.scale, 1e-3f) * s_row_target / s_row;
     logo_fit(st, (int)std::ceil(w * grow), (int)std::ceil(h * grow));
     dl->AddImage(st.logo.tex->GetTexRef(), {x, y}, {x + w, y + h});
     manifest_box(bx.g->game_id, "logo", "image", {x, y, w, h});
@@ -798,7 +814,7 @@ int activation(const Box& bx) { return bx.entry >= 0 ? bx.entry : LAUNCHER_PAGE_
 
 }  // namespace
 
-int launcher_page_draw(const char* const* entry_games, int count, int focus, int* hovered) {
+int launcher_page_draw(const char* const* entry_games, int count, int focus, int* hovered, float row_limit) {
     *hovered = -1;
     std::vector<Box> boxes = page_boxes(entry_games, count);
     if (boxes.empty()) return LAUNCHER_PAGE_NONE;
@@ -808,9 +824,12 @@ int launcher_page_draw(const char* const* entry_games, int count, int focus, int
         picture_poll(bx.g, *bx.st);
     }
     const bool opening = s_last == 0;
-    animate(boxes, (size_t)focus, now);
     const ImVec2 d = ImGui::GetIO().DisplaySize;
-    const std::vector<Rect> rects = box_rects(boxes.size(), d.x, d.y);
+    row_target(boxes.size(), d, row_limit);
+    animate(boxes, (size_t)focus, now);
+    const std::vector<Rect> rects = box_rects(boxes.size(), d.x, d.y, s_row);
+    /* The empty box's name lays out at the settled row's size (draw_name). */
+    const std::vector<Rect> laid = box_rects(boxes.size(), d.x, d.y, s_row_target);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     int act = LAUNCHER_PAGE_NONE;
     std::string counts;
@@ -819,10 +838,10 @@ int launcher_page_draw(const char* const* entry_games, int count, int focus, int
         const Rect b = scaled(rects[i], bx.st->scale);
         if (box_input(i, b, hovered)) act = activation(bx);
         const bool failed = bx.entry >= 0 && bx.st->failed;
-        if (failed) draw_empty(dl, bx, b, rects[i]);   /* the failed build: the game's name, no logo */
+        if (failed) draw_empty(dl, bx, b, laid[i]);   /* the failed build: the game's name, no logo */
         else if (bx.entry >= 0 && bx.st->picture.tex) draw_picture(dl, bx, b);
         else if (bx.entry >= 0) draw_fill(dl, bx, b);   /* the logo names an ingested game */
-        else draw_empty(dl, bx, b, rects[i]);
+        else draw_empty(dl, bx, b, laid[i]);
         const int v0 = dl->VtxBuffer.Size;
         draw_frame(dl, bx, b, std::clamp((bx.st->scale - 1.0f) / (kGrow - 1.0f), 0.0f, 1.0f));
         counts += " " + bx.st->game + " frame " + std::to_string(dl->VtxBuffer.Size - v0) + " vertices" +
@@ -842,7 +861,7 @@ void launcher_page_lines_draw(const char* const* entry_games, int count, float s
     for (const openpete_launcher_game* g : games) box_games.push_back(g->game_id);
     const PageLines lines = page_lines(box_games, entry_games, count, launcher_panel_shown());
     const ImVec2 d = ImGui::GetIO().DisplaySize;
-    const std::vector<Rect> rects = box_rects(games.size(), d.x, d.y);
+    const std::vector<Rect> rects = box_rects(games.size(), d.x, d.y, s_row);
     const float fill = kChipAlpha * launcher_sky_cover();
     launcher_push_body_font(kCornerPx * scale);
     for (size_t i = 0; i < lines.ids.size(); i++) {
@@ -928,9 +947,7 @@ void launcher_page_set_unsupported(const char* game, bool unsupported) {
 
 float launcher_page_row_bottom(float w, float h) {
     const size_t n = page_games().size();
-    if (n == 0) return 0.45f * h;
-    const Rect g = scaled(box_rects(n, w, h)[0], kGrow);
-    return g.y + g.h;
+    return n == 0 ? 0.45f * h : frame_bottom(box_rects(n, w, h, s_row)[0]);
 }
 
 void launcher_page_closed(void) {

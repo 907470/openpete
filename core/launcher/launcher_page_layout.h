@@ -24,6 +24,12 @@ constexpr float kBoxGap = 0.05f;     /* gap between boxes, of the height */
 constexpr float kBoxMaxRow = 0.92f;  /* the three-box row's widest, of the width */
 constexpr float kBoxAspect = 0.75f;  /* width over height */
 constexpr float kGrow = 1.08f;       /* the focused box's scale */
+constexpr float kRowMin = 0.25f;     /* the least scale of the row raised for the message panel */
+
+/* The title logo: its height at most kLogoMaxH of the box width, kLogoDrop
+ * of its height below the frame's top edge; the rest reaches above it. */
+constexpr float kLogoMaxH = 0.42f;
+constexpr float kLogoDrop = 0.25f;
 
 /* How far a frame reaches below its box, in u = box width / 300: Spyro 1's
  * corner collar, the deepest of the three frames (10.75 u against the column
@@ -62,22 +68,6 @@ inline Rect padded(const Rect& r, float pad_x, float pad_y, float scale) {
     return {r.x - pad_x * scale, r.y - pad_y * scale, r.w + 2.0f * pad_x * scale, r.h + 2.0f * pad_y * scale};
 }
 
-/** @brief Return the boxes' resting rects: the three-box row's size, the drawn boxes centred as a group.
- *
- * @param n The number of boxes.
- * @param W The window width.
- * @param H The window height.
- * @return The rects, left to right. */
-inline std::vector<Rect> box_rects(size_t n, float W, float H) {
-    float h = kBoxH * H, w = kBoxAspect * h, gap = kBoxGap * H;
-    const float k = std::min(1.0f, kBoxMaxRow * W / (3.0f * w + 2.0f * gap));
-    h *= k; w *= k; gap *= k;
-    const float x0 = (W - ((float)n * w + (float)(n - 1) * gap)) * 0.5f, y0 = kBoxTop * H + (kBoxH * H - h) * 0.5f;
-    std::vector<Rect> out;
-    for (size_t i = 0; i < n; i++) out.push_back({x0 + (float)i * (w + gap), y0, w, h});
-    return out;
-}
-
 /** @brief Return the bottom of a box's frame at its grown size, the lowest any box of the row reaches.
  *
  * @param rest The box at rest.
@@ -85,6 +75,52 @@ inline std::vector<Rect> box_rects(size_t n, float W, float H) {
 inline float frame_bottom(const Rect& rest) {
     const Rect g = scaled(rest, kGrow);
     return g.y + g.h + kFrameReach * g.w / 300.0f;
+}
+
+/** @brief Return the highest point a box's title logo reaches at the box's grown size: the row's top.
+ *
+ * @param rest The box at rest.
+ * @return The y. */
+inline float reach_top(const Rect& rest) {
+    const Rect g = scaled(rest, kGrow);
+    return g.y - (1.0f - kLogoDrop) * kLogoMaxH * g.w;
+}
+
+/** @brief Return the boxes' resting rects: the three-box row's size, the drawn boxes centred as a group, the row scaled by @p row about its top centre (reach_top).
+ *
+ * Every part of a box (frame, logo, name, grown size) is proportional to
+ * its width, so the scaled row is the whole row's drawing scaled, and no
+ * part rises above the unscaled row's top.
+ * @param n The number of boxes.
+ * @param W The window width.
+ * @param H The window height.
+ * @param row The row's scale, 1 for its own size.
+ * @return The rects, left to right. */
+inline std::vector<Rect> box_rects(size_t n, float W, float H, float row = 1.0f) {
+    float h = kBoxH * H, w = kBoxAspect * h, gap = kBoxGap * H;
+    const float k = std::min(1.0f, kBoxMaxRow * W / (3.0f * w + 2.0f * gap));
+    h *= k; w *= k; gap *= k;
+    const float x0 = (W - ((float)n * w + (float)(n - 1) * gap)) * 0.5f, y0 = kBoxTop * H + (kBoxH * H - h) * 0.5f;
+    std::vector<Rect> out;
+    for (size_t i = 0; i < n; i++) out.push_back({x0 + (float)i * (w + gap), y0, w, h});
+    if (row == 1.0f || out.empty()) return out;
+    const float ax = 0.5f * W, ay = reach_top(out[0]);
+    for (Rect& r : out) r = {ax + (r.x - ax) * row, ay + (r.y - ay) * row, r.w * row, r.h * row};
+    return out;
+}
+
+/** @brief Return the row's scale whose lowest frame (frame_bottom) lies at or above a limit: 1 when the row's own size does, else the scale about its top (box_rects), at least kRowMin.
+ *
+ * @param n The number of boxes.
+ * @param W The window width.
+ * @param H The window height.
+ * @param limit The lowest y the row may reach.
+ * @return The scale. */
+inline float row_fit(size_t n, float W, float H, float limit) {
+    if (n == 0) return 1.0f;
+    const Rect r = box_rects(n, W, H)[0];
+    const float top = reach_top(r), bottom = frame_bottom(r);
+    return std::clamp((limit - top) / (bottom - top), kRowMin, 1.0f);
 }
 
 /** @brief Return a serial's line: centred below its box, its chip clear of the box's frame at the grown size, so the line stays put while the box grows.
@@ -120,8 +156,8 @@ struct PageLines {
  *
  * The registry holds one serial per game and an ingest refuses any other, so
  * a box with an entry and a box without read the same table. The message
- * panel covers the serials' row (the shortest panel with an error reference
- * rises to it), so no line shows while the panel does.
+ * panel lies over the serials' row, below the row's lowest frame, so no
+ * line shows while the panel does.
  * @param box_games Each box's game id, left to right.
  * @param entry_games Each library entry's game id; NULL with @p count 0 for none.
  * @param count The entry count.

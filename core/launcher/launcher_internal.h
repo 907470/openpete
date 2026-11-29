@@ -7,6 +7,8 @@
 
 #include "openpete_launcher.h"
 
+#include <string>
+
 /* library_resolve results besides 0. */
 #define LAUNCHER_LIB_FAILED (-1)   /* ingest failure or an unreadable entry */
 #define LAUNCHER_LIB_QUIT   (-2)   /* the player quit the version selector */
@@ -403,14 +405,19 @@ void launcher_image_fit(const unsigned char* src, int sw, int sh, int dw, int dh
  * most recent first. A box whose entry holds a failed module build
  * (launcher_page_set_failed) draws the empty-box drawing and no logo. The hand cursor shows over a box. The first present
  * after launcher_page_closed shows every box at its target size; later
- * presents ease the growth toward it. A box's title logo is read through
- * openpete_launcher_game.load_logo until the cache holds one.
+ * presents ease the growth toward it. The row (boxes, logos, names, and the
+ * lines of launcher_page_lines_draw) scales about its top centre to the
+ * largest scale, at most 1, whose lowest frame lies at or above
+ * @p row_limit, eased the same way (launcher_layout::row_fit). A box's title
+ * logo is read through openpete_launcher_game.load_logo until the cache
+ * holds one.
  * @param entry_games Each library entry's game id ("" when unidentified); NULL with @p count 0 for none.
  * @param count The entry count.
  * @param focus The focused box.
  * @param hovered Receives the box under the pointer, -1 for none.
+ * @param row_limit The lowest y the row may reach (launcher_panel_row_limit).
  * @return The clicked box's activation (launcher_page_activation), or LAUNCHER_PAGE_NONE. */
-int launcher_page_draw(const char* const* entry_games, int count, int focus, int* hovered);
+int launcher_page_draw(const char* const* entry_games, int count, int focus, int* hovered, float row_limit);
 
 /** @brief Draw the game page's lines into the current imgui window (launcher_layout::page_lines): each box's disc serial below it, and the disc hint on the corner chips' row while a box has no entry; recorded in the element manifest as box.<game>.id and page.hint.
  *
@@ -461,9 +468,9 @@ bool launcher_page_owns_box(const char* const* entry_games, int i);
 /** @brief Note that the page stopped showing: its next present snaps every box to its target size. */
 void launcher_page_closed(void);
 
-/** @brief Report whether a box's growth had not settled at the page's last present.
+/** @brief Report whether a box's growth or the row's scale had not settled at the page's last present.
  *
- * @return true while a box animates. */
+ * @return true while a box or the row animates. */
 bool launcher_page_animating(void);
 
 /** @brief Give a game's box its picture, drawn cover-cropped inside the frame in place of its fill.
@@ -523,10 +530,38 @@ bool launcher_panel_shown(void);
  * @return true for a shown panel raised with quits. */
 bool launcher_panel_quits(void);
 
-/** @brief Report whether the shown panel's last draw had its fill at full opacity: the domes covered the background.
+/** @brief Report whether this present drew the shown panel at dome cover 1.
  *
- * @return true for a shown panel last drawn at dome cover 1. */
+ * @return true when launcher_panel_drawn holds and the domes covered the background. */
 bool launcher_panel_full(void);
+
+/** @brief Report whether this present drew the shown panel.
+ *
+ * @return true when the panel shows and the present's imgui frame drew it. */
+bool launcher_panel_drawn(void);
+
+/** @brief Attach the long tail of the shown message (a log file's path), shown below the message by the panel's Details action and copied by its Copy details action.
+ *
+ * @param details The text; "" or NULL for none. */
+void launcher_panel_set_details(const char* details);
+
+/** @brief Scroll the shown panel's text by whole lines when it is taller than its viewport.
+ *
+ * @param lines Lines to move: negative up, positive down.
+ * @return true when the text scrolls (the command is the panel's), false when it fits. */
+bool launcher_panel_scroll(int lines);
+
+/** @brief Harness: raise the panel from OPENPETE_LAUNCHER_ERROR_INJECT=<surface>:<text>, for the surfaces panel (with the OP-E-INGEST reference), noref (no reference), build (the text as the step of a failed build whose entry the library keeps) and buildgone (the same, the entry removed).
+ *
+ * The text takes "\n" for a newline, or @<path> for a file's contents. Unset, nothing happens. The
+ * game page calls it on its first open only. */
+void launcher_panel_inject(void);
+
+/** @brief Harness: read OPENPETE_LAUNCHER_ERROR_INJECT=refuse:<text>, the library-lock refusal's text.
+ *
+ * @param text Receives the text.
+ * @return true when the variable names the refuse surface. */
+bool launcher_panel_inject_refusal(std::string& text);
 
 /** @brief Dismiss the shown panel, logging the command that did it.
  *
@@ -540,26 +575,48 @@ void launcher_panel_dismiss(const char* why);
  * @return true when a panel with an error reference shows and its URL was handed to open_url. */
 bool launcher_panel_open_ref(void);
 
-/** @brief Draw the shown panel into the current imgui window: the message's lines centred (wrapped to the panel's widest, 86% of the window), the error reference below them, inside Spyro 3's dialogue box at half opacity times the sky's dome cover (launcher_sky_cover); recorded in the element manifest.
+/** @brief Return the lowest y the game page's box row may reach on this present so the shown panel holds its whole text, up to 40% of the window height, below it.
  *
- * The box's top is 14 layout px below @p top, raised to keep a 12 layout px
- * margin at the window's bottom. The first draw of each message is logged
- * with its rect and the dome cover, and the first draw of its fill. The
- * reference line is a link: while the pointer is over it the hand cursor
- * shows and the line is underlined, and a press of the left button opens
- * the error's troubleshooting URL (openpete_error_url) with SDL_OpenURL and
- * leaves the panel shown. The harness variable
- * OPENPETE_LAUNCHER_OPEN_URL_STUB=1 logs the URL and opens nothing.
+ * The panel lies 14 layout px below the row and 12 layout px above the
+ * window's bottom (launcher_panel_draw).
+ * @param scale Window pixels per layout pixel.
+ * @return The y in window px; the window height when no panel shows. */
+float launcher_panel_row_limit(float scale);
+
+/** @brief Draw the shown panel into the current imgui window, between the box row and the window's bottom margin, in Spyro 3's dialogue box at half opacity; recorded in the element manifest.
+ *
+ * The box's top is 14 layout px below @p top, its bottom at most 12 layout
+ * px above the window's, and its height at most 40% of the window's; it
+ * rises over the row only when that space holds less than one line. The
+ * page raises and scales its row to make that space
+ * (launcher_panel_row_limit). Its width is at most 86% of the window, kept 8
+ * layout px clear of each bottom corner chip. Each paragraph breaks at
+ * spaces, and a word longer than the line at its last path separator that
+ * fits. Text taller than the space scrolls in a viewport (the wheel over the
+ * box, launcher_panel_scroll), with a scroll bar at the right padding when
+ * the text is taller than the viewport at the panel's settled height; the
+ * footer below it holds the error reference and, for a message with details
+ * (launcher_panel_set_details), the Details and Copy details actions. The
+ * first draw of each message is logged with its rect, its text height and
+ * viewport, and the first draw of its fill. Each footer item is a link:
+ * while the pointer is over it the hand cursor shows and it is underlined.
+ * A press of the reference opens the error's troubleshooting URL
+ * (openpete_error_url) with SDL_OpenURL; Details shows or hides the details
+ * in the viewport; Copy details puts them on the clipboard. Each leaves the
+ * panel shown. The harness variable OPENPETE_LAUNCHER_OPEN_URL_STUB=1 logs
+ * the URL and opens nothing.
  * @param scale Window pixels per layout pixel.
  * @param top The bottom of the game page's box row (launcher_page_row_bottom).
- * @return true when this frame's press went to the link, so it is not the
- *         click that dismisses the panel. */
+ * @return true when this frame's press went to a footer link, so it is not
+ *         the click that dismisses the panel. */
 bool launcher_panel_draw(float scale, float top);
 
 /** @brief Raise the panel for a module build that failed and, while the library keeps the entry, give the game's box its failed-build drawing (launcher_page_set_failed).
  *
- * The message names the game, the step, the log file and what the box does
- * next. Without screens the message is only logged and no box is marked.
+ * The message names the game, the step and what the box does next; the log
+ * file's path is its details (launcher_panel_set_details). The harness
+ * variable OPENPETE_LAUNCHER_ERROR_INJECT=build:<text> or buildgone:<text>
+ * replaces the step. Without screens the message is only logged and no box is marked.
  * @param game The game id.
  * @param name The game's display name, or NULL for the id.
  * @param step The failed step's progress text; "" or NULL for the start.
@@ -580,7 +637,7 @@ void launcher_page_set_failed(const char* game, bool failed);
  * @param unsupported true for an unsupported build. */
 void launcher_page_set_unsupported(const char* game, bool unsupported);
 
-/** @brief Return the bottom of the game page's box row with a box grown, in window pixels: where the panel goes.
+/** @brief Return the bottom of the game page's box row at its drawn scale, its lowest frame with a box grown (launcher_layout::frame_bottom), in window pixels: where the panel goes.
  *
  * @param w The window width.
  * @param h The window height.

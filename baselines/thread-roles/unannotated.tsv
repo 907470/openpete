@@ -558,6 +558,8 @@ core/launcher/launcher_manifest.cpp	-	s_items	static	-
 core/launcher/launcher_manifest.cpp	-	s_written	static	-	
 core/launcher/launcher_pace.cpp	-	s_pace	static	-	
 core/launcher/launcher_page.cpp	-	s_animating	static	-	
+core/launcher/launcher_page.cpp	-	s_row	static	-	page state of the launcher like s_animating and s_boxes beside it; the launcher page carries no role forms yet
+core/launcher/launcher_page.cpp	-	s_row_target	static	-	page state of the launcher like s_animating and s_boxes beside it; the launcher page carries no role forms yet
 core/launcher/launcher_page.cpp	-	s_boxes	static	-	
 core/launcher/launcher_page.cpp	-	s_last	static	-	
 core/launcher/launcher_panel.cpp	-	s_panel	static	-	

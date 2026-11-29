@@ -1169,6 +1169,7 @@ void openpete_launcher_mark_build_failed(void) {
 
 int openpete_launcher_lock(void) {
     if (s_lock_held) return 0;
+    if (std::string injected; launcher_panel_inject_refusal(injected)) return -1;   /* harness: the refusal's panel */
     const fs::path root = library_root();
     std::error_code ec;
     fs::create_directories(root, ec);
