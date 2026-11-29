@@ -2489,14 +2489,16 @@ if(OPENPETE_BUILD_TESTS AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/CMake
         # The launcher's present rate (tests/harness/check_launcher_present.py):
         # one present per refresh while shown, none while minimised or hidden,
         # and a display change that rebuilds the swapchain at its refresh;
-        # timed (presents per second), so it runs alone under ctest -j.
+        # timed (presents per second), so it runs alone under ctest -j. A
+        # loaded host lengthens each shown phase until it holds refresh-paced
+        # rollups, up to 90 s a step.
         add_test(NAME launcher_present
                  COMMAND ${Python3_EXECUTABLE}
                          ${CMAKE_CURRENT_SOURCE_DIR}/tests/harness/check_launcher_present.py
                          --build-dir ${CMAKE_BINARY_DIR})
         set_tests_properties(launcher_present PROPERTIES
             LABELS "launcher"
-            TIMEOUT 300
+            TIMEOUT 600
             RUN_SERIAL TRUE
             SKIP_RETURN_CODE 64
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})

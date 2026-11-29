@@ -10562,6 +10562,9 @@ struct compile_pool {
     unsigned       lo_queued, lo_running; /* of them, low-queue jobs */
     bool           stop;
     bool           paused;         /* workers take no item (rhi_compile_pool_pause) */
+    bool           drain_due;      /* items ran at the last pause and the last one's end is not logged, under mx */
+    uint64_t       paused_ns;      /* when the last pause began, under mx */
+    unsigned       taken_paused;   /* items workers took since the last pause began, under mx; the pause admits none */
     bool           low;            /* only the low-priority workers take items (rhi_compile_pool_low) */
     uint64_t       run_keys[POOL_MAX_WORKERS]; /* create-info keys of the jobs running; worker-line: under mx, per pipeline compile */
     unsigned       run_keys_n;
@@ -10889,6 +10892,19 @@ static bool pool_worker_pick_locked(struct compile_pool *pl, bool low, pool_pick
     return pool_pick_locked(pl, pl->own_bg_running < (unsigned)pl->n_steady, out);
 }
 
+/** @brief Return the ms since the pause began once the last item running at it has ended, once per pause, else -1; under mx.
+ *
+ * A quit pauses the pool and waits for the items already running, whose
+ * compiles cannot be interrupted; the figure is that wait.
+ * @param pl The pool.
+ * @return The ms, or -1 while items of the pause still run, after the figure was taken, or with no pause. */
+static double pool_drain_locked(struct compile_pool *pl)
+{
+    if (!pl->drain_due || !pl->paused || pl->running) return -1.0;
+    pl->drain_due = false;
+    return (double)(SDL_GetTicksNS() - pl->paused_ns) / 1e6;  /* clock-guard: wall: the pause's wait, for the log */
+}
+
 /** @brief Run queued items until the pool stops, each the one pool_worker_pick_locked lets this worker take.
  *
  * @param dev The device.
@@ -10904,6 +10920,7 @@ static void pool_worker_loop(rhi_device *dev, bool low)
         if (pl->stop) break;
         pool_item *it = pool_take_locked(pl, &pk);
         const bool own_bg = !low && it->bg;
+        pl->taken_paused += pl->paused;
         pl->running++;
         pl->own_running += !low;
         pl->own_bg_running += own_bg;
@@ -10919,9 +10936,14 @@ static void pool_worker_loop(rhi_device *dev, bool low)
         pl->lo_running -= it->low;
         void (*wake)(void) = it->ahead ? pl->ahead_wake : NULL;
         pool_finish_locked(pl, it);
-        if (wake) {
+        const double drain_ms = pool_drain_locked(pl);
+        const unsigned taken = pl->taken_paused;
+        if (wake || drain_ms >= 0.0) {
             SDL_UnlockMutex(pl->mx);
-            wake();
+            if (wake) wake();
+            if (drain_ms >= 0.0)
+                RHI_LOG("compile pool: the items running at the pause finished %.1f ms after it; %u taken "
+                        "while paused\n", drain_ms, taken);
             SDL_LockMutex(pl->mx);
         }
     }
@@ -11302,6 +11324,11 @@ void rhi_compile_pool_pause(rhi_device *dev, bool on)
     SDL_LockMutex(pl->mx);
     pl->paused = on;
     const unsigned running = pl->running, queued = pl->queued;
+    if (on) {
+        pl->paused_ns = SDL_GetTicksNS();  /* clock-guard: wall: the pause's wait, for the log */
+        pl->drain_due = running > 0;
+        pl->taken_paused = 0;
+    }
     if (!on) {
         SDL_BroadcastCondition(pl->work);
         SDL_BroadcastCondition(pl->lo_work);

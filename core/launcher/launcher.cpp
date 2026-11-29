@@ -24,8 +24,9 @@
 // --launcher-fullscreen and --launcher-window set its first state. A toggle,
 // resize or maximize the player makes here replaces the booted game's
 // fullscreen and window settings at the hand-off (carry_window_state). The
-// harness variable OPENPETE_LAUNCHER_INPUT=<ms>:<action>[,...] performs each
-// action that long after the first launcher frame, one action per frame (an
+// harness variable OPENPETE_LAUNCHER_INPUT=[<gate>+]<ms>:<action>[,...] performs
+// each action that long after the first launcher frame, or after the gate file
+// OPENPETE_LAUNCHER_INPUT_GATES/<gate> appears, one action per frame (an
 // image a return entered reads OPENPETE_LAUNCHER_INPUT_RETURN instead when it
 // is set): altenter, browse (Space),
 // click=<x>/<y>, click=@<element id>, dblclick and quit post the input events, maximize, restore and resize=WxH call the
@@ -142,6 +143,7 @@ struct State {
     bool fs_touched = false;
     bool fs_pending = false;     /* a toggle's enter or leave event is due */
     bool fs_want = false;        /* the fullscreen state last requested: at the opening or by a toggle */
+    Uint64 script_gate_ms[32] = {};   /* per scripted input action: the call that found its gate open */
     bool item_hovered = false;   /* the last frame's mouse was over a button or entry */
     bool presented = false;      /* a launcher present on the launcher's device was drawn */
     bool title_held = false;     /* this present holds the cached 3D title back (prepare_title) */
@@ -1213,7 +1215,58 @@ const char* scripted_input_spec() {
     return op_envrow_get("OPENPETE_LAUNCHER_INPUT");
 }
 
-/** @brief Harness: run the first due action of this image's list (scripted_input_spec), timed from the first call (the first launcher frame).
+/** @brief Harness: whether the gate file OPENPETE_LAUNCHER_INPUT_GATES/<name> exists.
+ *
+ * The harness creates the file when the run's log shows the event the gate
+ * stands for, so an action or a pick held on a gate waits on the program's
+ * progress rather than on the clock.
+ * @param name The gate's name.
+ * @return true once the file exists. */
+bool scripted_gate_open(const char* name) {
+    const char* dir = op_envrow_get("OPENPETE_LAUNCHER_INPUT_GATES");
+    if (!dir || !*dir || !name || !*name) return false;
+    const std::string path = std::string(dir) + "/" + name;
+    SDL_PathInfo info;
+    return SDL_GetPathInfo(path.c_str(), &info);
+}
+
+/** @brief Harness: split one "<head>:<action>" entry of a scripted input list.
+ *
+ * @param p The entry's first character.
+ * @param head Set to the text before the colon ("" when the entry has none).
+ * @param a Set to the action after the colon.
+ * @return The next entry's first character, or the list's end. */
+const char* scripted_entry(const char* p, std::string& head, std::string& a) {
+    const char* act = strchr(p, ':');
+    const char* end = strchr(p, ',');
+    if (act && end && act > end) act = nullptr;
+    head.assign(p, act ? (size_t)(act - p) : 0);
+    a = act ? std::string(act + 1, end ? (size_t)(end - act - 1) : strlen(act + 1)) : "";
+    return end ? end + 1 : p + strlen(p);
+}
+
+/** @brief Harness: whether an action's time has come: <ms> after the first launcher frame, or for a "<gate>+<ms>" head <ms> after the first call that found the gate open (scripted_gate_open).
+ *
+ * @param head The text before the action's colon.
+ * @param idx The action's index in its list, below 32.
+ * @param first_ms The first launcher frame's instant.
+ * @param now This call's instant.
+ * @return true when the action is due. */
+bool scripted_action_due(const std::string& head, unsigned idx, Uint64 first_ms, Uint64 now) {
+    Uint64* opened = s.script_gate_ms;
+    const size_t plus = head.find('+');
+    const unsigned long ms = strtoul(head.c_str() + (plus == std::string::npos ? 0 : plus + 1), nullptr, 10);
+    if (plus == std::string::npos) return now - first_ms >= ms;
+    if (!opened[idx]) {
+        const std::string gate = head.substr(0, plus);
+        if (!scripted_gate_open(gate.c_str())) return false;
+        opened[idx] = now ? now : 1;
+        OPL_INFO_F("launcher", "scripted input gate open: %s", gate.c_str());
+    }
+    return now - opened[idx] >= ms;
+}
+
+/** @brief Harness: run the first due action of this image's list (scripted_input_spec), timed from the first call (the first launcher frame) or from its gate's opening (scripted_action_due).
  *
  * An input action (scripted_event) posts its event; a window action
  * (scripted_window_op) calls the window operation a window manager
@@ -1230,12 +1283,9 @@ void scripted_input_poll() {
     if (!first_ms) first_ms = now ? now : 1;
     unsigned idx = 0;
     for (const char* p = spec; *p && idx < 32; idx++) {
-        unsigned long ms = strtoul(p, nullptr, 10);
-        const char* act = strchr(p, ':');
-        const char* end = strchr(p, ',');
-        const std::string a = act ? std::string(act + 1, end ? (size_t)(end - act - 1) : strlen(act + 1)) : "";
-        p = end ? end + 1 : p + strlen(p);
-        if ((done & (1u << idx)) || now - first_ms < ms) continue;
+        std::string head, a;
+        p = scripted_entry(p, head, a);
+        if ((done & (1u << idx)) || !scripted_action_due(head, idx, first_ms, now)) continue;
         done |= 1u << idx;
         OPL_INFO_F("launcher", "scripted input: %s", a.c_str());
         SDL_Event e = {};
@@ -1397,18 +1447,25 @@ Ask wait_input() {
  * OPENPETE_LAUNCHER_PICK_DELAY_MS=<ms> holds OPENPETE_LAUNCHER_SELECT and
  * OPENPETE_LAUNCHER_DROP until that long after the first call, which the
  * selector and the drop screen make after their first frame; the screens
- * keep presenting meanwhile. Unset, or without screens, they act at once.
+ * keep presenting meanwhile. OPENPETE_LAUNCHER_PICK_GATE=<gate> holds them
+ * until the gate opens (scripted_gate_open), and the delay counts from the
+ * first call that found it open. Both unset, or without screens, they act
+ * at once.
  * @return true when the scripted action may run. */
 bool scripted_due() {
     static Uint64 first_ms = 0;
     const char* e = op_envrow_get("OPENPETE_LAUNCHER_PICK_DELAY_MS");
-    if (!e || !*e || !s.ui) return true;
+    const char* gate = op_envrow_get("OPENPETE_LAUNCHER_PICK_GATE");
+    const bool gated = gate && *gate;
+    if (((!e || !*e) && !gated) || !s.ui) return true;
     const Uint64 now = SDL_GetTicks();
     if (!first_ms) {
+        if (gated && !scripted_gate_open(gate)) return false;
         first_ms = now ? now : 1;
-        OPL_INFO_F("launcher", "scripted pick held for %s ms", e);
+        OPL_INFO_F("launcher", "scripted pick held for %s ms%s%s", e && *e ? e : "0",
+                   gated ? " after gate " : "", gated ? gate : "");
     }
-    return now - first_ms >= strtoull(e, nullptr, 10);
+    return now - first_ms >= strtoull(e && *e ? e : "0", nullptr, 10);
 }
 
 /** @brief Harness: the entry OPENPETE_LAUNCHER_SELECT_GAME names (the first of that game), else the index OPENPETE_LAUNCHER_SELECT names, or -1 when unset or out of range.

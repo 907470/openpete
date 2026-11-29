@@ -2,18 +2,24 @@
 """The launcher's present rate: one present per display refresh while the window shows, none while it is
 minimised or hidden, and a display change that rebuilds the swapchain at the new display's refresh.
 
-One windowed run on the empty library's game page under a fresh virtual display (xvfb-run, the minimal
+One windowed run at 640x400 on the empty library's game page under a fresh virtual display (xvfb-run, the minimal
 window manager tests/harness/xvfb_wm.c, lavapipe; check_launcher.launch) with
 OPENPETE_LAUNCHER_PRESENT_LOG=1, which logs the presents of every second, and a scripted sequence
 (OPENPETE_LAUNCHER_INPUT): shown, minimised, restored, hidden, shown, then display=75 (the refresh query
-stubbed to 75 Hz and a synthetic SDL_EVENT_WINDOW_DISPLAY_CHANGED posted), then quit.
+stubbed to 75 Hz and a synthetic SDL_EVENT_WINDOW_DISPLAY_CHANGED posted), then quit. Each step waits on
+the log (check_launcher.Gate): a shown phase ends once it logged MIN_ROLLUPS refresh-paced rollups (the
+changed phase counts from its second rollup, its first being transient), a stopped phase STOPPED_MS after
+its stop line. A rollup is refresh-paced when its presents began, summed, under PACED_BEHIND_MS behind
+their due instants (the rollup's "ms behind"); the rest measure the machine (lavapipe's draw outlasting the
+period on a loaded host, or a late wake), so a loaded host lengthens the phases instead of failing them.
+The window is small so that lavapipe's present (busy 13 to 36 ms at 1280x800 on a host at 1-minute load
+55, none of 153 rollups refresh-paced; 6 to 14 ms at 640x400) fits the period.
 
 Pass criteria:
-  - every per-second rollup while shown is within RATE_BOUND of the refresh in force (the swapchain's
-    refresh, 60 Hz when the display reports none), except a rollup holding a present that began more
-    than half a period late (lavapipe on a loaded machine), to which only the ceiling applies: no rollup
-    exceeds the refresh; at least MIN_ROLLUPS rollups exist per phase and at least MIN_ROLLUPS are refresh-paced
-    overall (else VACUOUS);
+  - no per-second rollup while shown is more than RATE_BOUND above the refresh in force (the swapchain's
+    refresh, 60 Hz when the display reports none), and every refresh-paced one is within RATE_BOUND of it;
+    every shown phase holds at least MIN_ROLLUPS refresh-paced rollups (no rollup at all is VACUOUS);
+    a gate opened at its cap (GATE_CAP_S) fails;
   - each stop line is followed by a resume line with the same present count (no present while
     minimised or hidden), once for the minimise and once for the hide;
   - the display change logs a rebuild to 75 Hz and a swapchain created with a 20.0 ms acquire budget
@@ -35,14 +41,39 @@ import check_launcher as cl  # noqa: E402
 RATE_BOUND = 0.05
 MIN_ROLLUPS = 2
 STUB_HZ = 75
-SCRIPT = "3000:minimize,5500:restore,8500:hide,11000:show,14000:display=%d,18000:quit" % STUB_HZ
+# How long a stopped phase is watched for presents after its stop line.
+STOPPED_MS = 2500
+# The longest a step waits for its line, from the step before it, before its gate opens anyway and the run
+# fails.
+GATE_CAP_S = 90.0
+SCRIPT = (f"shown1+0:minimize,stop1+{STOPPED_MS}:restore,shown2+0:hide,stop2+{STOPPED_MS}:show,"
+          f"shown3+0:display={STUB_HZ},changed+0:quit")
 
+# A rollup is refresh-paced when its presents began, summed, under this many ms (1% of its second) behind
+# their due instants; PACED matches such a rollup's line (one digit before the point).
+PACED_BEHIND_MS = 10.0
 ROLLUP = re.compile(r"launcher presents: (\d+) in ([\d.]+) ms \(([\d.]+) per s, refresh ([\d.]+) Hz, "
-                    r"divisor 1, busy ([\d.]+) ms per present, (\d+) late\)")
+                    r"divisor 1, busy ([\d.]+) ms per present, (\d+) late, ([\d.]+) ms behind\)")
 STOP = re.compile(r"window minimised or hidden: presents stop \((\d+) presents so far\)")
 RESUME = re.compile(r"window shown: presents resume at the refresh \((\d+) presents so far\)")
 CHANGE = re.compile(r"display change: refresh ([\d.]+) -> ([\d.]+) Hz, swapchain rebuild")
+PACED = re.compile(ROLLUP.pattern.replace(r"([\d.]+) ms behind", r"(\d\.\d+) ms behind"))
 BUDGET = re.compile(r"swapchain: \d+ image\(s\), acquire budget ([\d.]+) ms \(refresh ([\d.]+) Hz\)")
+
+
+def gates():
+    """The script's gates: each phase's end on the lines of the phase, chained in order."""
+    r, c = PACED.pattern, GATE_CAP_S
+    return [cl.Gate("shown1", r, count=MIN_ROLLUPS, cap=c),
+            cl.Gate("stop1", STOP.pattern, after="shown1", cap=c),
+            cl.Gate("resume1", RESUME.pattern, after="stop1", cap=c),
+            cl.Gate("shown2", r, count=MIN_ROLLUPS, after="resume1", cap=c),
+            cl.Gate("stop2", STOP.pattern, after="shown2", cap=c),
+            cl.Gate("resume2", RESUME.pattern, after="stop2", cap=c),
+            cl.Gate("shown3", r, count=MIN_ROLLUPS, after="resume2", cap=c),
+            cl.Gate("change", CHANGE.pattern, after="shown3", cap=c),
+            cl.Gate("transient", ROLLUP.pattern, after="change", cap=c),
+            cl.Gate("changed", r, count=MIN_ROLLUPS, after="transient", cap=c)]
 
 
 def phases(log):
@@ -55,7 +86,8 @@ def phases(log):
     n = 1
     for _, kind, m in sorted(marks, key=lambda x: x[0]):
         if kind == "rollup":
-            rows.append((float(m.group(3)), float(m.group(4)), float(m.group(5)), int(m.group(6))))
+            rows.append((float(m.group(3)), float(m.group(4)), float(m.group(5)), int(m.group(6)),
+                         float(m.group(7))))
             continue
         out.append((label, rows))
         rows = []
@@ -77,12 +109,13 @@ def main():
     out = a.out or os.path.join(a.build_dir, "launcher-tests")
     d = cl.case_dir(out, "present-rate")
     try:
-        rc, log = cl.launch(binary, d, "present", ["--launcher-window", "1280x800"],
-                            {"OPENPETE_LAUNCHER_PRESENT_LOG": "1", "OPENPETE_LAUNCHER_INPUT": SCRIPT}, timeout=120)
+        rc, log, bad = cl.gated_launch(binary, d, "present", ["--launcher-window", "640x400"],
+                                       {"OPENPETE_LAUNCHER_PRESENT_LOG": "1", "OPENPETE_LAUNCHER_INPUT": SCRIPT},
+                                       gates(), timeout=500)
     except cl.Skip as e:
         print(f"[launcher] SKIP: {e}")
         return 64
-    bad, drawbound, paced = [], [], []
+    drawbound, paced = [], []
     stops = [int(m.group(1)) for m in STOP.finditer(log)]
     resumes = [int(m.group(1)) for m in RESUME.finditer(log)]
     if len(stops) != 2 or len(resumes) != 2:
@@ -96,16 +129,16 @@ def main():
                 bad.append(f"{label}: {len(rows)} rollups while the window could not show")
             continue
         steady = rows[1:] if label.startswith("changed") else rows   # the rebuild's second is transient
-        if len(steady) < MIN_ROLLUPS:
-            bad.append(f"{label}: {len(steady)} rollups, need {MIN_ROLLUPS}")
-        for rate, hz, busy, late in steady:
+        if sum(1 for r in steady if r[4] < PACED_BEHIND_MS) < MIN_ROLLUPS:
+            bad.append(f"{label}: {len(steady)} rollups, under {MIN_ROLLUPS} of them refresh-paced")
+        for rate, hz, busy, late, behind in steady:
             want = hz if hz > 1.0 else 60.0
             if rate > want * (1 + RATE_BOUND):
                 bad.append(f"{label}: {rate:.2f} presents per s above the {want:.3f} Hz refresh")
-            # A rollup holding a present that began more than half a period late (its own work, or the
-            # loop's, outlasted the period: lavapipe on a loaded machine) measures the machine, and only
+            # A rollup whose presents began behind their due instants (their own work, or the loop's, outlasted
+            # the period, or the wake came late: lavapipe on a loaded machine) measures the machine, and only
             # the ceiling above applies to it.
-            if late:
+            if behind >= PACED_BEHIND_MS:
                 drawbound.append(label)
                 continue
             paced.append(label)
@@ -114,7 +147,8 @@ def main():
                            f"(busy {busy:.2f} ms)")
         if label.startswith("changed") and any(abs(r[1] - STUB_HZ) > 0.01 for r in steady):
             bad.append(f"{label}: rollups after the display change report refresh {[r[1] for r in steady]}")
-        print(f"[launcher] {label}: rollups {[(round(r[0], 2), round(r[2], 2), r[3]) for r in rows]} (rate, busy ms, late) "
+        print(f"[launcher] {label}: rollups {[(round(r[0], 2), round(r[2], 2), r[3], round(r[4], 2)) for r in rows]} "
+              f"(rate, busy ms, late, ms behind) "
               f"at refresh {sorted({r[1] for r in rows})}")
     change = CHANGE.search(log)
     if not change or abs(float(change.group(2)) - STUB_HZ) > 0.01:
@@ -128,13 +162,8 @@ def main():
     if total == 0:
         print("[launcher] present-rate: VACUOUS (no rollup line: OPENPETE_LAUNCHER_PRESENT_LOG not honoured)")
         return 3
-    if drawbound:
-        print(f"[launcher] note: {len(drawbound)} rollups were bound by the present's own work, not the refresh "
-              f"({sorted(set(drawbound))})")
-    if len(paced) < MIN_ROLLUPS:
-        print(f"[launcher] present-rate: VACUOUS ({len(paced)} rollups paced by the refresh; the machine is too "
-              "loaded for lavapipe to draw at the refresh)")
-        return 3
+    print(f"[launcher] {len(paced)} rollups refresh-paced, {len(drawbound)} behind the schedule (the machine's lag, "
+          f"held to the ceiling): {sorted(set(drawbound))}")
     for b in bad:
         print("[launcher] FAIL", b)
     print(f"[launcher] present-rate: {'FAIL' if bad else 'PASS'}")

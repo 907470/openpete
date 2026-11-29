@@ -352,13 +352,34 @@ static void notify_row(int row) {
     else                 openpete_osd_notify("host", kb, 0, "%s", label);
 }
 
+/** @brief Log a row's label and value under the "menu" channel.
+ *
+ * @param what The event name printed before the row, such as "opened".
+ * @param row The row index. */
+static void log_row(const char* what, int row) {
+    char vb[16];
+    OPL_INFO_F("menu", "%s: [%s] = %s", what, ROW_LABEL[row], value_str(row, vb, sizeof vb));
+}
+
 /** @brief Log the cursor row's label and value under the "menu" channel.
  *
  * @param what The event name printed before the row, such as "opened". */
-static void log_state(const char* what) {
-    char vb[16];
-    OPL_INFO_F("menu", "%s: [%s] = %s", what,
-               ROW_LABEL[s_cursor], value_str(s_cursor, vb, sizeof vb));
+static void log_state(const char* what) { log_row(what, s_cursor); }
+
+/** @brief Log and toast a row the menu changed, at the drain that applied the row's write.
+ *
+ * openpete_menu_adjust queues this call behind the row's write
+ * (knob_request_call runs requests in queue order), so value_str's live
+ * reads (FOV's angles, the FOG pin) see the value the write set rather than
+ * the one before it.
+ * @param arg The row index, an int.
+ * @param w The writer (unused). */
+static void announce_row(const void* arg, knob_writer_t w) {
+    int row = 0;
+    (void)w;
+    memcpy(&row, arg, sizeof row);
+    log_row("set", row);
+    notify_row(row);
 }
 
 /** @brief Queue a write of the knob registry row a menu row names; the host loop's next drain applies it through the row's setter.
@@ -838,8 +859,8 @@ void openpete_menu_adjust(int dx) {
          * (apply_row); the SDL call runs on the window-owning thread, not
          * here. The value string reads the live state back.
          *
-         * The toast notify_row raises below therefore shows the state BEFORE
-         * the flip - it is a request, not a change. It self-corrects: the
+         * The toast announce_row raises at the drain therefore shows the
+         * state BEFORE the flip - it is a request, not a change. It self-corrects: the
          * toggle announces on the same key when it actually runs, a present
          * or two later, and repaints this toast with the truth. */
         break;
@@ -884,8 +905,9 @@ void openpete_menu_adjust(int dx) {
     default: break;
     }
     apply_row(s_cursor, step);
-    log_state("set");
-    notify_row(s_cursor);
+    const int row = s_cursor;
+    if (knob_request_call(announce_row, &row, sizeof row, knob_writer(KNOB_WRITER_MENU)) != 0)
+        announce_row(&row, knob_writer(KNOB_WRITER_MENU));   /* a full queue: announce now */
 }
 
 void openpete_menu_activate(void) {

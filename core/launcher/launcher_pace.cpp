@@ -28,6 +28,8 @@ struct Pace {
     unsigned win_count = 0;    /* presents in it */
     Uint64 win_busy_ns = 0;    /* time inside those presents (launcher_pace_begin to launcher_pace_done) */
     unsigned win_late = 0;     /* presents that began more than half a period after they were due */
+    Uint64 win_behind_ns = 0;  /* its presents' starts past their due instants, summed */
+    Uint64 behind_ns = 0;      /* the running present's start past its due instant */
     int log = -1;              /* OPENPETE_LAUNCHER_PRESENT_LOG, read once */
     bool build_stage = false;  /* launcher_pace_build_stage */
 } s_pace;
@@ -76,6 +78,7 @@ bool launcher_pace_begin(bool presented_before, bool may_wait) {
         s_pace.win_count = 0;
         s_pace.win_busy_ns = 0;
         s_pace.win_late = 0;
+        s_pace.win_behind_ns = 0;
         OPL_INFO_F("launcher", "window %s: presents %s (%llu presents so far)",
                    shown ? "shown" : "minimised or hidden", shown ? "resume at the refresh" : "stop",
                    (unsigned long long)s_pace.count);
@@ -93,6 +96,7 @@ bool launcher_pace_begin(bool presented_before, bool may_wait) {
     if (s_pace.last_ns && log_on() && s_pace.log > 1)
         OPL_INFO_F("launcher", "launcher present interval %.2f ms (period %.2f ms)",
                    (double)(start - s_pace.last_ns) / 1e6, (double)period / 1e6);
+    s_pace.behind_ns = s_pace.last_ns && start > due ? start - due : 0;
     s_pace.last_ns = start;
     return true;
 }
@@ -106,22 +110,26 @@ void launcher_pace_done(void) {
         s_pace.win_count = 0;
         s_pace.win_busy_ns = 0;
         s_pace.win_late = 0;
+        s_pace.win_behind_ns = 0;
         return;
     }
     s_pace.win_count++;
     s_pace.win_busy_ns += now - s_pace.last_ns;
+    s_pace.win_behind_ns += s_pace.behind_ns;
     const Uint64 span = now - s_pace.win_start_ns;
     if (span < 1000000000ull) return;
     OPL_INFO_F("launcher",
                "launcher presents: %u in %.1f ms (%.2f per s, refresh %.3f Hz, divisor %d, busy %.2f ms per present, "
-               "%u late)",
+               "%u late, %.2f ms behind)",
                s_pace.win_count, (double)span / 1e6, (double)s_pace.win_count * 1e9 / (double)span,
                (double)openpete_native_launcher_refresh_hz(), divisor(),
-               (double)s_pace.win_busy_ns / 1e6 / s_pace.win_count, s_pace.win_late);
+               (double)s_pace.win_busy_ns / 1e6 / s_pace.win_count, s_pace.win_late,
+               (double)s_pace.win_behind_ns / 1e6);
     s_pace.win_start_ns = now;
     s_pace.win_count = 0;
     s_pace.win_busy_ns = 0;
     s_pace.win_late = 0;
+    s_pace.win_behind_ns = 0;
 }
 
 uint64_t launcher_pace_count(void) { return s_pace.count; }

@@ -215,7 +215,8 @@ void openpete_menu_mouse_poll(void);
 
 /** @brief Step the cursor row's value one entry, wrapping, and apply it live.
  *
- * Applies through the row's setter, logs it, and raises the row's OSD toast.
+ * Queues the write of the row's registry row, then logs the row and raises
+ * its OSD toast at the drain that applied the write.
  * DISPLAY requests a fullscreen toggle in either direction. A saved row
  * marks its knob for the settings writer (openpete_settings_save.h). FREECAM toggles the free camera when the row disagrees with
  * the live state. No-op unless open, and on the EXIT row, so cycling a value

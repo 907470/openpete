@@ -10,8 +10,8 @@ directory, the scripted gesture of OPENPETE_LAUNCHER_QUIT_AT, and the case's kno
 under --root/disc.
 
 Per case: the quit-to-exit time (from the log line "quit during work (" seen in the exe's stdout to the
-interop process's exit, and the launcher's own figure) against check_launcher_flow.QUIT_BOUND_MS plus the
-preview compile the stop found in flight; the leftovers check_launcher_flow.leftovers counts, with the
+interop process's exit, and the launcher's own figure) against check_launcher_flow.quit_bound: QUIT_BOUND_MS
+plus the preview compile the stop found in flight and the compile pool's wait for its running items; the leftovers check_launcher_flow.leftovers counts, with the
 module test reading the PE export table and the process count taken on the Windows side (every process
 whose image is openpete.exe, PSXRecomp.exe or an llvm-mingw tool, or whose command line names the case
 directory); with --next on quit-build, a headless launch that must rebuild the module in the background
@@ -202,8 +202,8 @@ def quit_case(a, name, setup, quit_at, expect, extra=None, next_launch=None, arg
         bad.append(f"exit {rc}")
     if "game picked" in log.split("quit during work (", 1)[-1] or "window, device and imgui handed" in log:
         bad.append("the game started after the quit")
-    inflight = fl.QUIT_INFLIGHT.search(log.split("quit during work (", 1)[-1])
-    bound = fl.QUIT_BOUND_MS + (float(inflight.group(1)) if inflight else 0.0)
+    bound, pool_bad, bound_detail = fl.quit_bound(log.split("quit during work (", 1)[-1])
+    bad += pool_bad
     if ms is None:
         bad.append("the quit line was not seen while the process ran")
     elif ms > bound:
@@ -214,7 +214,7 @@ def quit_case(a, name, setup, quit_at, expect, extra=None, next_launch=None, arg
             bad.append(f"{len(paths)} {kind}: {paths[:3]}")
     counts = ", ".join(f"{kk} {len(v)}" for kk, v in found.items())
     detail = (f"exit {ms:.0f} ms after the quit (harness), {own if own is not None else '?'} ms (launcher), "
-              f"bound {bound:.0f} ms ({inflight.group(1) + ' ms compile in flight' if inflight else 'none in flight'}); "
+              f"bound {bound:.0f} ms ({bound_detail}); "
               if ms is not None else "") + f"leftovers: {counts}"
     if next_launch:
         detail += "; " + next_launch(a, d, bad)

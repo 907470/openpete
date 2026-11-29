@@ -155,6 +155,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
@@ -391,6 +392,100 @@ def launch(binary, d, tag, args, env=None, timeout=120, screen=SCREEN, panel=0, 
         rc = run_session(cmd, e, f, timeout)
     with open(log, errors="replace") as f:
         return rc, f.read()
+
+
+# How long a gate (Gate) may stay shut, from the run's start or its `after` gate's opening, before it is
+# opened anyway and the run fails.
+GATE_CAP_S = 400.0
+# LAUNCHER_GATE_PLANT=<name>[,<name>...] plants the defect a gate's cap exists for: the named gates match no
+# line and their cap is PLANT_CAP_S, so the run must fail on the cap's problem.
+PLANT_CAP_S = 20.0
+
+
+class Gate:
+    """A gate of the launcher's scripted input (OPENPETE_LAUNCHER_INPUT_GATES), opened by gated_launch.
+
+    The gate opens, by creating the file <gates dir>/<name>, once the run's log holds `count` matches of
+    `pattern` (a regular expression, or a list of them, each needing `count`) after the opening of the gate
+    named `after` (from the log's start when None). An action
+    "<name>+<ms>:<action>" of OPENPETE_LAUNCHER_INPUT, or a pick or drop under OPENPETE_LAUNCHER_PICK_GATE=<name>,
+    waits on it, so the step runs on the program's progress, not on the clock. A gate still shut `cap`
+    seconds after the run started (after its `after` gate opened, when it has one) is opened anyway and
+    reported, so a run whose event never comes ends and fails."""
+
+    def __init__(self, name, pattern, count=1, after=None, cap=GATE_CAP_S):
+        self.name, self.count, self.after, self.cap = name, count, after, cap
+        self.patterns = [re.compile(x) for x in ([pattern] if isinstance(pattern, str) else pattern)]
+
+    def opened_at(self, text, start):
+        """The log offset at which the gate opens (the end of the last match it needs), or None while it is
+        shut; every pattern needs `count` matches from `start`."""
+        ends = []
+        for p in self.patterns:
+            hits = [m.end() for m in p.finditer(text, start)]
+            if len(hits) < self.count:
+                return None
+            ends.append(hits[self.count - 1])
+        return max(ends)
+
+
+def gated_launch(binary, d, tag, args, env, gates, timeout=120, card=None, on_poll=None):
+    """launch() in a thread while this thread follows the run's log and opens each Gate as its event logs.
+
+    `on_poll(text)`, when given, sees each read of the log before the gates do, so a gate on the same lines
+    opens after the callback acted on them. Returns (rc, log text, problems): one problem per gate opened
+    at its cap. Raises Skip as launch() does."""
+    gdir = os.path.join(d, tag + ".gates")
+    shutil.rmtree(gdir, ignore_errors=True)
+    os.makedirs(gdir)
+    path = os.path.join(d, tag + ".log")
+    if os.path.exists(path):
+        os.remove(path)
+    env = dict(env or {}, OPENPETE_LAUNCHER_INPUT_GATES=gdir)
+    res = {}
+
+    def run():
+        try:
+            res["r"] = launch(binary, d, tag, args, env, timeout=timeout, card=card)
+        except Skip as e:
+            res["skip"] = e
+
+    t = threading.Thread(target=run)
+    t0 = time.monotonic()
+    t.start()
+    opened, problems, since = {}, [], {None: t0}   # since: when each gate opened
+    planted = set(filter(None, os.environ.get("LAUNCHER_GATE_PLANT", "").split(",")))
+    while t.is_alive():
+        time.sleep(0.05)
+        try:
+            with open(path, errors="replace") as f:
+                text = f.read()
+        except OSError:
+            continue
+        if on_poll:
+            on_poll(text)
+        for g in gates:
+            if g.name in opened or (g.after is not None and g.after not in opened):
+                continue
+            cap = PLANT_CAP_S if g.name in planted else g.cap
+            at = None if g.name in planted else g.opened_at(text, opened.get(g.after, 0))
+            if at is not None:
+                opened[g.name] = at
+            elif time.monotonic() - since[g.after] > cap:
+                problems.append(f"gate {g.name}: {g.count} line(s) matching each of "
+                                f"{[x.pattern for x in g.patterns]} not logged within {cap:.0f} s; opened at the cap")
+                opened[g.name] = len(text)
+            else:
+                continue
+            since[g.name] = time.monotonic()
+            open(os.path.join(gdir, g.name), "w").close()
+    t.join()
+    if "skip" in res:
+        raise res["skip"]
+    rc, log = res["r"]
+    for p_ in problems:
+        print(f"[launcher] {tag}: {p_}")
+    return rc, log, problems
 
 
 def read_json(path):

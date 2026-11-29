@@ -37,7 +37,8 @@ Cases:
             compile runs, the shader chip, status.shaders, "Compiling shaders N%" at the
             bottom-left corner with its spinner (a square of the text height 8 layout px inside the
             box, the text 6 layout px after it). A scripted click inside the level chip
-            (click=-30/-30) at CLICK_MS logs the hover's hand cursor and the press, starts the
+            (click=-30/-30) CLICK_MS after the first opaque dome's shot (a press while that dome
+            fades in from the clear starts no crossfade) logs the hover's hand cursor and the press, starts the
             crossfade (the label changes at its midpoint, 1.25 s on the sky clock) and restarts the
             rotation: the next label change follows the press by the 2.5 s crossfade, the 8 s hold
             and the next crossfade's midpoint (11.75 s), within CLOCK_TOL.
@@ -69,7 +70,7 @@ PROGRESS_BAND = 0.10                 # the weights' worst deviation over the tim
 PROGRESS_MAX_OTHERS = 3.0
 FIRST_BOOT = ("COPYING", "READING", "TRANSLATING", "BUILDING", "LINKING")
 CHIP_PX, CHIP_PAD_X, CHIP_PAD_Y, CHIP_MARGIN, SPIN_GAP = 10.0, 8.0, 6.0, 12.0, 6.0
-CLICK_MS = 6000
+CLICK_MS = 1000
 CLOCK_TOL = 0.35                     # s on the sky clock: one present period at llvmpipe's rate
 SHADER_ENV = {"OPENPETE_PRECOMPILE_FORCE": "1", "OPENPETE_PRECOMPILE_PANEL_MS": "0",
               "OPENPETE_LAUNCHER_SELECT": "0"}
@@ -287,10 +288,14 @@ def case_chips(a):
     if not flow.manifest(d, "spyro-1"):
         return verdict("chips", [f"the cache run wrote no cache (exit {rc})"], vacuous=True)
     base = os.path.join(d, "shot")
+    # The click waits for the first dome to show opaque (its shot's line): a press while it fades in from the
+    # clear starts no crossfade. The quit waits for the two label changes after the press.
     env = {"OPENPETE_PRECOMPILE_AHEAD": "1", "OPENPETE_LAUNCHER_SHOT": base, "OPENPETE_LAUNCHER_MANIFEST": base,
-           "OPENPETE_LAUNCHER_INPUT": f"{CLICK_MS}:click=-30/-30,{CLICK_MS + 16000}:quit"}
-    rc, log = cl.launch(a.binary, d, "page", ["--launcher-window", "1280x800"], env, timeout=900)
-    bad, shader_detail = [], []
+           "OPENPETE_LAUNCHER_INPUT": f"opaque+{CLICK_MS}:click=-30/-30,labels+0:quit"}
+    rc, log, bad = cl.gated_launch(a.binary, d, "page", ["--launcher-window", "1280x800"], env, [
+        cl.Gate("opaque", r"screen sky: \d+ of"), cl.Gate("press", CHIP_PRESS.pattern),
+        cl.Gate("labels", CHIP_LABEL.pattern, count=2, after="press")], timeout=900)
+    shader_detail = []
     m, png = cl.read_json(base + ".sky.json"), base + ".sky.png"
     if m is None or not os.path.isfile(png):
         return verdict("chips", [f"no sky shot (exit {rc})"])

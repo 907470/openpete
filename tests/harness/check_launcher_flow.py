@@ -149,8 +149,10 @@ Cases:
             run; the next launch rebuilds the entry in the background, its inline launch-time job
             headless, and plays), quit-assets (a quit event while the pick waits for an asset job
             held by OPENPETE_ASSET_JOB_DELAY_MS). Each reports the quit-to-exit time (the harness's,
-            from the log line to the process's exit, and the launcher's own) against QUIT_BOUND_MS plus
-            the length of the preview compile the stop found in flight (the launcher's log line), and
+            from the log line to the openpete process's exit, not its session's, and the launcher's
+            own) against QUIT_BOUND_MS plus the length of the preview compile the stop found in flight
+            and the compile pool's wait for its running items (the launcher's and the pool's log
+            lines; the pool must take no item after the pause), and
             the leftover counts, each 0: ingest-tmp-* directories, entries, failed-build markers,
             partial modules, module build directories, *.tmp-* atomic temporaries, the stopped job's
             cache files, files in TMPDIR, live processes naming the case directory. The progress
@@ -1273,17 +1275,20 @@ def drawn_outside(base, screen):
     return differ / max(1, n), n
 
 
-def sky_selector(a, d, tag, extra=None):
-    """One windowed run of the selector, quit after 6 s.
+def sky_selector(a, d, tag, quit_on, bad, extra=None):
+    """One windowed run of the selector, quit once its log holds a line matching each of `quit_on`; a gate
+    opened at its cap is appended to `bad`.
 
     Returns (log, layers drawn, selector and sky shot drawn fractions, the same two outside the element rects)."""
     base = os.path.join(d, tag)
     env = dict({"OPENPETE_LAUNCHER_SHOT": base, "OPENPETE_LAUNCHER_MANIFEST": base,
-                "OPENPETE_LAUNCHER_INPUT": "6000:quit"}, **(extra or {}))
+                "OPENPETE_LAUNCHER_INPUT": "seen+0:quit"}, **(extra or {}))
     for f in [base + "." + sc + ext for sc in ("selector", "sky") for ext in (".png", ".json")]:
         if os.path.exists(f):
             os.remove(f)
-    rc, log = cl.launch(a.binary, d, tag, ["--launcher-window", "1280x800"], env, timeout=600)
+    rc, log, gates = cl.gated_launch(a.binary, d, tag, ["--launcher-window", "1280x800"], env,
+                                     [cl.Gate("seen", quit_on)], timeout=600)
+    bad += [f"{tag}: {g}" for g in gates]
     m, shot, sky = SKY_DRAWS.search(log), SHOT.search(log), SKY_SHOT.search(log)
     frac = int(shot.group(1)) / max(1, int(shot.group(2))) if shot else -1.0
     sfrac = int(sky.group(1)) / max(1, int(sky.group(2))) if sky else -1.0
@@ -1306,7 +1311,10 @@ def case_sky_cache(a):
     want = {g: domes_count(d, g)[0] for g in ("spyro-1", "spyro-2") if manifest(d, g)}
     if len(want) != 2 or 0 in want.values():
         return verdict("sky-cache", bad + [f"VACUOUS: the caches hold domes {want}"])
-    log, layers, frac, sfrac, out, sout = sky_selector(a, d, "sky")
+    # The sky run quits once both caches' domes loaded and the opaque-dome shot was read back.
+    log, layers, frac, sfrac, out, sout = sky_selector(
+        a, d, "sky", [r"sky: \d+ domes of spyro-1 loaded", r"sky: \d+ domes of spyro-2 loaded",
+                      r"screen selector: \d+ of", r"screen sky: \d+ of"], bad)
     for g, n in want.items():
         got = re.search(r"sky: (\d+) domes of %s loaded from the cache" % g, log)
         if not got or int(got.group(1)) != n:
@@ -1317,7 +1325,10 @@ def case_sky_cache(a):
         bad.append(f"the opaque-dome shot differs from the clear on {sfrac:.3f} of its pixels")
     shutil.rmtree(os.path.join(d, "state", "openpete", "cache"))
     # The launch-time jobs would extract the removed cache again; the forced failure keeps it empty.
-    log0, layers0, frac0, sfrac0, out0, _ = sky_selector(a, d, "control", {"OPENPETE_ASSET_FAIL": "1"})
+    # The control quits once both games' launch-time asset jobs failed: no later job can load a dome.
+    log0, layers0, frac0, sfrac0, out0, _ = sky_selector(
+        a, d, "control", [r"screen selector: \d+ of", r"launcher assets of spyro-1 failed",
+                          r"launcher assets of spyro-2 failed"], bad, {"OPENPETE_ASSET_FAIL": "1"})
     if out < 0 or out > SKY_FIRST_TOL:
         bad.append(f"the selector's first frame differs from the clear on {out:.4f} of its pixels outside the "
                    f"elements: the sky drew on the first present")
@@ -1338,10 +1349,12 @@ def case_sky_cache(a):
 def case_sky_reveal(a):
     """T8's dome join and first reveal: both start in the step that reaps the first disc's assets (windowed)."""
     d = cl.case_dir(a.out, "sky-reveal")
+    # The run quits once the sky pass drew a revealed layer.
     env = {"OPENPETE_PRECOMPILE_AHEAD": "1", "OPENPETE_LAUNCHER_DROP": disc_cue("spyro-1"),
-           "OPENPETE_LAUNCHER_INPUT": "30000:quit"}
-    rc, log = cl.launch(a.binary, d, "run", ["--launcher-window", "1280x800"], env, timeout=900)
-    bad = common_flow(log)
+           "OPENPETE_LAUNCHER_INPUT": "revealed+0:quit"}
+    rc, log, gates = cl.gated_launch(a.binary, d, "run", ["--launcher-window", "1280x800"], env,
+                                     [cl.Gate("revealed", r"sky: first revealed layer drawn")], timeout=900)
+    bad = common_flow(log) + gates
     # The title switch (check_launcher_title.py title-switch) logs in the same reap; its lines are set aside.
     lines = [l for l in log.splitlines() if " launcher: " in l and "title glyph models" not in l
              and "launcher title:" not in l]
@@ -1409,14 +1422,27 @@ def case_job_pick_other_assets(a):
 
 # ---- quit during work (quit-*) ----
 
-# The quit bound on Linux: 2 s for the stop's own work, plus the one pipeline compile the stop may find in
-# flight, which cannot be interrupted (the preview's terrain compile: about 0.5 s at idle on llvmpipe, 1-11 s
-# on a loaded host). The launcher logs that compile's length when the stop finds one; the ahead compile
-# takes no pipeline after the quit and its in-flight launcher pipelines are inside the 2 s.
+# The quit bound on Linux: 2 s for the stop's own work, plus the pipeline compiles the stop finds in flight,
+# which cannot be interrupted: the preview's terrain compile (about 0.5 s at idle on llvmpipe, 1-11 s on a
+# loaded host), whose length the launcher logs when the stop finds one, and the compile pool's running
+# items, whose end the pool logs as the ms from its pause (up to 3.2 s for twelve launcher pipelines on
+# lavapipe at 1-minute load 50) with the items taken since the pause, which must be none.
 QUIT_BOUND_MS = 2000.0
+QUIT_POOL = re.compile(r"compile pool: the items running at the pause finished ([\d.]+) ms after it; (\d+) taken")
 QUIT_CLOSED = re.compile(r"quit during work: the work stopped and the launcher closed ([\d.]+) ms after the quit")
 QUIT_INFLIGHT = re.compile(r"preview compile stopped after the compile in flight \(([\d.]+) ms long")
 LOG_T = r"^\s*([\d.]+) \[\w+\s*\] "
+
+
+def quit_bound(after):
+    """The quit bound for the log text after the quit line: (bound ms, problems, detail), the bound being
+    QUIT_BOUND_MS plus the in-flight preview compile and the compile pool's wait for its running items."""
+    inflight, pool = QUIT_INFLIGHT.search(after), QUIT_POOL.search(after)
+    bound = QUIT_BOUND_MS + (float(inflight.group(1)) if inflight else 0.0) + (float(pool.group(1)) if pool else 0.0)
+    bad = [f"the compile pool took {pool.group(2)} items after the quit's pause"] if pool and pool.group(2) != "0" else []
+    detail = (f"{inflight.group(1) + ' ms compile in flight' if inflight else 'none in flight'}, "
+              f"pool {pool.group(1) + ' ms in flight' if pool else 'idle'}")
+    return bound, bad, detail
 
 
 def log_time(log, pattern):
@@ -1425,12 +1451,24 @@ def log_time(log, pattern):
     return float(m.group(1)) if m else None
 
 
+def process_ended(pid):
+    """Whether the process is gone or a zombie (exited, not yet reaped)."""
+    try:
+        with open(f"/proc/{pid}/stat") as f:
+            return f.read().rsplit(")", 1)[-1].split()[0] == "Z"
+    except OSError:
+        return True
+
+
 def quit_launch(a, d, tag, args, env, timeout=900):
-    """A windowed run whose log is followed for the quit line; returns (rc, log, ms from the line to the exit or None)."""
+    """A windowed run whose log is followed for the quit line; returns (rc, log, ms from the line to the exit or None).
+
+    The exit is the openpete process's own (it is gone or a zombie), not the end of its session, whose
+    virtual display and window manager stop after it; without the process's pid it is the session's end."""
     res = {}
     t = threading.Thread(target=lambda: res.update(r=cl.launch(a.binary, d, tag, args, env, timeout=timeout)))
     t.start()
-    path, off, tail, seen = os.path.join(d, tag + ".log"), 0, b"", None
+    path, off, tail, seen, pid, end = os.path.join(d, tag + ".log"), 0, b"", None, None, None
     while t.is_alive():
         if seen is None and os.path.isfile(path):
             with open(path, "rb") as f:
@@ -1440,9 +1478,13 @@ def quit_launch(a, d, tag, args, env, timeout=900):
             if b"quit during work (" in tail + chunk:
                 seen = time.monotonic()
             tail = (tail + chunk)[-64:]
+        if seen is not None and end is None and pid and process_ended(pid):
+            end = time.monotonic()
+        if pid is None:
+            pid = launcher_pid(d, timeout=0.01)   # one pass over /proc
         time.sleep(0.005)
     t.join()
-    end = time.monotonic()
+    end = end or time.monotonic()
     rc, log = res["r"]
     return rc, log, ((end - seen) * 1000.0 if seen else None)
 
@@ -1508,8 +1550,8 @@ def quit_case(a, name, setup, quit_at, expect, extra_env=None, next_launch=None,
     if "game picked" in log.split("quit during work (", 1)[-1] or "window, device and imgui handed" in log:
         bad.append("the game started after the quit")
     after = log.split("quit during work (", 1)[-1]
-    inflight = QUIT_INFLIGHT.search(after)
-    bound = QUIT_BOUND_MS + (float(inflight.group(1)) if inflight else 0.0)
+    bound, pool_bad, bound_detail = quit_bound(after)
+    bad += pool_bad
     if ms is None:
         bad.append("the quit line was not seen while the process ran")
     elif ms > bound:
@@ -1522,7 +1564,7 @@ def quit_case(a, name, setup, quit_at, expect, extra_env=None, next_launch=None,
     counts = ", ".join(f"{k} {len(v)}" for k, v in found.items())
     entries = [e for e in glob.glob(os.path.join(lib, "*", "meta.toml"))]
     detail = (f"exit {ms:.0f} ms after the quit (harness), {own if own is not None else '?'} ms (launcher), "
-              f"bound {bound:.0f} ms ({inflight.group(1) + ' ms compile in flight' if inflight else 'none in flight'}); "
+              f"bound {bound:.0f} ms ({bound_detail}); "
               if ms is not None else "") + f"leftovers: {counts}; entries {len(entries)}"
     if next_launch:
         detail += "; " + next_launch(a, d, bad)
@@ -1702,8 +1744,10 @@ def case_quit_page_sigterm(a):
     sent = time.monotonic()
     if pid:
         os.kill(pid, 15)
-    t.join()
+        while t.is_alive() and not process_ended(pid):
+            time.sleep(0.005)
     ms = (time.monotonic() - sent) * 1000.0
+    t.join()
     rc, text = res["r"]
     bad = []
     if not idle or not pid:
@@ -1900,41 +1944,26 @@ def proc_counts(pid):
         return None
 
 
-def sampled_launch(a, d, tag, args, env, card, timeout, marker, sample=None):
-    """cl.launch in a thread while the main thread samples the process (its XDG_DATA_HOME is the case's)
-    each time the log gains a `marker` line with `sample(pid)` (default proc_counts): returns (rc, log,
-    [sample per marker line])."""
+def sampled_launch(a, d, tag, args, env, card, timeout, marker, sample=None, gates=()):
+    """cl.gated_launch (with `gates`) while each read of the log that gains a `marker` line samples the
+    process (its XDG_DATA_HOME is the case's) with `sample(pid)` (default proc_counts), before any gate on
+    the same line opens: returns (rc, log, [sample per marker line], gate problems)."""
     sample = sample or proc_counts
-    res = {}
+    seen, samples = [0], []
 
-    def run():
-        try:
-            res["r"] = cl.launch(a.binary, d, tag, args, env, timeout=timeout, card=card)
-        except cl.Skip as e:
-            res["skip"] = e
-
-    t = threading.Thread(target=run)
-    t.start()
-    path, seen, samples = os.path.join(d, tag + ".log"), 0, []
-    while t.is_alive():
-        time.sleep(0.1)
-        try:
-            with open(path, errors="replace") as f:
-                n = len(re.findall(marker, f.read()))
-        except OSError:
-            continue
-        if n > seen:
-            seen = n
+    def poll(text):
+        n = len(re.findall(marker, text))
+        if n > seen[0]:
+            seen[0] = n
             time.sleep(0.4)
             pid = launcher_pid(d, timeout=2.0)
             c = sample(pid) if pid else None
             if c:
                 samples.append(c)
-    t.join()
-    if "skip" in res:
-        raise res["skip"]
-    rc, log = res["r"]
-    return rc, log, samples
+
+    rc, log, problems = cl.gated_launch(a.binary, d, tag, args, env, gates, timeout=timeout, card=card,
+                                        on_poll=poll)
+    return rc, log, samples, problems
 
 
 def return_timings(log):
@@ -1955,13 +1984,15 @@ def case_exit_return(a):
     seed_entry(d, "spyro-2", 1)
     card = os.path.join(d, "cards")
     os.makedirs(card)
+    # The quit waits for the fourth image's page to be sampled (its first present), so no earlier image
+    # quits however long a session takes.
     env = {"OPENPETE_LAUNCHER_SELECT_GAME": "spyro-2,spyro-1,spyro-2", "OPENPETE_LAUNCHER_PICK_DELAY_MS": "1500",
-           "OPENPETE_MOUSE_INJECT": exit_script(d, "exit"), "OPENPETE_LAUNCHER_INPUT": "20000:quit"}
+           "OPENPETE_MOUSE_INJECT": exit_script(d, "exit"), "OPENPETE_LAUNCHER_INPUT": "last+0:quit"}
     # Flags the relaunch leaves out (kDropped): each bounds one session, and the first relaunch's argv
     # holds them no longer, so they are dropped once.
     args = ["--launcher-window", "1280x800", "--frame-limit", "100000", "--max-runtime-seconds", "900"]
-    rc, log, samples = sampled_launch(a, d, "exit-return", args, env, card, 900, r"stamp first_present")
-    bad = []
+    rc, log, samples, bad = sampled_launch(a, d, "exit-return", args, env, card, 900, r"stamp first_present",
+                                           gates=[cl.Gate("last", r"stamp first_present", count=4)])
     returns = re.findall(r"returning to the launcher \(OPENPETE_LAUNCHER_RETURN=(\d+):([\w-]+)", log)
     picks = re.findall(r"game picked: ([\w-]+)", log)
     want = [("1", "spyro-2"), ("2", "spyro-1"), ("3", "spyro-2")]
@@ -2111,12 +2142,12 @@ def case_exit_return_env(a):
     cfg = os.path.join(d, "openpete.toml")
     with open(cfg, "w") as f:
         f.write(EXIT_ENV_CONFIG)
+    # The quit waits for the third image's page to be sampled.
     env = {"OPENPETE_LAUNCHER_SELECT_GAME": "spyro-1,spyro-2", "OPENPETE_LAUNCHER_PICK_DELAY_MS": "1500",
-           "OPENPETE_MOUSE_INJECT": exit_script(d, "exit"), "OPENPETE_LAUNCHER_INPUT": "20000:quit"}
+           "OPENPETE_MOUSE_INJECT": exit_script(d, "exit"), "OPENPETE_LAUNCHER_INPUT": "last+0:quit"}
     args = ["--launcher-window", "1280x800", "--config", cfg]
-    rc, log, samples = sampled_launch(a, d, "exit-return-env", args, env, None, 900, r"stamp first_present",
-                                      sample=image_env)
-    bad = []
+    rc, log, samples, bad = sampled_launch(a, d, "exit-return-env", args, env, None, 900, r"stamp first_present",
+                                           sample=image_env, gates=[cl.Gate("last", r"stamp first_present", count=3)])
     returns = re.findall(r"returning to the launcher \(OPENPETE_LAUNCHER_RETURN=(\d+):([\w-]+)", log)
     if returns != [("1", "spyro-1"), ("2", "spyro-2")]:
         bad.append(f"returns {returns}, want 1:spyro-1 then 2:spyro-2")
@@ -2492,15 +2523,16 @@ def case_preview_stop(a):
     d = cl.case_dir(a.out, "preview-stop")
     seed_entry(d, "spyro-1", 1)
     seed_entry(d, "spyro-2", 2)
-    # The first render parks between its preparation and its draw for 60 s; the pick lands inside the park,
-    # 20 s in, after a cold first render (sixteen pipeline compiles) on a loaded machine has parked. The stop
-    # is timed in the log, from its start to the job's end: the run's length also holds spyro-2's cold module
-    # build after the stop, which a loaded host stretches past a minute.
+    # The first render parks between its preparation and its draw for 60 s; the pick waits for the park's
+    # line (OPENPETE_LAUNCHER_PICK_GATE), so it lands inside the park however long the cold first render
+    # (sixteen pipeline compiles) takes. The stop is timed in the log, from its start to the job's end: the
+    # run's length also holds spyro-2's cold module build after the stop, which a loaded host stretches past
+    # a minute.
     env = dict(FLOW_ENV, OPENPETE_PREVIEW_PARK_MS="60000", OPENPETE_PREVIEW_BOUND_MS="90000",
-               OPENPETE_LAUNCHER_PICK_DELAY_MS="20000", OPENPETE_LAUNCHER_SELECT_GAME="spyro-2")
+               OPENPETE_LAUNCHER_PICK_GATE="parked", OPENPETE_LAUNCHER_SELECT_GAME="spyro-2")
     t0 = time.monotonic()
-    rc, log = cl.launch(a.binary, d, "run", ["--launcher-window", "1280x800", "--frame-limit", "30"], env,
-                        timeout=900)
+    rc, log, gates = cl.gated_launch(a.binary, d, "run", ["--launcher-window", "1280x800", "--frame-limit", "30"],
+                                     env, [cl.Gate("parked", r"launcher: preview render parked for")], timeout=900)
     took = time.monotonic() - t0
     stop0 = log_time(log, r"launcher: stopping the launch-time job of spyro-1")
     # The job's stop ends with its last part: the preview's stop, and on a first-boot build the
@@ -2509,7 +2541,7 @@ def case_preview_stop(a):
                         log_time(log, r"launcher: preview of spyro-1 stopped; the cache is unchanged")) if t is not None]
     stop1 = max(ends) if ends else None
     park = log_time(log, r"launcher: preview render parked for")
-    bad = common_flow(log) + ordered(
+    bad = common_flow(log) + gates + ordered(
         log, r"launch-time rerun: preview render of spyro-1", r"preview render parked for",
         r"scripted pick: entry \d+ \(spyro-2\)", r"stopping the launch-time job of spyro-1",
         r"preview of spyro-1 stopped; the cache is unchanged", r"game picked: spyro-2")
@@ -2698,9 +2730,14 @@ def case_error_refuse(a):
     # Windowed: the zero-filled image dropped on the empty page.
     d = os.path.join(d0, "drop")
     os.makedirs(d)
+    # Each step waits for the line of the one before it: East once the panel is drawn, Right once East
+    # dismissed it, quit once Right moved the focus.
     env = {"OPENPETE_LAUNCHER_DROP": images["zero"][0], "OPENPETE_LAUNCHER_PICK_DELAY_MS": "500",
-           "OPENPETE_LAUNCHER_INPUT": "4000:pad=east,5000:key=right,6500:quit"}
-    rc, log = cl.launch(a.binary, d, "drop", ["--launcher-window", "1280x800"], env, timeout=300)
+           "OPENPETE_LAUNCHER_INPUT": "panel+0:pad=east,dismissed+0:key=right,moved+0:quit"}
+    rc, log, gates = cl.gated_launch(a.binary, d, "drop", ["--launcher-window", "1280x800"], env, [
+        cl.Gate("panel", r"error panel drawn: \d+ lines"), cl.Gate("dismissed", r"error panel dismissed \(east\)"),
+        cl.Gate("moved", r"command: focus right from box 0 to box 1")], timeout=300)
+    bad += [f"drop: {g}" for g in gates]
     n, written = refused_clean("drop", log, d, bad)
     bad += [f"drop: {x}" for x in ordered(
         log, r"scripted drop", r"ingest of .* refused before the copy", r"error panel raised: zero\.cue",
@@ -2717,10 +2754,13 @@ def case_error_refuse(a):
     d = os.path.join(d0, "dome")
     os.makedirs(d)
     seed_entry(d, "spyro-1", 1)
-    env = {"OPENPETE_LAUNCHER_DROP": images["zero"][0], "OPENPETE_LAUNCHER_PICK_DELAY_MS": "9000",
-           "OPENPETE_LAUNCHER_INPUT": "16000:quit", "OPENPETE_LAUNCHER_SHOT": os.path.join(d, "shot"),
+    # The drop waits for the domes' load line (OPENPETE_LAUNCHER_PICK_GATE), the quit for the panel shot.
+    env = {"OPENPETE_LAUNCHER_DROP": images["zero"][0], "OPENPETE_LAUNCHER_PICK_GATE": "sky",
+           "OPENPETE_LAUNCHER_INPUT": "shot+0:quit", "OPENPETE_LAUNCHER_SHOT": os.path.join(d, "shot"),
            "OPENPETE_RECOMP_BUILD_FAIL": "1"}
-    rc, log = cl.launch(a.binary, d, "dome", ["--launcher-window", "1280x800"], env, timeout=600)
+    rc, log, gates = cl.gated_launch(a.binary, d, "dome", ["--launcher-window", "1280x800"], env, [
+        cl.Gate("sky", r"sky: \d+ domes of spyro-1"), cl.Gate("shot", r"screen panel: \d+ of")], timeout=600)
+    bad += [f"dome: {g}" for g in gates]
     shot = re.search(r"screen panel: (\d+) of (\d+) pixels drawn over the clear \(shot (\S+),", log)
     # The first fill's opacity is half the dome cover at that frame: the drop can land inside the sky's reveal,
     # whose start waits for the box picture's render. The panel shot is taken only at full cover.
@@ -2736,9 +2776,13 @@ def case_error_refuse(a):
     d = os.path.join(d0, "control")
     os.makedirs(d)
     cue = truncated_image(d0, "real", "spyro-1")
+    # The quit waits for the ingest's last line: the failed build's removal on a first-boot build, else the add.
+    done = r"removed: the disc added to the library" if has_first_boot(a) else r"\[library\] added"
     env = {"OPENPETE_LAUNCHER_DROP": cue, "OPENPETE_LAUNCHER_PICK_DELAY_MS": "500",
-           "OPENPETE_LAUNCHER_INPUT": "8000:quit", "OPENPETE_RECOMP_BUILD_FAIL": "1"}
-    rc, log = cl.launch(a.binary, d, "control", ["--launcher-window", "1280x800"], env, timeout=600)
+           "OPENPETE_LAUNCHER_INPUT": "done+0:quit", "OPENPETE_RECOMP_BUILD_FAIL": "1"}
+    rc, log, gates = cl.gated_launch(a.binary, d, "control", ["--launcher-window", "1280x800"], env,
+                                     [cl.Gate("done", done)], timeout=600)
+    bad += [f"control: {g}" for g in gates]
     written, _ = library_bytes(d)
     bad += [f"control: {x}" for x in ordered(log, r"scripted drop", r"identified before the copy",
                                               r"\[library\] added")]

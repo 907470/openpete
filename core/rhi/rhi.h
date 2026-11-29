@@ -2252,6 +2252,8 @@ void          rhi_compile_pool_stop(rhi_device *dev);
  * paused drops the queue as rhi_compile_pool_stop does; a wait for the pool
  * (rhi_compile_pool_wait, rhi_pipeline_batch_end) does not return while it
  * is paused with work queued, so only a caller that runs no batch pauses it.
+ * A pause that finds items running logs the ms from the pause to the last
+ * one's end and the items taken meanwhile (none, by the pause's rule).
  * @param dev Device, or NULL.
  * @param on true to pause, false to resume. */
 void          rhi_compile_pool_pause(rhi_device *dev, bool on);

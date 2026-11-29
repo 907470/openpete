@@ -373,8 +373,11 @@ static int nr_sky_layers(rhi_device *dev, rhi_pipeline *pipe, int w, int h, int 
         drawn++;
         s_sky.layers++;
         s_sky.tris += l->mesh->ntri;
-        if (l->reveal) s_sky.revealed++;
-        else if (l->alpha < 1.0f) s_sky.faded++;
+        if (l->reveal) {
+            if (s_sky.revealed++ == 0) OPL_INFO_F("launcher", "%s", "sky: first revealed layer drawn");
+        } else if (l->alpha < 1.0f) {
+            s_sky.faded++;
+        }
     }
     if (drawn) s_sky.drew++;
     return drawn;
