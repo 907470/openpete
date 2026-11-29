@@ -13760,6 +13760,27 @@ void openpete_native_occl_suspend(int presents)
     }
 }
 
+/* The window's safe-area insets in overlay units (window-height units); zero off iOS. */
+void openpete_native_safe_area_overlay(float* left, float* right, float* top, float* bottom)
+{
+    float l = 0.0f, r = 0.0f, t = 0.0f, b = 0.0f;
+#if defined(__APPLE__) && TARGET_OS_IOS
+    SDL_Rect sa; int pw = 0, ph = 0;
+    if (s_nr.window && SDL_GetWindowSafeArea(s_nr.window, &sa) &&
+        SDL_GetWindowSize(s_nr.window, &pw, &ph) && pw > 0 && ph > 0) {
+        const float h = (float)ph;
+        l = (float)sa.x / h;
+        r = (float)(pw - sa.x - sa.w) / h;
+        t = (float)sa.y / h;
+        b = (float)(ph - sa.y - sa.h) / h;
+    }
+#endif
+    if (left) *left = l;
+    if (right) *right = r;
+    if (top) *top = t;
+    if (bottom) *bottom = b;
+}
+
 /** @brief Return the Hor+ widen factor a layout factor gives: the factor when above 1, else the headless --aspect factor, else 1.
  *
  * Headless has no window, so update_layout never derives the factor from a
