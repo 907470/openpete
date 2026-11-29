@@ -412,3 +412,7 @@ glimmer-skip-scene-split|573|2||573,1304|--skip-to-level glimmer
 # the class). Under original LOD the egg pops in at the cull tick, as the
 # guest reference does.
 skelos-egg-reveal|1560|2||1560,1562,1564,1582,1588|--skip-to-level skelos_badlands --aspect 4:3 --freecam-path @games/spyro-2/corpus/paths/skelos-egg-reveal.path
+# skelos-badlands-spit-interp (games/spyro-2/bk2/skelos-badlands-spit-interp.bk2):
+# Spyro spits a carried lava rock (class 0x03f) at 1612; the intermediate leg
+# there drew it on the line from its pickup spot. Blessed pre-fix.
+skelos-badlands-spit-interp|1610|2||1610,1612,1614
