@@ -18,6 +18,13 @@
 #include "renderer/orchestrator.h"   /* game_interp_register, game_reextract_init */
 
 #include <cstdio>
+#include <cstring>
+#include "ios_boot.h"
+#include "openpete_ios_touch.h"
+#if defined(__APPLE__) && TARGET_OS_IOS
+#include <SDL3/SDL.h>
+#include <cstdlib>
+#endif
 
 extern "C" void game_state_regions_register(void);
 extern "C" const openpete_recomp_module openpete_game_recomp_module;
@@ -34,7 +41,25 @@ extern "C" const openpete_recomp_module openpete_game_recomp_module;
  * @param argv The arguments.
  * @return The exit status: openpete_run's result, 0 after a configuration
  *         report, 1 when the recompiled module fails to register. */
+#if defined(__APPLE__) && TARGET_OS_IOS
+static int game_main_impl(int argc, char** argv) {
+    argv = ios_prepare_args(argc, argv);
+    {
+        bool have = false;
+        for (int i = 1; i < argc; i++)
+            if (!strcmp(argv[i], "--disc") || !strcmp(argv[i], "--exe-path")) have = true;
+        if (!have) {
+            SDL_Init(SDL_INIT_VIDEO);
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Add your game disc",
+                "Open the Files app > On My iPhone > this app > Spyro Game, copy "
+                "your own .cue and .bin there, then open the app again. Nothing "
+                "is downloaded.", NULL);
+            return 0;
+        }
+    }
+#else
 int main(int argc, char** argv) {
+#endif
     /* abort() does not flush, and the PSYQ stubs use it to surface an
      * unimplemented surface. Unbuffer so that diagnostic survives. */
     setvbuf(stderr, NULL, _IONBF, 0);
@@ -72,5 +97,15 @@ int main(int argc, char** argv) {
     /* Root counter 2 as the game's boot reads it (the RNG seed source). */
     openpete_psx_set_root_counter2(psyq_game_root_counter2());
 
+    openpete_ios_touch_install();   /* on-screen controller + MENU button (iOS only) */
     return openpete_run(&opts);
 }
+
+#if defined(__APPLE__) && TARGET_OS_IOS
+/* UIKit keeps the process alive after main returns; exit explicitly. */
+int main(int argc, char** argv) {
+    int rc = game_main_impl(argc, argv);
+    fflush(stderr);
+    exit(rc);
+}
+#endif

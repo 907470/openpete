@@ -120,6 +120,29 @@ add_custom_target(spyro3_game_structs
 add_dependencies(${OPENPETE_GAME_EXE} spyro3_game_structs)
 add_dependencies(openpete_generated_headers spyro3_game_structs)
 
+if(IOS)
+    # iOS: ship as an app bundle with file sharing enabled (Info.plist), so the
+    # player can copy their own disc image into the app's Documents folder with
+    # the Files app. MoltenVK.framework is embedded (OPENPETE_MOLTENVK_FRAMEWORK,
+    # set in core/rhi/CMakeLists.txt) and loaded through SDL at run time.
+    set_target_properties(${OPENPETE_GAME_EXE} PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/cmake/ios/Info.plist.in
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.example.openpete.spyro3"
+        MACOSX_BUNDLE_BUNDLE_NAME "OpenPete Spyro 3"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.0.1"
+        MACOSX_BUNDLE_BUNDLE_VERSION "1"
+        XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "@executable_path/Frameworks"
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+    if(OPENPETE_MOLTENVK_FRAMEWORK)
+        set_target_properties(${OPENPETE_GAME_EXE} PROPERTIES
+            XCODE_EMBED_FRAMEWORKS "${OPENPETE_MOLTENVK_FRAMEWORK}"
+            XCODE_EMBED_FRAMEWORKS_CODE_SIGN_ON_COPY OFF)
+    else()
+        message(WARNING "OPENPETE_MOLTENVK_FRAMEWORK not set: the iOS app will not embed MoltenVK")
+    endif()
+endif()
+
 # The Win32 icon resource: the same source as the window icon, upscaled into
 # a multi-size .ico.
 if(WIN32)
