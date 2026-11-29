@@ -119,7 +119,10 @@ int openpete_paths_lock(const char* path, intptr_t* handle) {
     HANDLE h = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
                            NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (h == INVALID_HANDLE_VALUE) {
-        OPL_ERROR_F("paths", "lock %s: cannot open (Windows error %lu)", path, (unsigned long)GetLastError());
+        const DWORD err = GetLastError();
+        /* Another process holds the file through the exclusive-open form below. */
+        if (err == ERROR_SHARING_VIOLATION) return -1;
+        OPL_ERROR_F("paths", "lock %s: cannot open (Windows error %lu)", path, (unsigned long)err);
         return -2;
     }
     OVERLAPPED ov;
@@ -128,8 +131,22 @@ int openpete_paths_lock(const char* path, intptr_t* handle) {
         const DWORD err = GetLastError();
         CloseHandle(h);
         if (err == ERROR_LOCK_VIOLATION) return -1;
-        OPL_ERROR_F("paths", "lock %s: cannot lock (Windows error %lu)", path, (unsigned long)err);
-        return -2;
+        if (err != ERROR_INVALID_FUNCTION && err != ERROR_NOT_SUPPORTED) {
+            OPL_ERROR_F("paths", "lock %s: cannot lock (Windows error %lu)", path, (unsigned long)err);
+            return -2;
+        }
+        /* A share whose server refuses byte-range locks (the WSL 9P share)
+         * still enforces share modes across processes: the lock is the file
+         * held open with no sharing, which every other opener, this form or
+         * the shared form above, is refused with ERROR_SHARING_VIOLATION.
+         * Closing the handle releases it, so a crash leaves no stale lock. */
+        h = CreateFileW(w, GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (h == INVALID_HANDLE_VALUE) {
+            const DWORD e2 = GetLastError();
+            if (e2 == ERROR_SHARING_VIOLATION) return -1;
+            OPL_ERROR_F("paths", "lock %s: cannot open exclusively (Windows error %lu)", path, (unsigned long)e2);
+            return -2;
+        }
     }
     *handle = (intptr_t)h;
 #else
@@ -237,11 +254,11 @@ static int dir_writable(const char* dir) {
 
 /** @brief Return whether a file in @p dir takes an exclusive byte-range lock.
  *
- * The library, card and state files are guarded by openpete_paths_lock. A
- * share whose server refuses byte-range locks (the WSL \\wsl.localhost 9P
- * share answers LockFileEx with ERROR_INVALID_FUNCTION) cannot hold them, so
- * the portable layout is not used there. Elsewhere every writable directory
- * locks, and the probe is skipped.
+ * The library, card and state files are guarded by openpete_paths_lock: a
+ * byte-range lock, or on a share that refuses those (the WSL 9P share
+ * answers LockFileEx with ERROR_INVALID_FUNCTION) the file held open with no
+ * sharing. A directory that takes neither is not used for the portable
+ * layout. Outside Windows the probe is skipped.
  * @param dir The directory to probe.
  * @return 1 when the lock is taken (or the platform needs no probe), else 0. */
 static int dir_lockable(const char* dir) {
@@ -258,10 +275,21 @@ static int dir_lockable(const char* dir) {
     if (h == INVALID_HANDLE_VALUE) return 0;
     OVERLAPPED ov;
     memset(&ov, 0, sizeof ov);
-    const int ok = LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ov) != 0;
-    if (ok) UnlockFileEx(h, 0, 1, 0, &ov);
+    const int locked = LockFileEx(h, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &ov) != 0;
+    const DWORD err = locked ? 0 : GetLastError();
+    if (locked) UnlockFileEx(h, 0, 1, 0, &ov);
+    /* The probe was opened with no sharing; a second open of it is refused
+     * when the share enforces share modes, the form openpete_paths_lock
+     * falls back to where byte-range locks are refused. */
+    int excl = 0;
+    if (!locked && (err == ERROR_INVALID_FUNCTION || err == ERROR_NOT_SUPPORTED)) {
+        HANDLE h2 = CreateFileW(w, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+        if (h2 == INVALID_HANDLE_VALUE) excl = GetLastError() == ERROR_SHARING_VIOLATION;
+        else CloseHandle(h2);
+    }
     CloseHandle(h);
-    return ok;
+    return locked || excl;
 #else
     (void)dir;
     return 1;
