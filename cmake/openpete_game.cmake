@@ -927,7 +927,7 @@ function(openpete_add_game GAME_ID)
             set_target_properties(${_exe} PROPERTIES
                 MACOSX_BUNDLE TRUE
                 MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/cmake/ios/Info.plist.in
-                MACOSX_BUNDLE_GUI_IDENTIFIER "com.example.openpete.${_tag}"
+                MACOSX_BUNDLE_GUI_IDENTIFIER "dev.907470.tyscorp.openpete.${_tag}"
                 MACOSX_BUNDLE_BUNDLE_NAME "OpenPete ${_ios_title}"
                 MACOSX_BUNDLE_SHORT_VERSION_STRING "0.0.1"
                 MACOSX_BUNDLE_BUNDLE_VERSION "1"

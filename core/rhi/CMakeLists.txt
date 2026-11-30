@@ -383,7 +383,7 @@ if(OPENPETE_BUILD_RHI_SMOKETEST)
         set_target_properties(rhi_smoketest PROPERTIES
             MACOSX_BUNDLE TRUE
             MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/cmake/ios/Info.plist.in
-            MACOSX_BUNDLE_GUI_IDENTIFIER "com.example.openpete.rhismoketest"
+            MACOSX_BUNDLE_GUI_IDENTIFIER "dev.907470.tyscorp.openpete.rhismoketest"
             MACOSX_BUNDLE_BUNDLE_NAME "OpenPete RHI"
             MACOSX_BUNDLE_SHORT_VERSION_STRING "0.0.1"
             MACOSX_BUNDLE_BUNDLE_VERSION "1"
