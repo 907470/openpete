@@ -9,7 +9,13 @@
 
 #include <stddef.h>
 
+#ifdef OPENPETE_IOS_ALL_GAMES
+/* One app with every game: each game's descriptor is local to its prelinked
+ * object and reached through the running game's build record. */
+#include "game_build.h"
+#else
 extern const openpete_recomp_module openpete_game_recomp_module; /* module_main.c */
+#endif
 
 /* Only a build with a first-boot pipeline loads a module from the disc
  * library; a static build carries the module in the exe. */
@@ -27,5 +33,11 @@ int openpete_game_recomp_attach(const char* module_path_override,
     (void)module_path_override; /* meaningful only for shared linkage */
     (void)disc_path;
     (void)allow_build;
+#ifdef OPENPETE_IOS_ALL_GAMES
+    const openpete_game_build_t* b = openpete_game_build();
+    if (!b || !b->static_module) return -1;
+    return openpete_recomp_register((const openpete_recomp_module*)b->static_module);
+#else
     return openpete_recomp_register(&openpete_game_recomp_module);
+#endif
 }

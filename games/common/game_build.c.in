@@ -96,6 +96,11 @@ static int @GB_TAG@_bind_module_funcs(void* (*need)(const char* name)) {
 int @GB_EXTRACT@(const char* cue_path, const char* out_dir, const char* manifest_path);
 #endif
 
+#if !GB_SHARED && defined(OPENPETE_IOS_ALL_GAMES)
+#include "openpete_recomp_module.h"
+extern const openpete_recomp_module openpete_game_recomp_module; /* module_main.c */
+#endif
+
 const openpete_game_build_t @GB_TAG@_game_build = {
     .id       = "@GB_ID@",
     .runtime  = &@GB_TAG@_game_runtime,
@@ -115,4 +120,7 @@ const openpete_game_build_t @GB_TAG@_game_build = {
     .state_regions_register   = @GB_TAG@_state_regions_register,
     .disc_boot_order_register = @GB_TAG@_disc_boot_order_register,
     .save_icon_register       = @GB_TAG@_save_icon_register,
+#if !GB_SHARED && defined(OPENPETE_IOS_ALL_GAMES)
+    .static_module            = &openpete_game_recomp_module,
+#endif
 };

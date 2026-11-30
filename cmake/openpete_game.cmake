@@ -476,6 +476,36 @@ function(_openpete_stage_openal EXE EXE_DIR)
         VERBATIM)
 endfunction()
 
+# iOS: EXE as an app bundle with file sharing on (Info.plist), so the player
+# copies their own disc image in with the Files app; bundle id
+# dev.907470.tyscorp.openpete.<ID_TAG>. MoltenVK.framework is embedded
+# (OPENPETE_MOLTENVK_FRAMEWORK, core/rhi/CMakeLists.txt) and loaded through
+# SDL at run time.
+function(_openpete_ios_app EXE ID_TAG NAME)
+    set_target_properties(${EXE} PROPERTIES
+        MACOSX_BUNDLE TRUE
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/cmake/ios/Info.plist.in
+        MACOSX_BUNDLE_GUI_IDENTIFIER "dev.907470.tyscorp.openpete.${ID_TAG}"
+        MACOSX_BUNDLE_BUNDLE_NAME "${NAME}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "0.0.1"
+        MACOSX_BUNDLE_BUNDLE_VERSION "1"
+        XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "@executable_path/Frameworks"
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+    # The game sources are C, but the static engine libraries are C++
+    # (std::filesystem, OpenAL Soft); Xcode links with clang, not clang++.
+    target_link_libraries(${EXE} PRIVATE c++)
+    # The start screen (games/common/ios_launcher.mm).
+    target_link_libraries(${EXE} PRIVATE "-framework UIKit" "-framework GameController"
+                          "-framework UniformTypeIdentifiers" "-framework QuartzCore")
+    if(OPENPETE_MOLTENVK_FRAMEWORK)
+        set_target_properties(${EXE} PROPERTIES
+            XCODE_EMBED_FRAMEWORKS "${OPENPETE_MOLTENVK_FRAMEWORK}"
+            XCODE_EMBED_FRAMEWORKS_CODE_SIGN_ON_COPY OFF)
+    else()
+        message(WARNING "OPENPETE_MOLTENVK_FRAMEWORK not set: the iOS app will not embed MoltenVK")
+    endif()
+endfunction()
+
 function(openpete_add_game GAME_ID)
     cmake_parse_arguments(G
         "MOD_SDK"
@@ -900,6 +930,27 @@ function(openpete_add_game GAME_ID)
     set_property(GLOBAL APPEND PROPERTY OPENPETE_GAME_IMPORTS_HEADERS
                  ${CMAKE_CURRENT_SOURCE_DIR}/module_imports.h)
 
+    if(IOS AND OPENPETE_IOS_ALL_GAMES AND G_MODULE_LINKAGE STREQUAL "static")
+        # The game's host and module objects as one object whose only global
+        # names are the host's (openpete-all, openpete_link_games).
+        set(_prelinked ${_gen_dir}/${_tag}_prelinked.o)
+        add_custom_command(
+            OUTPUT  ${_prelinked}
+            COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/ios_prelink_game.py
+                    --out ${_prelinked}
+                    --host "$<TARGET_OBJECTS:${_host}>"
+                    --module "$<TARGET_OBJECTS:${_module}>"
+            DEPENDS ${_host} ${_module} ${CMAKE_SOURCE_DIR}/tools/ios_prelink_game.py
+            COMMENT "Prelinking ${GAME_ID} for the all-games app"
+            COMMAND_EXPAND_LISTS
+            VERBATIM)
+        add_custom_target(${_tag}_prelink DEPENDS ${_prelinked})
+        add_dependencies(${_tag}_prelink ${_host} ${_module})
+        set_property(GLOBAL APPEND PROPERTY OPENPETE_IOS_PRELINKED ${_prelinked})
+        set_property(GLOBAL APPEND PROPERTY OPENPETE_IOS_PRELINK_TARGETS ${_tag}_prelink)
+        set_property(GLOBAL APPEND PROPERTY OPENPETE_IOS_COMMON_LIBS ${_common_libs})
+    endif()
+
     if(OPENPETE_ONE_EXECUTABLE)
         # The game's target: the one executable and the game's module; the
         # SDK, assets and first-boot inputs attach to it below. The game
@@ -919,33 +970,8 @@ function(openpete_add_game GAME_ID)
         target_include_directories(${_exe} PRIVATE ${_common})
         _openpete_game_exe_link(${_exe})
         if(IOS)
-            # iOS: an app bundle with file sharing on (Info.plist), so the player
-            # copies their own disc image in with the Files app. MoltenVK.framework
-            # is embedded (OPENPETE_MOLTENVK_FRAMEWORK, core/rhi/CMakeLists.txt)
-            # and loaded through SDL at run time.
             string(REGEX REPLACE "^spyro([0-9])$" "Spyro \\1" _ios_title "${_tag}")
-            set_target_properties(${_exe} PROPERTIES
-                MACOSX_BUNDLE TRUE
-                MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/cmake/ios/Info.plist.in
-                MACOSX_BUNDLE_GUI_IDENTIFIER "dev.907470.tyscorp.openpete.${_tag}"
-                MACOSX_BUNDLE_BUNDLE_NAME "OpenPete ${_ios_title}"
-                MACOSX_BUNDLE_SHORT_VERSION_STRING "0.0.1"
-                MACOSX_BUNDLE_BUNDLE_VERSION "1"
-                XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "@executable_path/Frameworks"
-                XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
-            # The game sources are C, but the static engine libraries are C++
-            # (std::filesystem, OpenAL Soft); Xcode links with clang, not clang++.
-            target_link_libraries(${_exe} PRIVATE c++)
-            # The start screen (games/common/ios_launcher.mm).
-            target_link_libraries(${_exe} PRIVATE "-framework UIKit" "-framework GameController"
-                                  "-framework UniformTypeIdentifiers" "-framework QuartzCore")
-            if(OPENPETE_MOLTENVK_FRAMEWORK)
-                set_target_properties(${_exe} PROPERTIES
-                    XCODE_EMBED_FRAMEWORKS "${OPENPETE_MOLTENVK_FRAMEWORK}"
-                    XCODE_EMBED_FRAMEWORKS_CODE_SIGN_ON_COPY OFF)
-            else()
-                message(WARNING "OPENPETE_MOLTENVK_FRAMEWORK not set: the iOS app will not embed MoltenVK")
-            endif()
+            _openpete_ios_app(${_exe} ${_tag} "OpenPete ${_ios_title}")
         endif()
         if(G_MODULE_LINKAGE STREQUAL "static")
             target_link_libraries(${_exe} PRIVATE ${_module})
@@ -1023,6 +1049,9 @@ endfunction()
 # tools/check_game_includes.py). On PE it also carries the OpenPete Win32
 # resources (_openpete_exe_win32_resource) and OpenAL32.dll beside it.
 function(openpete_link_games)
+    if(IOS AND OPENPETE_IOS_ALL_GAMES)
+        _openpete_ios_all_games()
+    endif()
     if(NOT OPENPETE_ONE_EXECUTABLE)
         # A tree reconfigured from the one executable keeps its file.
         file(REMOVE ${CMAKE_BINARY_DIR}/openpete${CMAKE_EXECUTABLE_SUFFIX})
@@ -1093,6 +1122,35 @@ function(openpete_link_games)
     add_dependencies(openpete openpete_game_include_check)
 
     openpete_mod_sdk_stage_all()
+endfunction()
+
+# iOS: openpete-all, one app holding every linked game. Each game's host and
+# module objects are already one prelinked object (openpete_add_game); the
+# code the games share links once beside them, and the start screen offers
+# each game.
+function(_openpete_ios_all_games)
+    get_property(_tags GLOBAL PROPERTY OPENPETE_LINKED_GAMES)
+    get_property(_prelinked GLOBAL PROPERTY OPENPETE_IOS_PRELINKED)
+    get_property(_prelink_targets GLOBAL PROPERTY OPENPETE_IOS_PRELINK_TARGETS)
+    get_property(_libs GLOBAL PROPERTY OPENPETE_IOS_COMMON_LIBS)
+    if(NOT _prelinked)
+        message(WARNING "OPENPETE_IOS_ALL_GAMES: no game was prelinked; openpete-all is not built")
+        return()
+    endif()
+    list(REMOVE_DUPLICATES _libs)
+    list(PREPEND _libs openpete_game_common)
+    set(_list_c ${CMAKE_BINARY_DIR}/gen/openpete_all_game_list.c)
+    _openpete_game_list(${_list_c} ${_tags})
+    set(_objects "")
+    foreach(_lib IN LISTS _libs)
+        list(APPEND _objects $<TARGET_OBJECTS:${_lib}>)
+    endforeach()
+    set_source_files_properties(${_prelinked} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    add_executable(openpete-all ${_list_c} ${_objects} ${_prelinked})
+    target_include_directories(openpete-all PRIVATE ${CMAKE_SOURCE_DIR}/games/common)
+    _openpete_game_exe_link(openpete-all)
+    add_dependencies(openpete-all ${_prelink_targets})
+    _openpete_ios_app(openpete-all all "OpenPete")
 endfunction()
 
 # The executable that runs GAME_ID and the arguments selecting the game in

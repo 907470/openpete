@@ -122,6 +122,16 @@ openpete_system_includes(SDL3::Headers)
 # warns and skips itself, so listing one costs nothing until it is regenerated.
 set(OPENPETE_GAMES "spyro-1;spyro-2;spyro-3" CACHE STRING "Games to build (semicolon-separated)")
 
+# iOS: one app holding every game in OPENPETE_GAMES (target openpete-all),
+# besides the per-game apps. Each game's host and module objects are
+# prelinked into one object with only the host's names left global
+# (tools/ios_prelink_game.py), since the recompiled names collide across
+# games; the module descriptor reaches the attach through the build record.
+option(OPENPETE_IOS_ALL_GAMES "iOS: also build openpete-all, one app with every game" OFF)
+if(IOS AND OPENPETE_IOS_ALL_GAMES)
+    add_compile_definitions(OPENPETE_IOS_ALL_GAMES=1)
+endif()
+
 # In-process GLSL->SPIR-V for the mod shader compile service. glslang
 # 15.4.0 pinned:
 # C++17 under GCC 10 (the MinGW cross compiler's ceiling), targets

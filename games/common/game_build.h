@@ -59,6 +59,12 @@ typedef struct openpete_game_build {
     void (*state_regions_register)(void);
     void (*disc_boot_order_register)(void);
     void (*save_icon_register)(void);
+
+    /* The iOS all-games app (OPENPETE_IOS_ALL_GAMES): the game's module
+     * descriptor (const openpete_recomp_module*), which recomp_attach_static.c
+     * registers; the descriptor's own name is local to the game's prelinked
+     * object. NULL in every other build. */
+    const void* static_module;
 } openpete_game_build_t;
 
 /* Every game this executable links, in OPENPETE_GAMES order (generated per
