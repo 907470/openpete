@@ -622,6 +622,8 @@ if [[ "${FIRST_BOOT:-0}" != "1" ]]; then
     echo "[regen] $GAME has no first-boot module build - no converged manifest emitted"
 elif [[ "$REGEN_SCOPE" != "full" ]]; then
     echo "[regen] SCOPED regen: skipping converged-manifest emission"
+elif [[ "${OPENPETE_SKIP_MANIFEST_EMIT:-0}" == "1" ]]; then
+    echo "[regen] OPENPETE_SKIP_MANIFEST_EMIT=1: skipping converged-manifest emission (needs the player's disc)"
 else
     # The emitter fails when the committed snapshot differs from what this
     # regen converged to; the generated/ tree above is complete either way.
