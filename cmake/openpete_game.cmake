@@ -931,9 +931,11 @@ function(openpete_add_game GAME_ID)
                 MACOSX_BUNDLE_BUNDLE_NAME "OpenPete ${_ios_title}"
                 MACOSX_BUNDLE_SHORT_VERSION_STRING "0.0.1"
                 MACOSX_BUNDLE_BUNDLE_VERSION "1"
-                LINKER_LANGUAGE CXX
                 XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "@executable_path/Frameworks"
                 XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+            # The game sources are C, but the static engine libraries are C++
+            # (std::filesystem, OpenAL Soft); Xcode links with clang, not clang++.
+            target_link_libraries(${_exe} PRIVATE c++)
             if(OPENPETE_MOLTENVK_FRAMEWORK)
                 set_target_properties(${_exe} PROPERTIES
                     XCODE_EMBED_FRAMEWORKS "${OPENPETE_MOLTENVK_FRAMEWORK}"
