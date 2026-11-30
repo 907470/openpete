@@ -390,10 +390,10 @@ static NSString* sizeText(unsigned long long bytes) {
         GCExtendedGamepad* g = pad.extendedGamepad;
         if (!g) continue;
         __weak OPLauncher* me = self;
-        g.dpad.up.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me move:-1]; };
-        g.dpad.down.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me move:1]; };
-        g.leftThumbstick.up.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me move:-1]; };
-        g.leftThumbstick.down.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me move:1]; };
+        g.dpad.up.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me moveFocus:-1]; };
+        g.dpad.down.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me moveFocus:1]; };
+        g.leftThumbstick.up.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me moveFocus:-1]; };
+        g.leftThumbstick.down.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me moveFocus:1]; };
         g.buttonA.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me activate]; };
         g.buttonB.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) {
             if (p && me.presentedViewController) [me dismissViewControllerAnimated:YES completion:nil];
@@ -419,7 +419,7 @@ static NSString* sizeText(unsigned long long bytes) {
     return !(ip.section == OPSaves && ip.row < 2);
 }
 
-- (void)move:(NSInteger)step {
+- (void)moveFocus:(NSInteger)step {
     if (self.presentedViewController) return;
     NSMutableArray* rows = [NSMutableArray array];
     for (NSInteger s = 0; s < OPSectionCount; s++)
