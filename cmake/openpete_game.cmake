@@ -938,7 +938,7 @@ function(openpete_add_game GAME_ID)
             target_link_libraries(${_exe} PRIVATE c++)
             # The start screen (games/common/ios_launcher.mm).
             target_link_libraries(${_exe} PRIVATE "-framework UIKit" "-framework GameController"
-                                  "-framework UniformTypeIdentifiers")
+                                  "-framework UniformTypeIdentifiers" "-framework QuartzCore")
             if(OPENPETE_MOLTENVK_FRAMEWORK)
                 set_target_properties(${_exe} PROPERTIES
                     XCODE_EMBED_FRAMEWORKS "${OPENPETE_MOLTENVK_FRAMEWORK}"

@@ -1,15 +1,24 @@
 // games/common/ios_launcher.mm - the iOS start screen shown before the game boots.
 //
-// Pick or add a disc image (the iOS document picker copies a .cue and its
-// .bin files into Documents/Spyro Game), Play, export or import memory cards
-// (Documents/Saves, with a backup of any card replaced), and share the last
-// launch's logs. Touch or a game controller (D-pad/stick to move, A to choose).
-// Runs inside SDL's main() on the main thread: UIKit gets a window of its own
-// and the run loop is spun until Play, the same way OpenRAC's iOS app shows
-// its disc setup (port/ios/bootstrap.mm there).
+// Laid out like OpenRAC's launcher: a top bar (wordmark, version, Games /
+// Saves / Logs tabs), a rail of the three games' discs, and a card for the
+// selected game with its year, title, one main button, a "..." menu and
+// set-up steps. Each app plays one game; the other two are shown as not in
+// this app, the way OpenRAC's iOS build shows games it has no engine for.
+//  - Games: add a disc image with the iOS document picker (a .cue and its
+//    .bin files together), choose among those added, Play.
+//  - Saves: memory cards in Documents/Saves, export through the share sheet,
+//    import a 128 KB .mcr into card 1 or 2 (the card replaced goes to Saves/Backups).
+//  - Logs: share the previous launch's logs.
+// Touch or a game controller: up/down picks a game, A presses the main
+// button, X opens "...", L1/R1 change tab, B closes a sheet.
+// Runs inside SDL's main() on the main thread: UIKit gets a window of its
+// own and the run loop is spun until Play, as OpenRAC's iOS app does for its
+// disc setup (port/ios/bootstrap.mm there).
 #import <UIKit/UIKit.h>
 #import <GameController/GameController.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <QuartzCore/QuartzCore.h>
 
 #include <string>
 #include "ios_launcher.h"
@@ -17,64 +26,305 @@
 static NSString* const kDiscKey = @"OpenPeteLauncherDisc";
 static const unsigned long long kCardSize = 128 * 1024;
 
-typedef NS_ENUM(NSInteger, OPSection) { OPPlay, OPDiscs, OPSaves, OPHelp, OPSectionCount };
+static UIColor* rgb(int hex) {
+    return [UIColor colorWithRed:((hex >> 16) & 0xff) / 255.0 green:((hex >> 8) & 0xff) / 255.0
+                            blue:(hex & 0xff) / 255.0 alpha:1];
+}
 
-@interface OPLauncher : UITableViewController <UIDocumentPickerDelegate>
+// ---- The three games -------------------------------------------------------
+
+@interface OPGame : NSObject
+@property(nonatomic) NSString* tag;      // matches the bundle id's last component
+@property(nonatomic) NSString* title;
+@property(nonatomic) NSString* year;
+@property(nonatomic) NSString* appName;
+@property(nonatomic) UIColor* accent;    // button and year colour (desktop card frame)
+@property(nonatomic) UIColor* ink;       // text on the accent
+@property(nonatomic) UIColor* top;       // card gradient
+@property(nonatomic) UIColor* bottom;
+@end
+@implementation OPGame
++ (instancetype)tag:(NSString*)tag title:(NSString*)title year:(NSString*)year app:(NSString*)app
+             accent:(int)accent ink:(int)ink top:(int)top bottom:(int)bottom {
+    OPGame* g = [OPGame new];
+    g.tag = tag; g.title = title; g.year = year; g.appName = app;
+    g.accent = rgb(accent); g.ink = rgb(ink); g.top = rgb(top); g.bottom = rgb(bottom);
+    return g;
+}
+@end
+
+static NSArray<OPGame*>* allGames() {
+    return @[
+        [OPGame tag:@"spyro1" title:@"Spyro the Dragon" year:@"1998" app:@"OpenPete Spyro 1"
+             accent:0xD9B04A ink:0x1A1405 top:0x1B2550 bottom:0x090C1C],
+        [OPGame tag:@"spyro2" title:@"Spyro 2: Ripto's Rage!" year:@"1999" app:@"OpenPete Spyro 2"
+             accent:0xE8DDBE ink:0x2A1A2C top:0x4A2552 bottom:0x170C1A],
+        [OPGame tag:@"spyro3" title:@"Spyro: Year of the Dragon" year:@"2000" app:@"OpenPete Spyro 3"
+             accent:0xF2D400 ink:0x1E1500 top:0x2E1866 bottom:0x0F0820],
+    ];
+}
+
+// ---- Small views -----------------------------------------------------------
+
+@interface OPGradient : UIView
+@end
+@implementation OPGradient
++ (Class)layerClass { return CAGradientLayer.class; }
+- (void)setTop:(UIColor*)top bottom:(UIColor*)bottom {
+    CAGradientLayer* g = (CAGradientLayer*)self.layer;
+    g.colors = @[ (id)top.CGColor, (id)bottom.CGColor ];
+    g.startPoint = CGPointMake(0.2, 0);
+    g.endPoint = CGPointMake(0.8, 1);
+}
+@end
+
+// A disc drawn the way OpenPete's desktop picker draws an empty game slot.
+@interface OPDisc : UIControl
+@property(nonatomic) UIColor* color;
+@property(nonatomic) BOOL chosen;
+@property(nonatomic) BOOL owned;   // the game this app plays
+@end
+@implementation OPDisc
+- (void)drawRect:(CGRect)r {
+    CGRect box = CGRectInset(self.bounds, 4, 4);
+    if (self.chosen) {
+        [[UIColor colorWithWhite:1 alpha:0.10] setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:12] fill];
+    }
+    CGFloat d = MIN(box.size.width, box.size.height) - 14;
+    CGRect disc = CGRectMake(CGRectGetMidX(box) - d / 2, CGRectGetMidY(box) - d / 2, d, d);
+    UIColor* c = self.owned ? self.color : [self.color colorWithAlphaComponent:0.45];
+    [[c colorWithAlphaComponent:self.owned ? 0.22 : 0.10] setFill];
+    [[UIBezierPath bezierPathWithOvalInRect:disc] fill];
+    UIBezierPath* ring = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, 1.5, 1.5)];
+    ring.lineWidth = 3;
+    [c setStroke];
+    [ring stroke];
+    UIBezierPath* hole = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, d * 0.40, d * 0.40)];
+    hole.lineWidth = 2.5;
+    [hole stroke];
+}
+@end
+
+static UIButton* makeButton(NSString* title, NSString* symbol, BOOL filled) {
+    UIButtonConfiguration* c = filled ? [UIButtonConfiguration filledButtonConfiguration]
+                                      : [UIButtonConfiguration grayButtonConfiguration];
+    c.title = title;
+    if (symbol) c.image = [UIImage systemImageNamed:symbol];
+    c.imagePadding = 10;
+    c.cornerStyle = UIButtonConfigurationCornerStyleLarge;
+    c.contentInsets = NSDirectionalEdgeInsetsMake(12, 20, 12, 20);
+    c.titleTextAttributesTransformer = ^NSDictionary*(NSDictionary* attrs) {
+        NSMutableDictionary* out = [attrs mutableCopy];
+        out[NSFontAttributeName] = [UIFont systemFontOfSize:filled ? 19 : 16 weight:UIFontWeightBold];
+        return out;
+    };
+    return [UIButton buttonWithConfiguration:c primaryAction:nil];
+}
+
+static UILabel* makeLabel(CGFloat size, UIFontWeight weight, UIColor* color) {
+    UILabel* l = [UILabel new];
+    l.font = [UIFont systemFontOfSize:size weight:weight];
+    l.textColor = color;
+    l.numberOfLines = 0;
+    return l;
+}
+
+// ---- The start screen ------------------------------------------------------
+
+typedef NS_ENUM(NSInteger, OPTab) { OPTabGames, OPTabSaves, OPTabLogs };
+
+@interface OPLauncher : UIViewController <UIDocumentPickerDelegate>
 @property(nonatomic) NSString* gamesDir;
 @property(nonatomic) NSString* savesDir;
 @property(nonatomic) NSString* logsDir;
-@property(nonatomic) NSString* chosen;      // disc path picked to play
+@property(nonatomic) NSString* chosen;          // disc image to play
 @property(nonatomic) BOOL done;
 @property(nonatomic) NSArray<NSString*>* discs;
-@property(nonatomic) NSInteger importSlot;  // 0 = adding discs, 1/2 = memory card
-@property(nonatomic) NSIndexPath* focus;    // controller highlight
+@property(nonatomic) NSArray<OPGame*>* games;
+@property(nonatomic) NSInteger mine;            // index of the game this app plays
+@property(nonatomic) NSInteger shown;           // index of the game on the card
+@property(nonatomic) OPTab tab;
+@property(nonatomic) NSInteger importSlot;      // 0 = disc images, 1/2 = memory card
+// Views
+@property(nonatomic) OPGradient* backdrop;
+@property(nonatomic) OPGradient* card;
+@property(nonatomic) NSArray<UIButton*>* tabs;
+@property(nonatomic) NSArray<OPDisc*>* rail;
+@property(nonatomic) UILabel* yearLabel;
+@property(nonatomic) UILabel* titleLabel;
+@property(nonatomic) UIButton* mainButton;
+@property(nonatomic) UIButton* moreButton;
+@property(nonatomic) UILabel* note;
+@property(nonatomic) UIStackView* steps;
+@property(nonatomic) UIStackView* gamesPane;
+@property(nonatomic) UIStackView* savesPane;
+@property(nonatomic) UIStackView* logsPane;
+@property(nonatomic) UILabel* versionChip;
 @end
 
 @implementation OPLauncher
 
-- (instancetype)init {
-    return [super initWithStyle:UITableViewStyleInsetGrouped];
-}
-
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-    NSDictionary* info = NSBundle.mainBundle.infoDictionary;
-    self.title = info[@"CFBundleName"] ?: @"OpenPete";
-    self.tableView.backgroundColor = [UIColor colorWithRed:0.07 green:0.05 blue:0.13 alpha:1];
-    self.tableView.tableHeaderView = [self header];
+    self.games = allGames();
+    NSString* tag = [NSBundle.mainBundle.bundleIdentifier componentsSeparatedByString:@"."].lastObject;
+    self.mine = 0;
+    for (NSUInteger i = 0; i < self.games.count; i++)
+        if ([self.games[i].tag isEqualToString:tag]) self.mine = (NSInteger)i;
+    self.shown = self.mine;
+    [self build];
     [self reload];
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(controllerAppeared)
                                                  name:GCControllerDidConnectNotification object:nil];
     [self controllerAppeared];
 }
 
-- (UIView*)header {
-    NSDictionary* info = NSBundle.mainBundle.infoDictionary;
-    UIView* box = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 96)];
-    UILabel* title = [[UILabel alloc] init];
-    title.text = info[@"CFBundleName"] ?: @"OpenPete";
-    title.font = [UIFont systemFontOfSize:30 weight:UIFontWeightHeavy];
-    title.textColor = [UIColor colorWithRed:0.80 green:0.62 blue:1.0 alpha:1];
-    UILabel* sub = [[UILabel alloc] init];
-    sub.text = [NSString stringWithFormat:@"Version %@  ·  plays your own disc",
-                info[@"CFBundleShortVersionString"] ?: @"?"];
-    sub.font = [UIFont systemFontOfSize:14];
-    sub.textColor = UIColor.secondaryLabelColor;
-    UIStackView* stack = [[UIStackView alloc] initWithArrangedSubviews:@[ title, sub ]];
-    stack.axis = UILayoutConstraintAxisVertical;
-    stack.alignment = UIStackViewAlignmentCenter;
-    stack.spacing = 4;
-    stack.translatesAutoresizingMaskIntoConstraints = NO;
-    [box addSubview:stack];
+- (BOOL)prefersStatusBarHidden { return YES; }
+- (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
+
+- (void)build {
+    UIView* v = self.view;
+    v.backgroundColor = rgb(0x151024);
+    self.backdrop = [OPGradient new];
+    self.backdrop.alpha = 0.55;
+    self.backdrop.translatesAutoresizingMaskIntoConstraints = NO;
+    [v addSubview:self.backdrop];
+
+    // Top bar: wordmark, version, tabs.
+    UILabel* mark = [UILabel new];
+    mark.attributedText = [[NSAttributedString alloc] initWithString:@"OPENPETE" attributes:@{
+        NSFontAttributeName : [UIFont monospacedSystemFontOfSize:26 weight:UIFontWeightBlack],
+        NSForegroundColorAttributeName : rgb(0xF28A1E),
+        NSKernAttributeName : @3,
+    }];
+    NSString* version = NSBundle.mainBundle.infoDictionary[@"CFBundleShortVersionString"] ?: @"?";
+    self.versionChip = makeLabel(13, UIFontWeightBold, rgb(0xF28A1E));
+    self.versionChip.text = [NSString stringWithFormat:@"  %@  ", version];
+    self.versionChip.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07];
+    self.versionChip.layer.cornerRadius = 8;
+    self.versionChip.clipsToBounds = YES;
+    NSMutableArray* tabs = [NSMutableArray array];
+    NSArray* names = @[ @"Games", @"Saves", @"Logs" ];
+    NSArray* symbols = @[ @"books.vertical.fill", @"memorychip", @"doc.text.magnifyingglass" ];
+    for (NSInteger i = 0; i < 3; i++) {
+        UIButton* b = makeButton(names[i], symbols[i], NO);
+        b.tag = i;
+        [b addTarget:self action:@selector(tabTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [tabs addObject:b];
+    }
+    self.tabs = tabs;
+    UIStackView* tabRow = [[UIStackView alloc] initWithArrangedSubviews:tabs];
+    tabRow.spacing = 10;
+    UIView* spacer = [UIView new];
+    [spacer setContentHuggingPriority:1 forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView* bar = [[UIStackView alloc] initWithArrangedSubviews:@[ mark, self.versionChip, tabRow, spacer ]];
+    bar.spacing = 16;
+    bar.alignment = UIStackViewAlignmentCenter;
+    [bar setCustomSpacing:28 afterView:self.versionChip];
+    bar.translatesAutoresizingMaskIntoConstraints = NO;
+    [v addSubview:bar];
+    UIView* rule = [UIView new];
+    rule.backgroundColor = [UIColor colorWithWhite:1 alpha:0.10];
+    rule.translatesAutoresizingMaskIntoConstraints = NO;
+    [v addSubview:rule];
+
+    // Left rail: the three discs.
+    NSMutableArray* rail = [NSMutableArray array];
+    for (NSInteger i = 0; i < (NSInteger)self.games.count; i++) {
+        OPDisc* d = [OPDisc new];
+        d.backgroundColor = UIColor.clearColor;
+        d.color = self.games[i].accent;
+        d.owned = (i == self.mine);
+        d.tag = i;
+        d.accessibilityLabel = self.games[i].title;
+        [d addTarget:self action:@selector(discTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [d.widthAnchor constraintEqualToConstant:76].active = YES;
+        [d.heightAnchor constraintEqualToConstant:76].active = YES;
+        [rail addObject:d];
+    }
+    self.rail = rail;
+    UIStackView* railStack = [[UIStackView alloc] initWithArrangedSubviews:rail];
+    railStack.axis = UILayoutConstraintAxisVertical;
+    railStack.spacing = 10;
+    railStack.translatesAutoresizingMaskIntoConstraints = NO;
+    [v addSubview:railStack];
+
+    // The card.
+    self.card = [OPGradient new];
+    self.card.layer.cornerRadius = 28;
+    self.card.layer.borderWidth = 1;
+    self.card.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.08].CGColor;
+    self.card.clipsToBounds = YES;
+    self.card.translatesAutoresizingMaskIntoConstraints = NO;
+    [v addSubview:self.card];
+
+    self.yearLabel = makeLabel(15, UIFontWeightBold, UIColor.whiteColor);
+    self.titleLabel = makeLabel(38, UIFontWeightHeavy, UIColor.whiteColor);
+    self.titleLabel.adjustsFontSizeToFitWidth = YES;
+    self.titleLabel.minimumScaleFactor = 0.6;
+    self.mainButton = makeButton(@"Play", @"play.fill", YES);
+    [self.mainButton addTarget:self action:@selector(mainTapped) forControlEvents:UIControlEventTouchUpInside];
+    [self.mainButton.widthAnchor constraintGreaterThanOrEqualToConstant:280].active = YES;
+    self.moreButton = makeButton(nil, @"ellipsis", NO);
+    self.moreButton.showsMenuAsPrimaryAction = YES;
+    UIStackView* buttons = [[UIStackView alloc] initWithArrangedSubviews:@[ self.mainButton, self.moreButton ]];
+    buttons.spacing = 12;
+    self.note = makeLabel(15, UIFontWeightMedium, UIColor.whiteColor);
+    self.steps = [UIStackView new];
+    self.steps.spacing = 26;
+    self.gamesPane = [[UIStackView alloc] initWithArrangedSubviews:@[ self.yearLabel, self.titleLabel, buttons,
+                                                                      self.note, self.steps ]];
+    self.gamesPane.axis = UILayoutConstraintAxisVertical;
+    self.gamesPane.alignment = UIStackViewAlignmentLeading;
+    self.gamesPane.spacing = 14;
+    [self.gamesPane setCustomSpacing:4 afterView:self.yearLabel];
+    [self.gamesPane setCustomSpacing:18 afterView:self.titleLabel];
+
+    self.savesPane = [UIStackView new];
+    self.savesPane.axis = UILayoutConstraintAxisVertical;
+    self.savesPane.alignment = UIStackViewAlignmentLeading;
+    self.savesPane.spacing = 12;
+    self.logsPane = [UIStackView new];
+    self.logsPane.axis = UILayoutConstraintAxisVertical;
+    self.logsPane.alignment = UIStackViewAlignmentLeading;
+    self.logsPane.spacing = 12;
+    for (UIStackView* pane in @[ self.gamesPane, self.savesPane, self.logsPane ]) {
+        pane.translatesAutoresizingMaskIntoConstraints = NO;
+        [self.card addSubview:pane];
+        [NSLayoutConstraint activateConstraints:@[
+            [pane.leadingAnchor constraintEqualToAnchor:self.card.leadingAnchor constant:36],
+            [pane.trailingAnchor constraintLessThanOrEqualToAnchor:self.card.trailingAnchor constant:-36],
+            [pane.centerYAnchor constraintEqualToAnchor:self.card.centerYAnchor],
+            [pane.topAnchor constraintGreaterThanOrEqualToAnchor:self.card.topAnchor constant:20],
+        ]];
+    }
+
+    UILayoutGuide* safe = v.safeAreaLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [stack.centerXAnchor constraintEqualToAnchor:box.centerXAnchor],
-        [stack.centerYAnchor constraintEqualToAnchor:box.centerYAnchor],
+        [self.backdrop.leadingAnchor constraintEqualToAnchor:v.leadingAnchor],
+        [self.backdrop.trailingAnchor constraintEqualToAnchor:v.trailingAnchor],
+        [self.backdrop.topAnchor constraintEqualToAnchor:v.topAnchor],
+        [self.backdrop.bottomAnchor constraintEqualToAnchor:v.bottomAnchor],
+        [bar.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
+        [bar.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
+        [bar.topAnchor constraintEqualToAnchor:v.topAnchor constant:12],
+        [bar.heightAnchor constraintEqualToConstant:48],
+        [rule.leadingAnchor constraintEqualToAnchor:v.leadingAnchor],
+        [rule.trailingAnchor constraintEqualToAnchor:v.trailingAnchor],
+        [rule.topAnchor constraintEqualToAnchor:bar.bottomAnchor constant:10],
+        [rule.heightAnchor constraintEqualToConstant:1],
+        [railStack.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:8],
+        [railStack.topAnchor constraintEqualToAnchor:rule.bottomAnchor constant:16],
+        [self.card.leadingAnchor constraintEqualToAnchor:railStack.trailingAnchor constant:22],
+        [self.card.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
+        [self.card.topAnchor constraintEqualToAnchor:rule.bottomAnchor constant:16],
+        [self.card.bottomAnchor constraintEqualToAnchor:v.bottomAnchor constant:-16],
     ]];
-    return box;
 }
 
-// ---- Files -------------------------------------------------------------
+// ---- Files -----------------------------------------------------------------
 
 static NSArray<NSString*>* cueReferences(NSString* cuePath) {
     NSString* text = [NSString stringWithContentsOfFile:cuePath encoding:NSUTF8StringEncoding error:nil]
@@ -113,9 +363,9 @@ static NSArray<NSString*>* cueReferences(NSString* cuePath) {
     NSString* pick = nil;
     for (NSString* d in discs)
         if ([d.lastPathComponent isEqualToString:saved]) pick = d;
+    if (!pick && [discs containsObject:self.chosen]) pick = self.chosen;
     self.chosen = pick ?: discs.firstObject;
-    [self.tableView reloadData];
-    [self paintFocus];
+    [self refresh];
 }
 
 - (NSArray<NSString*>*)missingTracks:(NSString*)disc {
@@ -127,148 +377,202 @@ static NSArray<NSString*>* cueReferences(NSString* cuePath) {
     return missing;
 }
 
-static NSString* sizeText(unsigned long long bytes) {
-    return [NSByteCountFormatter stringFromByteCount:(long long)bytes
-                                          countStyle:NSByteCountFormatterCountStyleFile];
-}
-
 - (NSString*)cardPath:(NSInteger)slot {
     return [self.savesDir stringByAppendingPathComponent:[NSString stringWithFormat:@"card%ld.mcr", (long)slot]];
 }
 
-// ---- Table -------------------------------------------------------------
-
-- (NSInteger)numberOfSectionsInTableView:(UITableView*)tv { return OPSectionCount; }
-
-- (NSInteger)tableView:(UITableView*)tv numberOfRowsInSection:(NSInteger)s {
-    switch (s) {
-        case OPPlay: return 1;
-        case OPDiscs: return (NSInteger)self.discs.count + 1;
-        case OPSaves: return 4;   // card 1, card 2, export, import
-        default: return 1;        // logs
-    }
+- (void)remember:(NSString*)disc {
+    self.chosen = disc;
+    [NSUserDefaults.standardUserDefaults setObject:disc.lastPathComponent forKey:kDiscKey];
 }
 
-- (NSString*)tableView:(UITableView*)tv titleForHeaderInSection:(NSInteger)s {
-    switch (s) {
-        case OPDiscs: return @"Disc image";
-        case OPSaves: return @"Memory cards";
-        case OPHelp: return @"Troubleshooting";
-        default: return nil;
-    }
+// ---- Drawing the state -----------------------------------------------------
+
+- (UIView*)step:(NSString*)text done:(BOOL)done color:(UIColor*)color {
+    UIImageView* dot = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:done ? @"checkmark.circle.fill"
+                                                                                          : @"circle.fill"]];
+    dot.tintColor = done ? rgb(0x7CD992) : [UIColor colorWithWhite:1 alpha:0.18];
+    dot.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:20];
+    UILabel* l = makeLabel(17, UIFontWeightMedium, done ? rgb(0x7CD992) : color);
+    l.text = text;
+    UIStackView* s = [[UIStackView alloc] initWithArrangedSubviews:@[ dot, l ]];
+    s.spacing = 8;
+    s.alignment = UIStackViewAlignmentCenter;
+    return s;
 }
 
-- (NSString*)tableView:(UITableView*)tv titleForFooterInSection:(NSInteger)s {
-    NSString* app = NSBundle.mainBundle.infoDictionary[@"CFBundleName"] ?: @"OpenPete";
-    switch (s) {
-        case OPDiscs: return [NSString stringWithFormat:
-            @"Choose your .cue together with its .bin file(s), or a single .bin. Nothing is downloaded. "
-             "They're kept in Files → On My iPhone → %@ → Spyro Game.", app];
-        case OPSaves: return @"Importing a card first backs up the one it replaces into Saves → Backups.";
-        default: return nil;
+- (void)refresh {
+    OPGame* g = self.games[self.shown];
+    [self.backdrop setTop:g.top bottom:rgb(0x151024)];
+    [self.card setTop:g.top bottom:g.bottom];
+    self.versionChip.textColor = rgb(0xF28A1E);
+    for (UIButton* b in self.tabs) {
+        UIButtonConfiguration* c = b.configuration;
+        BOOL on = (b.tag == self.tab);
+        c.baseBackgroundColor = on ? g.accent : [UIColor colorWithWhite:1 alpha:0.07];
+        c.baseForegroundColor = on ? g.ink : g.accent;
+        b.configuration = c;
     }
+    for (OPDisc* d in self.rail) {
+        d.chosen = (self.tab == OPTabGames && d.tag == self.shown);
+        [d setNeedsDisplay];
+    }
+    self.gamesPane.hidden = self.tab != OPTabGames;
+    self.savesPane.hidden = self.tab != OPTabSaves;
+    self.logsPane.hidden = self.tab != OPTabLogs;
+    if (self.tab == OPTabSaves) [self fillSaves:g];
+    if (self.tab == OPTabLogs) [self fillLogs:g];
+
+    // Games
+    self.yearLabel.attributedText = [[NSAttributedString alloc] initWithString:g.year attributes:@{
+        NSFontAttributeName : [UIFont systemFontOfSize:16 weight:UIFontWeightBold],
+        NSForegroundColorAttributeName : g.accent, NSKernAttributeName : @4 }];
+    self.titleLabel.text = g.title;
+    BOOL mine = (self.shown == self.mine);
+    BOOL have = self.chosen != nil;
+    NSArray* missing = have ? [self missingTracks:self.chosen] : @[];
+    BOOL ready = mine && have && missing.count == 0;
+    UIButtonConfiguration* c = self.mainButton.configuration;
+    if (!mine) {
+        c = [UIButtonConfiguration grayButtonConfiguration];
+        c.title = @"Not in this app";
+        c.image = [UIImage systemImageNamed:@"play.fill"];
+        c.baseForegroundColor = [UIColor colorWithWhite:1 alpha:0.45];
+    } else {
+        c = [UIButtonConfiguration filledButtonConfiguration];
+        c.title = ready ? @"Play" : (have ? @"Add the missing track" : @"Set up from your disc");
+        c.image = [UIImage systemImageNamed:ready ? @"play.fill" : @"opticaldisc"];
+        c.baseBackgroundColor = g.accent;
+        c.baseForegroundColor = g.ink;
+    }
+    c.imagePadding = 12;
+    c.cornerStyle = UIButtonConfigurationCornerStyleLarge;
+    c.contentInsets = NSDirectionalEdgeInsetsMake(16, 28, 16, 28);
+    c.titleTextAttributesTransformer = ^NSDictionary*(NSDictionary* attrs) {
+        NSMutableDictionary* out = [attrs mutableCopy];
+        out[NSFontAttributeName] = [UIFont systemFontOfSize:20 weight:UIFontWeightBold];
+        return out;
+    };
+    self.mainButton.configuration = c;
+    self.mainButton.enabled = mine;
+    UIButtonConfiguration* m = self.moreButton.configuration;
+    m.baseBackgroundColor = [UIColor colorWithWhite:0 alpha:0.35];
+    m.baseForegroundColor = UIColor.whiteColor;
+    m.contentInsets = NSDirectionalEdgeInsetsMake(16, 22, 16, 22);
+    self.moreButton.configuration = m;
+    self.moreButton.hidden = !mine;
+    self.moreButton.menu = [self moreMenu];
+
+    if (!mine) {
+        self.note.text = [NSString stringWithFormat:@"This app plays %@. %@ is its own app: %@.",
+                          self.games[self.mine].title, g.title, g.appName];
+        self.note.textColor = g.accent;
+    } else if (missing.count) {
+        self.note.text = [NSString stringWithFormat:@"%@ needs %@. Add it with “Set up from your disc”.",
+                          self.chosen.lastPathComponent, [missing componentsJoinedByString:@", "]];
+        self.note.textColor = rgb(0xFFB45C);
+    } else if (have) {
+        self.note.text = self.chosen.lastPathComponent;
+        self.note.textColor = [UIColor colorWithWhite:1 alpha:0.6];
+    } else {
+        self.note.text = @"Choose your own disc image: the .cue together with its .bin file(s), or one .bin. Nothing is downloaded.";
+        self.note.textColor = [UIColor colorWithWhite:1 alpha:0.75];
+    }
+    for (UIView* s in self.steps.arrangedSubviews) [s removeFromSuperview];
+    self.steps.hidden = !mine;
+    [self.steps addArrangedSubview:[self step:@"Disc set up" done:have color:g.accent]];
+    [self.steps addArrangedSubview:[self step:@"Tracks found" done:have && !missing.count color:g.accent]];
+    [self.steps addArrangedSubview:[self step:@"Ready to play" done:ready color:g.accent]];
 }
 
-- (UITableViewCell*)tableView:(UITableView*)tv cellForRowAtIndexPath:(NSIndexPath*)ip {
-    UITableViewCell* c = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
-    c.backgroundColor = [UIColor colorWithRed:0.14 green:0.11 blue:0.24 alpha:1];
-    c.textLabel.textColor = UIColor.labelColor;
-    c.detailTextLabel.textColor = UIColor.secondaryLabelColor;
-    UIColor* accent = [UIColor colorWithRed:0.80 green:0.62 blue:1.0 alpha:1];
-    switch (ip.section) {
-        case OPPlay: {
-            BOOL ok = self.chosen && [self missingTracks:self.chosen].count == 0;
-            c.textLabel.text = ok ? @"▶  Play" : @"Add your disc image to play";
-            c.textLabel.font = [UIFont systemFontOfSize:22 weight:UIFontWeightBold];
-            c.textLabel.textAlignment = NSTextAlignmentCenter;
-            c.textLabel.textColor = ok ? UIColor.whiteColor : UIColor.secondaryLabelColor;
-            c.backgroundColor = ok ? [UIColor colorWithRed:0.45 green:0.22 blue:0.80 alpha:1] : c.backgroundColor;
-            break;
+- (UIMenu*)moreMenu {
+    __weak OPLauncher* me = self;
+    NSMutableArray* items = [NSMutableArray array];
+    [items addObject:[UIAction actionWithTitle:@"Add a disc image…" image:[UIImage systemImageNamed:@"plus.circle"]
+                                    identifier:nil handler:^(UIAction*) { [me pickFiles:0]; }]];
+    if (self.discs.count > 1) {
+        NSMutableArray* choices = [NSMutableArray array];
+        for (NSString* d in self.discs) {
+            UIAction* a = [UIAction actionWithTitle:d.lastPathComponent image:nil identifier:nil
+                                            handler:^(UIAction*) { [me remember:d]; [me refresh]; }];
+            a.state = [d isEqualToString:self.chosen] ? UIMenuElementStateOn : UIMenuElementStateOff;
+            [choices addObject:a];
         }
-        case OPDiscs:
-            if (ip.row < (NSInteger)self.discs.count) {
-                NSString* d = self.discs[ip.row];
-                c.textLabel.text = d.lastPathComponent;
-                NSArray* missing = [self missingTracks:d];
-                NSDictionary* a = [NSFileManager.defaultManager attributesOfItemAtPath:d error:nil];
-                c.detailTextLabel.text = missing.count
-                    ? [NSString stringWithFormat:@"Missing %@ — add it too", [missing componentsJoinedByString:@", "]]
-                    : ([d.pathExtension.lowercaseString isEqualToString:@"cue"] ? @"Cue sheet" : sizeText(a.fileSize));
-                if (missing.count) c.detailTextLabel.textColor = UIColor.systemOrangeColor;
-                c.accessoryType = [d isEqualToString:self.chosen] ? UITableViewCellAccessoryCheckmark
-                                                                  : UITableViewCellAccessoryNone;
-                c.tintColor = accent;
-            } else {
-                c.textLabel.text = @"Add disc image…";
-                c.textLabel.textColor = accent;
-                c.imageView.image = [UIImage systemImageNamed:@"plus.circle.fill"];
-                c.imageView.tintColor = accent;
-            }
-            break;
-        case OPSaves:
-            if (ip.row < 2) {
-                NSString* p = [self cardPath:ip.row + 1];
-                NSDictionary* a = [NSFileManager.defaultManager attributesOfItemAtPath:p error:nil];
-                c.textLabel.text = [NSString stringWithFormat:@"Memory card %ld", (long)ip.row + 1];
-                c.detailTextLabel.text = a
-                    ? [@"Last saved " stringByAppendingString:[NSDateFormatter localizedStringFromDate:a.fileModificationDate
-                          dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle]]
-                    : @"Empty — created when the game first saves";
-                c.selectionStyle = UITableViewCellSelectionStyleNone;
-                c.imageView.image = [UIImage systemImageNamed:@"memorychip"];
-                c.imageView.tintColor = UIColor.secondaryLabelColor;
-            } else {
-                c.textLabel.text = ip.row == 2 ? @"Export memory cards…" : @"Import a memory card…";
-                c.textLabel.textColor = accent;
-                c.imageView.image = [UIImage systemImageNamed:ip.row == 2 ? @"square.and.arrow.up" : @"square.and.arrow.down"];
-                c.imageView.tintColor = accent;
-            }
-            break;
-        default:
-            c.textLabel.text = @"Share the last launch's log…";
-            c.detailTextLabel.text = @"From the last time you played — send it when something goes wrong";
-            c.textLabel.textColor = accent;
-            c.imageView.image = [UIImage systemImageNamed:@"doc.text.magnifyingglass"];
-            c.imageView.tintColor = accent;
-            break;
+        [items addObject:[UIMenu menuWithTitle:@"Play a different disc" image:[UIImage systemImageNamed:@"opticaldisc"]
+                                    identifier:nil options:(UIMenuOptions)0 children:choices]];
     }
-    return c;
+    [items addObject:[UIAction actionWithTitle:@"Where are my files?" image:[UIImage systemImageNamed:@"folder"]
+                                    identifier:nil handler:^(UIAction*) {
+        NSString* app = NSBundle.mainBundle.infoDictionary[@"CFBundleName"] ?: @"OpenPete";
+        [me alert:@"Your files"
+          message:[NSString stringWithFormat:@"Open the Files app → On My iPhone → %@.\n\n"
+                   "Spyro Game: your disc images\nSaves: memory cards\nLogs: one pair per launch", app]];
+    }]];
+    return [UIMenu menuWithChildren:items];
 }
 
-- (void)tableView:(UITableView*)tv didSelectRowAtIndexPath:(NSIndexPath*)ip {
-    [tv deselectRowAtIndexPath:ip animated:YES];
-    switch (ip.section) {
-        case OPPlay: [self play]; break;
-        case OPDiscs:
-            if (ip.row < (NSInteger)self.discs.count) {
-                self.chosen = self.discs[ip.row];
-                [NSUserDefaults.standardUserDefaults setObject:self.chosen.lastPathComponent forKey:kDiscKey];
-                [tv reloadData];
-                [self paintFocus];
-            } else {
-                [self pickFiles:0];
-            }
-            break;
-        case OPSaves:
-            if (ip.row == 2) [self exportCards:ip];
-            else if (ip.row == 3) [self chooseSlot:ip];
-            break;
-        default: [self shareLogs:ip]; break;
-    }
+- (UIButton*)paneButton:(NSString*)title symbol:(NSString*)symbol action:(SEL)action game:(OPGame*)g {
+    UIButton* b = makeButton(title, symbol, YES);
+    UIButtonConfiguration* c = b.configuration;
+    c.baseBackgroundColor = g.accent;
+    c.baseForegroundColor = g.ink;
+    b.configuration = c;
+    [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    return b;
 }
 
-// ---- Actions -----------------------------------------------------------
-
-- (void)play {
-    if (!self.chosen) { [self pickFiles:0]; return; }
-    NSArray* missing = [self missingTracks:self.chosen];
-    if (missing.count) {
-        [self alert:@"A track file is missing"
-            message:[NSString stringWithFormat:@"%@ needs %@. Add it with \"Add disc image…\".",
-                     self.chosen.lastPathComponent, [missing componentsJoinedByString:@", "]]];
-        return;
+- (void)fillSaves:(OPGame*)g {
+    for (UIView* s in self.savesPane.arrangedSubviews) [s removeFromSuperview];
+    UILabel* head = makeLabel(30, UIFontWeightHeavy, UIColor.whiteColor);
+    head.text = @"Memory cards";
+    [self.savesPane addArrangedSubview:head];
+    for (NSInteger slot = 1; slot <= 2; slot++) {
+        NSDictionary* a = [NSFileManager.defaultManager attributesOfItemAtPath:[self cardPath:slot] error:nil];
+        UILabel* l = makeLabel(17, UIFontWeightMedium, [UIColor colorWithWhite:1 alpha:0.85]);
+        l.text = [NSString stringWithFormat:@"Card %ld — %@", (long)slot, a
+            ? [@"last saved " stringByAppendingString:[NSDateFormatter localizedStringFromDate:a.fileModificationDate
+                  dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterShortStyle]]
+            : @"empty (made the first time the game saves)"];
+        [self.savesPane addArrangedSubview:l];
     }
-    [NSUserDefaults.standardUserDefaults setObject:self.chosen.lastPathComponent forKey:kDiscKey];
+    UIStackView* row = [[UIStackView alloc] initWithArrangedSubviews:@[
+        [self paneButton:@"Export" symbol:@"square.and.arrow.up" action:@selector(exportCards:) game:g],
+        [self paneButton:@"Import a card" symbol:@"square.and.arrow.down" action:@selector(chooseSlot:) game:g],
+    ]];
+    row.spacing = 12;
+    [self.savesPane addArrangedSubview:row];
+    [self.savesPane setCustomSpacing:18 afterView:self.savesPane.arrangedSubviews[2]];
+    UILabel* foot = makeLabel(14, UIFontWeightRegular, [UIColor colorWithWhite:1 alpha:0.55]);
+    foot.text = @"Importing replaces that card; the old one is kept in Saves → Backups.";
+    [self.savesPane addArrangedSubview:foot];
+}
+
+- (void)fillLogs:(OPGame*)g {
+    for (UIView* s in self.logsPane.arrangedSubviews) [s removeFromSuperview];
+    UILabel* head = makeLabel(30, UIFontWeightHeavy, UIColor.whiteColor);
+    head.text = @"Logs";
+    UILabel* body = makeLabel(17, UIFontWeightMedium, [UIColor colorWithWhite:1 alpha:0.85]);
+    body.text = @"If the game crashed or misbehaved, share the log from the last time you played.";
+    [self.logsPane addArrangedSubview:head];
+    [self.logsPane addArrangedSubview:body];
+    [self.logsPane addArrangedSubview:[self paneButton:@"Share the last log" symbol:@"square.and.arrow.up"
+                                                action:@selector(shareLogs:) game:g]];
+}
+
+// ---- Actions ---------------------------------------------------------------
+
+- (void)tabTapped:(UIButton*)b { self.tab = (OPTab)b.tag; [self refresh]; }
+
+- (void)discTapped:(OPDisc*)d {
+    self.shown = d.tag;
+    self.tab = OPTabGames;
+    [self refresh];
+}
+
+- (void)mainTapped {
+    if (self.shown != self.mine) return;
+    if (!self.chosen || [self missingTracks:self.chosen].count) { [self pickFiles:0]; return; }
+    [self remember:self.chosen];
     self.done = YES;
 }
 
@@ -284,26 +588,31 @@ static NSString* sizeText(unsigned long long bytes) {
 - (void)documentPicker:(UIDocumentPickerViewController*)picker didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls {
     NSFileManager* fm = NSFileManager.defaultManager;
     if (self.importSlot == 0) {
-        NSString* firstCue = nil;
+        NSString* cue = nil;
+        NSString* image = nil;
         for (NSURL* u in urls) {
             NSString* dst = [self.gamesDir stringByAppendingPathComponent:u.lastPathComponent];
             [fm removeItemAtPath:dst error:nil];
             NSError* e = nil;
-            if (![fm moveItemAtURL:u toURL:[NSURL fileURLWithPath:dst] error:&e])
+            if (![fm moveItemAtURL:u toURL:[NSURL fileURLWithPath:dst] error:&e]) {
+                e = nil;
                 [fm copyItemAtURL:u toURL:[NSURL fileURLWithPath:dst] error:&e];
+            }
             if (e) { [self alert:@"Couldn't add that file" message:e.localizedDescription]; continue; }
             NSString* ext = dst.pathExtension.lowercaseString;
-            if ([ext isEqualToString:@"cue"] && !firstCue) firstCue = dst;
-            else if (!firstCue && [@[ @"bin", @"iso", @"img" ] containsObject:ext]) self.chosen = dst;
+            if ([ext isEqualToString:@"cue"]) { if (!cue) cue = dst; }
+            else if ([@[ @"bin", @"iso", @"img" ] containsObject:ext]) { if (!image) image = dst; }
         }
-        if (firstCue) self.chosen = firstCue;
-        if (self.chosen) [NSUserDefaults.standardUserDefaults setObject:self.chosen.lastPathComponent forKey:kDiscKey];
         [self reload];
+        NSString* pick = cue ?: image;
+        if (pick && [self.discs containsObject:pick]) [self remember:pick];
+        else if (image && self.chosen) [self remember:self.chosen];   // a track for the chosen cue
+        [self refresh];
         NSArray* missing = self.chosen ? [self missingTracks:self.chosen] : @[];
         if (missing.count)
             [self alert:@"Add the track file too"
-                message:[NSString stringWithFormat:@"The cue sheet points at %@. Tap \"Add disc image…\" again and "
-                         "choose it (you can select the .cue and .bin together).",
+                message:[NSString stringWithFormat:@"The cue sheet points at %@. Tap “Set up from your disc” again "
+                         "and choose it (you can select the .cue and .bin together).",
                          [missing componentsJoinedByString:@", "]]];
         return;
     }
@@ -311,7 +620,7 @@ static NSString* sizeText(unsigned long long bytes) {
     NSDictionary* a = [fm attributesOfItemAtPath:u.path error:nil];
     if (a.fileSize != kCardSize) {
         [self alert:@"That isn't a memory card"
-            message:@"Choose a raw PlayStation memory card file (.mcr, exactly 128 KB) — the same kind Export makes."];
+            message:@"Choose a raw PlayStation memory card file (.mcr, exactly 128 KB), the kind Export makes."];
         [fm removeItemAtURL:u error:nil];
         return;
     }
@@ -319,20 +628,22 @@ static NSString* sizeText(unsigned long long bytes) {
     if ([fm fileExistsAtPath:dst]) {
         NSString* backups = [self.savesDir stringByAppendingPathComponent:@"Backups"];
         [fm createDirectoryAtPath:backups withIntermediateDirectories:YES attributes:nil error:nil];
-        NSDateFormatter* f = [[NSDateFormatter alloc] init];
+        NSDateFormatter* f = [NSDateFormatter new];
         f.dateFormat = @"yyyyMMdd-HHmmss";
         NSString* keep = [backups stringByAppendingPathComponent:
             [NSString stringWithFormat:@"%@-card%ld.mcr", [f stringFromDate:NSDate.date], (long)self.importSlot]];
         [fm moveItemAtPath:dst toPath:keep error:nil];
     }
     NSError* e = nil;
-    if (![fm moveItemAtURL:u toURL:[NSURL fileURLWithPath:dst] error:&e])
+    if (![fm moveItemAtURL:u toURL:[NSURL fileURLWithPath:dst] error:&e]) {
+        e = nil;
         [fm copyItemAtURL:u toURL:[NSURL fileURLWithPath:dst] error:&e];
+    }
     if (e) [self alert:@"Couldn't import the card" message:e.localizedDescription];
-    [self reload];
+    [self refresh];
 }
 
-- (void)chooseSlot:(NSIndexPath*)ip {
+- (void)chooseSlot:(UIButton*)sender {
     UIAlertController* s = [UIAlertController alertControllerWithTitle:@"Import into which card?"
         message:@"The card there now is backed up first." preferredStyle:UIAlertControllerStyleActionSheet];
     for (NSInteger slot = 1; slot <= 2; slot++)
@@ -340,19 +651,19 @@ static NSString* sizeText(unsigned long long bytes) {
                                               style:UIAlertActionStyleDefault
                                             handler:^(UIAlertAction*) { [self pickFiles:slot]; }]];
     [s addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
-    [self present:s from:ip];
+    [self present:s from:sender];
 }
 
-- (void)exportCards:(NSIndexPath*)ip {
+- (void)exportCards:(UIButton*)sender {
     NSMutableArray* items = [NSMutableArray array];
     for (NSInteger slot = 1; slot <= 2; slot++)
         if ([NSFileManager.defaultManager fileExistsAtPath:[self cardPath:slot]])
             [items addObject:[NSURL fileURLWithPath:[self cardPath:slot]]];
-    if (!items.count) { [self alert:@"No saves yet" message:@"The game creates its memory cards the first time it saves."]; return; }
-    [self present:[[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil] from:ip];
+    if (!items.count) { [self alert:@"No saves yet" message:@"The game makes its memory cards the first time it saves."]; return; }
+    [self present:[[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil] from:sender];
 }
 
-- (void)shareLogs:(NSIndexPath*)ip {
+- (void)shareLogs:(UIButton*)sender {
     NSArray* names = [[NSFileManager.defaultManager contentsOfDirectoryAtPath:self.logsDir error:nil]
                       sortedArrayUsingSelector:@selector(compare:)];
     // This launch's own pair of logs is the newest; the one to share is the run before it.
@@ -365,13 +676,13 @@ static NSString* sizeText(unsigned long long bytes) {
     NSMutableArray* items = [NSMutableArray array];
     for (NSString* n in names)
         if ([n hasPrefix:stamp]) [items addObject:[NSURL fileURLWithPath:[self.logsDir stringByAppendingPathComponent:n]]];
-    [self present:[[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil] from:ip];
+    [self present:[[UIActivityViewController alloc] initWithActivityItems:items applicationActivities:nil] from:sender];
 }
 
-- (void)present:(UIViewController*)vc from:(NSIndexPath*)ip {
-    UITableViewCell* cell = [self.tableView cellForRowAtIndexPath:ip];
-    vc.popoverPresentationController.sourceView = cell ?: self.view;
-    vc.popoverPresentationController.sourceRect = cell ? cell.bounds : self.view.bounds;
+- (void)present:(UIViewController*)vc from:(UIView*)source {
+    UIView* from = source ?: self.view;
+    vc.popoverPresentationController.sourceView = from;
+    vc.popoverPresentationController.sourceRect = from.bounds;
     [self presentViewController:vc animated:YES completion:nil];
 }
 
@@ -383,18 +694,21 @@ static NSString* sizeText(unsigned long long bytes) {
     [top presentViewController:a animated:YES completion:nil];
 }
 
-// ---- Game controller ---------------------------------------------------
+// ---- Game controller -------------------------------------------------------
 
 - (void)controllerAppeared {
     for (GCController* pad in GCController.controllers) {
         GCExtendedGamepad* g = pad.extendedGamepad;
         if (!g) continue;
         __weak OPLauncher* me = self;
-        g.dpad.up.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me moveFocus:-1]; };
-        g.dpad.down.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me moveFocus:1]; };
-        g.leftThumbstick.up.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me moveFocus:-1]; };
-        g.leftThumbstick.down.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me moveFocus:1]; };
-        g.buttonA.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me activate]; };
+        g.dpad.up.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me stepGame:-1]; };
+        g.dpad.down.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me stepGame:1]; };
+        g.leftThumbstick.up.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me stepGame:-1]; };
+        g.leftThumbstick.down.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me stepGame:1]; };
+        g.leftShoulder.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me stepTab:-1]; };
+        g.rightShoulder.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me stepTab:1]; };
+        g.buttonA.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me pressMain]; };
+        g.buttonX.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) { if (p) [me pressMore]; };
         g.buttonB.pressedChangedHandler = ^(GCControllerButtonInput*, float, BOOL p) {
             if (p && me.presentedViewController) [me dismissViewControllerAnimated:YES completion:nil];
         };
@@ -405,66 +719,43 @@ static NSString* sizeText(unsigned long long bytes) {
     for (GCController* pad in GCController.controllers) {
         GCExtendedGamepad* g = pad.extendedGamepad;
         if (!g) continue;
-        g.dpad.up.pressedChangedHandler = nil;
-        g.dpad.down.pressedChangedHandler = nil;
-        g.leftThumbstick.up.pressedChangedHandler = nil;
-        g.leftThumbstick.down.pressedChangedHandler = nil;
-        g.buttonA.pressedChangedHandler = nil;
-        g.buttonB.pressedChangedHandler = nil;
+        for (GCControllerButtonInput* b in @[ g.dpad.up, g.dpad.down, g.leftThumbstick.up, g.leftThumbstick.down,
+                                              g.leftShoulder, g.rightShoulder, g.buttonA, g.buttonX, g.buttonB ])
+            b.pressedChangedHandler = nil;
     }
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
-- (BOOL)selectable:(NSIndexPath*)ip {
-    return !(ip.section == OPSaves && ip.row < 2);
-}
-
-- (void)moveFocus:(NSInteger)step {
+- (void)stepGame:(NSInteger)step {
     if (self.presentedViewController) return;
-    NSMutableArray* rows = [NSMutableArray array];
-    for (NSInteger s = 0; s < OPSectionCount; s++)
-        for (NSInteger r = 0; r < [self tableView:self.tableView numberOfRowsInSection:s]; r++) {
-            NSIndexPath* ip = [NSIndexPath indexPathForRow:r inSection:s];
-            if ([self selectable:ip]) [rows addObject:ip];
-        }
-    NSInteger at = self.focus ? (NSInteger)[rows indexOfObject:self.focus] : -1;
-    if (at == NSNotFound) at = -1;
-    at = MAX(0, MIN((NSInteger)rows.count - 1, at + step));
-    self.focus = rows[at];
-    [self paintFocus];
-    [self.tableView scrollToRowAtIndexPath:self.focus atScrollPosition:UITableViewScrollPositionNone animated:YES];
+    self.tab = OPTabGames;
+    self.shown = MAX(0, MIN((NSInteger)self.games.count - 1, self.shown + step));
+    [self refresh];
 }
 
-- (void)paintFocus {
-    for (UITableViewCell* c in self.tableView.visibleCells) {
-        NSIndexPath* ip = [self.tableView indexPathForCell:c];
-        BOOL on = self.focus && [ip isEqual:self.focus];
-        c.layer.borderWidth = on ? 3 : 0;
-        c.layer.borderColor = [UIColor colorWithRed:0.80 green:0.62 blue:1.0 alpha:1].CGColor;
-        c.layer.cornerRadius = on ? 10 : 0;
-    }
-}
-
-- (void)tableView:(UITableView*)tv willDisplayCell:(UITableViewCell*)c forRowAtIndexPath:(NSIndexPath*)ip {
-    BOOL on = self.focus && [ip isEqual:self.focus];
-    c.layer.borderWidth = on ? 3 : 0;
-    c.layer.borderColor = [UIColor colorWithRed:0.80 green:0.62 blue:1.0 alpha:1].CGColor;
-    c.layer.cornerRadius = on ? 10 : 0;
-}
-
-- (void)activate {
+- (void)stepTab:(NSInteger)step {
     if (self.presentedViewController) return;
-    if (!self.focus) { [self play]; return; }
-    [self tableView:self.tableView didSelectRowAtIndexPath:self.focus];
+    self.tab = (OPTab)MAX(0, MIN(2, (NSInteger)self.tab + step));
+    [self refresh];
 }
 
-- (BOOL)prefersStatusBarHidden { return YES; }
+- (void)pressMain {
+    if (self.presentedViewController) return;
+    if (self.tab == OPTabGames) [self mainTapped];
+    else if (self.tab == OPTabSaves) [self exportCards:nil];
+    else [self shareLogs:nil];
+}
+
+- (void)pressMore {
+    if (self.presentedViewController || self.tab != OPTabGames || self.shown != self.mine) return;
+    [self pickFiles:0];   // menus can't be opened from a controller; X adds a disc image
+}
 @end
 
 std::string openpete_ios_launcher_run(const std::string& games, const std::string& saves,
                                       const std::string& logs) {
     @autoreleasepool {
-        OPLauncher* launcher = [[OPLauncher alloc] init];
+        OPLauncher* launcher = [OPLauncher new];
         launcher.gamesDir = [NSString stringWithUTF8String:games.c_str()];
         launcher.savesDir = [NSString stringWithUTF8String:saves.c_str()];
         launcher.logsDir = [NSString stringWithUTF8String:logs.c_str()];
@@ -473,10 +764,7 @@ std::string openpete_ios_launcher_run(const std::string& games, const std::strin
             if ([candidate isKindOfClass:UIWindowScene.class]) { scene = (UIWindowScene*)candidate; break; }
         UIWindow* window = scene ? [[UIWindow alloc] initWithWindowScene:scene]
                                  : [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-        UINavigationController* nav = [[UINavigationController alloc] initWithRootViewController:launcher];
-        nav.navigationBarHidden = YES;
-        nav.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
-        window.rootViewController = nav;
+        window.rootViewController = launcher;
         [window makeKeyAndVisible];
         while (!launcher.done) {
             @autoreleasepool {
