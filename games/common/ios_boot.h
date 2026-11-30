@@ -16,13 +16,15 @@
 #include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "ios_launcher.h"
 
 /* iOS: the app's file-sharing Documents folder is where the player drops
  * their own disc image (Files app -> On My iPhone -> OpenPete). Nothing is
  * bundled in the app. This
  *  - points config/state/data at Library/Application Support,
  *  - mirrors stderr to Documents/openpete-log.txt (readable from Files),
- *  - when no disc was given, adds --disc <Documents/*.cue or *.bin>.
+ *  - when no disc was given, shows the start screen (ios_launcher.mm) and
+ *    adds --disc with the image picked there.
  * Returns the argv to use (storage lives in the statics below). */
 static std::vector<std::string> s_ios_args;
 static std::vector<char*> s_ios_argv;
@@ -112,18 +114,25 @@ static inline char** ios_prepare_args(int& argc, char** argv) {
             !strcmp(argv[i], "--ingest")) has_disc = true;
     for (int i = 0; i < argc; i++) s_ios_args.push_back(argv[i]);
     if (!has_disc) {
-        std::string disc = ios_find_disc(games);
-        if (disc.empty()) disc = ios_find_disc(docs + "/Games");   /* older builds */
-        if (disc.empty()) disc = ios_find_disc(docs);
-        if (disc.empty())
-            fprintf(stderr, "openpete: no disc image found in %s - copy your "
-                            "Spyro .cue and .bin into its Spyro Game folder with the Files app\n",
-                    docs.c_str());
-        else {
-            fprintf(stderr, "openpete: using disc %s\n", disc.c_str());
-            s_ios_args.push_back("--disc");
-            s_ios_args.push_back(disc);
+        /* Older builds kept discs in Documents/Games or Documents itself:
+         * move them into Spyro Game, where the start screen lists them. */
+        for (const std::string& from : {docs + "/Games", docs}) {
+            if (DIR* d = opendir(from.c_str())) {
+                while (dirent* e = readdir(d)) {
+                    const char* dot = strrchr(e->d_name, '.');
+                    if (!dot || e->d_name[0] == '.') continue;
+                    if (strcasecmp(dot, ".cue") && strcasecmp(dot, ".bin") &&
+                        strcasecmp(dot, ".iso") && strcasecmp(dot, ".img")) continue;
+                    rename((from + "/" + e->d_name).c_str(), (games + "/" + e->d_name).c_str());
+                }
+                closedir(d);
+            }
         }
+        /* The start screen (ios_launcher.mm): pick or add a disc, saves, logs, Play. */
+        std::string disc = openpete_ios_launcher_run(games, saves, logs);
+        fprintf(stderr, "openpete: using disc %s\n", disc.c_str());
+        s_ios_args.push_back("--disc");
+        s_ios_args.push_back(disc);
     }
     for (auto& a : s_ios_args) s_ios_argv.push_back(a.data());
     s_ios_argv.push_back(nullptr);

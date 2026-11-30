@@ -93,5 +93,10 @@ set(OPENPETE_GAME_COMMON_SOURCES
     # reached only through a game's feature list.
     features/polybuf_guard.c)
 
+if(IOS)
+    # The iOS start screen (UIKit): disc picker, saves, logs, Play.
+    list(APPEND OPENPETE_GAME_COMMON_SOURCES ios_launcher.mm)
+    set_source_files_properties(ios_launcher.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+endif()
 add_library(openpete_game_common OBJECT ${OPENPETE_GAME_COMMON_SOURCES})
 openpete_game_common_settings(openpete_game_common)

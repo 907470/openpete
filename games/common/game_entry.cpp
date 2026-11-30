@@ -198,21 +198,11 @@ static int entry_main(int argc, char** argv) {
 }
 
 #if defined(__APPLE__) && TARGET_OS_IOS
-/* iOS: the player's own disc lives in the app's Documents/Spyro Game folder
- * (Files app); the launcher's library is bypassed with --disc. Saves and a
+/* iOS: the start screen (ios_launcher.mm) picks the player's own disc from
+ * the app's Documents/Spyro Game folder; the desktop launcher's library is bypassed with --disc. Saves and a
  * fresh log per launch sit beside it (games/common/ios_boot.h). */
 int main(int argc, char** argv) {
-    argv = ios_prepare_args(argc, argv);
-    bool have = false;
-    for (int i = 1; i < argc; i++)
-        if (!std::strcmp(argv[i], "--disc") || !std::strcmp(argv[i], "--exe-path")) have = true;
-    if (!have) {
-        SDL_Init(SDL_INIT_VIDEO);
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Add your game disc",
-            "Open the Files app > On My iPhone > this app > Spyro Game, copy your "
-            "own .cue and .bin there, then open the app again. Nothing is downloaded.", NULL);
-        return 0;
-    }
+    argv = ios_prepare_args(argc, argv);   /* shows the start screen; adds --disc */
     openpete_ios_touch_install();   /* on-screen controller + MENU button */
     const int rc = entry_main(argc, argv);
     std::fflush(stderr);

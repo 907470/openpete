@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
 project(openpete LANGUAGES C CXX)
+if(IOS)
+    enable_language(OBJCXX)   # the iOS start screen, games/common/ios_launcher.mm
+endif()
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)

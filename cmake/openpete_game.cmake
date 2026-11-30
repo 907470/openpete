@@ -936,6 +936,9 @@ function(openpete_add_game GAME_ID)
             # The game sources are C, but the static engine libraries are C++
             # (std::filesystem, OpenAL Soft); Xcode links with clang, not clang++.
             target_link_libraries(${_exe} PRIVATE c++)
+            # The start screen (games/common/ios_launcher.mm).
+            target_link_libraries(${_exe} PRIVATE "-framework UIKit" "-framework GameController"
+                                  "-framework UniformTypeIdentifiers")
             if(OPENPETE_MOLTENVK_FRAMEWORK)
                 set_target_properties(${_exe} PROPERTIES
                     XCODE_EMBED_FRAMEWORKS "${OPENPETE_MOLTENVK_FRAMEWORK}"
