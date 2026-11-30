@@ -21196,13 +21196,13 @@ static int menu_push_quad(rhi_vertex* buf, int n, float ax, float ay,
  * the panel fills the target).
  * @param ax Overlay-to-NDC scale x.
  * @param ay Overlay-to-NDC scale y. */
-static void draw_menu_glyphs_3d(float ax, float ay) {
+static void draw_menu_glyphs_3d(float ax, float ay, float x0) {
     if (s_menu_glyph_n < 3 || !s_nr.menu_glyph_vb || !s_nr.gouraud_pipe) return;
     static rhi_vertex gbuf[MENU_GLYPH_MAX];
     int gn = 0;
     for (int i = 0; i < s_menu_glyph_n && gn < MENU_GLYPH_MAX; i++) {
         const openpete_hud_vert *v = &s_menu_glyph_verts[i];
-        gbuf[gn].x = v->x * ax - 1.0f;
+        gbuf[gn].x = (v->x - x0) * ax - 1.0f;
         gbuf[gn].y = 1.0f - v->y * ay;
         gbuf[gn].z = v->z; gbuf[gn].u = 0.0f; gbuf[gn].v = 0.0f;
         gbuf[gn].rgba = v->rgba; gbuf[gn].koff = 0.0f; gbuf[gn].sx = 0.0f; gbuf[gn].sy = 0.0f;
@@ -21262,7 +21262,7 @@ static void ensure_menu_ss(void) {
         float rw_ndc = pw * (float)s_nr.win_h / (float)s_nr.win_w * 2.0f;
         float rh_ndc = ph * 2.0f;
         rhi_vertex q[6];
-        build_panel(q, -1.0f + rw_ndc * 0.5f, 1.0f - rh_ndc * 0.5f,
+        build_panel(q, -1.0f + L.panel_x0 * (float)s_nr.win_h / (float)s_nr.win_w * 2.0f + rw_ndc * 0.5f, 1.0f - rh_ndc * 0.5f,
                     rw_ndc * 0.5f, rh_ndc * 0.5f, 0.0f, 0.0f, 1.0f, 1.0f);
         rhi_wait_idle(s_nr.dev);
         rhi_update_buffer(s_nr.menu_quad_vb, q, sizeof(q));
@@ -21281,7 +21281,7 @@ static void prepare_menu_ss(void) {
     openpete_menu_layout_t L; openpete_menu_get_layout(&L);
     const float pw = L.panel_x1 - L.panel_x0, ph = L.panel_y1 - L.panel_y0;
     rhi_begin_render_target(s_nr.dev, s_nr.menu_ss, 0.0f, 0.0f, 0.0f, 0.0f);  /* transparent */
-    draw_menu_glyphs_3d(2.0f / pw, 2.0f / ph);
+    draw_menu_glyphs_3d(2.0f / pw, 2.0f / ph, L.panel_x0);
     rhi_end_render_target(s_nr.dev, s_nr.menu_ss);
 }
 
@@ -21343,7 +21343,7 @@ static int draw_menu_overlay(void) {
         rhi_bind_vertex_buffer(s_nr.dev, s_nr.menu_quad_vb);
         rhi_draw(s_nr.dev, 6, 0);
     } else {
-        draw_menu_glyphs_3d(2.0f * (float)s_nr.win_h / (float)s_nr.win_w, 2.0f);
+        draw_menu_glyphs_3d(2.0f * (float)s_nr.win_h / (float)s_nr.win_w, 2.0f, 0.0f);
     }
     return s_menu_glyph_n >= 3 ? s_menu_glyph_n : 0;
 }

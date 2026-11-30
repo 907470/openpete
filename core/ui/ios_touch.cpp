@@ -124,7 +124,7 @@ void build_layout(Layout& L, float W, float H) {
     L.btn[B_L1] = { Lf,        T + 0.20f * H, Lf + pw_,   T + 0.20f * H + ph_ };
     L.btn[B_R2] = { R - pw_,   T + 0.10f * H, R,          T + 0.10f * H + ph_ };
     L.btn[B_R1] = { R - pw_,   T + 0.20f * H, R,          T + 0.20f * H + ph_ };
-    L.btn[B_MENU]   = { R - 0.22f * H, T,        R,           T + 0.08f * H };
+    L.btn[B_MENU]   = { R - 0.22f * H, T + 0.075f * H, R, T + 0.155f * H };  /* below the FPS counter */
     const float sw = 0.15f * H, sh = 0.065f * H;
     L.btn[B_SELECT] = { W * 0.5f - 0.02f * H - sw, Bt - sh, W * 0.5f - 0.02f * H, Bt };
     L.btn[B_START]  = { W * 0.5f + 0.02f * H,      Bt - sh, W * 0.5f + 0.02f * H + sw, Bt };
