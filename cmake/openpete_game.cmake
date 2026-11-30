@@ -931,6 +931,7 @@ function(openpete_add_game GAME_ID)
                 MACOSX_BUNDLE_BUNDLE_NAME "OpenPete ${_ios_title}"
                 MACOSX_BUNDLE_SHORT_VERSION_STRING "0.0.1"
                 MACOSX_BUNDLE_BUNDLE_VERSION "1"
+                LINKER_LANGUAGE CXX
                 XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "@executable_path/Frameworks"
                 XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
             if(OPENPETE_MOLTENVK_FRAMEWORK)
