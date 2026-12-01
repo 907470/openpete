@@ -32,6 +32,19 @@ def resolve(path):
     path = path.replace("undefined_arch", "arm64").replace("$(CURRENT_ARCH)", "arm64")
     if os.path.exists(path):
         return path
+    # Xcode puts a device build's objects in <target>.build/<Config>-iphoneos/, but the path a
+    # custom command is given can name <target>.build/<Config>/ with no platform suffix.
+    parts = path.split(os.sep)
+    if "Objects-normal" in parts:
+        at = parts.index("Objects-normal") - 1
+        if at > 0 and not parts[at].endswith("-iphoneos"):
+            fixed = os.sep.join(parts[:at] + [parts[at] + "-iphoneos"] + parts[at + 1:])
+            if os.path.exists(fixed):
+                return fixed
+        # Any configuration folder of this target that holds the object.
+        hits = glob.glob(os.sep.join(parts[:at] + ["*"] + parts[at + 1:]))
+        if len(hits) == 1:
+            return hits[0]
     hits = glob.glob(path.replace("$(CONFIGURATION)", "*"))
     if len(hits) == 1:
         return hits[0]

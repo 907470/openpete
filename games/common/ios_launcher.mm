@@ -364,7 +364,8 @@ typedef NS_ENUM(NSInteger, OPTab) { OPTabGames, OPTabSaves, OPTabLogs };
         [self.card.leadingAnchor constraintEqualToAnchor:railStack.trailingAnchor constant:small ? 14 : 22],
         [self.card.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
         [self.card.topAnchor constraintEqualToAnchor:rule.bottomAnchor constant:small ? 10 : 16],
-        [self.card.bottomAnchor constraintEqualToAnchor:v.bottomAnchor constant:small ? -10 : -16],
+        // Above the home indicator: on a landscape iPhone it sat over the card's bottom edge.
+        [self.card.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:small ? -4 : -16],
     ]];
 }
 
