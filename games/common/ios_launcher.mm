@@ -94,26 +94,54 @@ static NSArray<OPGame*>* allGames() {
 @property(nonatomic) UIColor* color;
 @property(nonatomic) BOOL chosen;
 @property(nonatomic) BOOL owned;   // the game this app plays
+@property(nonatomic) NSString* mark; // the number printed on the label
 @end
 @implementation OPDisc
 - (void)drawRect:(CGRect)r {
+    CGContextRef cg = UIGraphicsGetCurrentContext();
     CGRect box = CGRectInset(self.bounds, 4, 4);
     if (self.chosen) {
         [[UIColor colorWithWhite:1 alpha:0.10] setFill];
         [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:12] fill];
     }
-    CGFloat d = MIN(box.size.width, box.size.height) - 14;
+    CGFloat d = MIN(box.size.width, box.size.height) - 10;
     CGRect disc = CGRectMake(CGRectGetMidX(box) - d / 2, CGRectGetMidY(box) - d / 2, d, d);
-    UIColor* c = self.owned ? self.color : [self.color colorWithAlphaComponent:0.45];
-    [[c colorWithAlphaComponent:self.owned ? 0.22 : 0.10] setFill];
-    [[UIBezierPath bezierPathWithOvalInRect:disc] fill];
-    UIBezierPath* ring = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, 1.5, 1.5)];
-    ring.lineWidth = 3;
-    [c setStroke];
-    [ring stroke];
-    UIBezierPath* hole = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, d * 0.40, d * 0.40)];
-    hole.lineWidth = 2.5;
-    [hole stroke];
+    CGFloat dim = self.owned ? 1.0 : 0.55;
+    CGContextSaveGState(cg);
+    CGContextSetAlpha(cg, dim);
+    // Silver disc with a conical sheen.
+    [[UIBezierPath bezierPathWithOvalInRect:disc] addClip];
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGFloat comps[] = {0.86,0.88,0.92,1, 0.55,0.58,0.66,1, 0.90,0.92,0.96,1, 0.50,0.53,0.60,1, 0.86,0.88,0.92,1};
+    CGFloat locs[] = {0, 0.25, 0.5, 0.75, 1};
+    CGGradientRef gr = CGGradientCreateWithColorComponents(cs, comps, locs, 5);
+    CGContextDrawLinearGradient(cg, gr, CGPointMake(disc.origin.x, disc.origin.y),
+                                CGPointMake(CGRectGetMaxX(disc), CGRectGetMaxY(disc)), 0);
+    CGGradientRelease(gr); CGColorSpaceRelease(cs);
+    // The printed label: the game's colour, with its number.
+    CGRect label = CGRectInset(disc, d * 0.10, d * 0.10);
+    [[self.color colorWithAlphaComponent:1] setFill];
+    [[UIBezierPath bezierPathWithOvalInRect:label] fill];
+    [[UIColor colorWithWhite:0 alpha:0.22] setFill];
+    [[UIBezierPath bezierPathWithOvalInRect:CGRectInset(label, d * 0.05, d * 0.05)] fill];
+    if (self.mark.length) {
+        NSDictionary* at = @{ NSFontAttributeName : [UIFont systemFontOfSize:d * 0.30 weight:UIFontWeightHeavy],
+                              NSForegroundColorAttributeName : [self.color colorWithAlphaComponent:1] };
+        CGSize ts = [self.mark sizeWithAttributes:at];
+        [self.mark drawAtPoint:CGPointMake(CGRectGetMidX(disc) - ts.width / 2, CGRectGetMidY(disc) - ts.height / 2 - d * 0.06)
+                withAttributes:at];
+    }
+    CGContextRestoreGState(cg);
+    CGContextSaveGState(cg);
+    CGContextSetAlpha(cg, dim);
+    // Rim and spindle hole (clear, showing the rail behind).
+    [[UIColor colorWithWhite:1 alpha:0.35] setStroke];
+    UIBezierPath* rim = [UIBezierPath bezierPathWithOvalInRect:CGRectInset(disc, 0.75, 0.75)];
+    rim.lineWidth = 1.5; [rim stroke];
+    CGRect hole = CGRectInset(disc, d * 0.43, d * 0.43);
+    CGContextSetBlendMode(cg, kCGBlendModeClear);
+    [[UIBezierPath bezierPathWithOvalInRect:hole] fill];
+    CGContextRestoreGState(cg);
 }
 @end
 
@@ -173,6 +201,7 @@ typedef NS_ENUM(NSInteger, OPTab) { OPTabGames, OPTabSaves, OPTabLogs };
 @property(nonatomic) NSInteger importSlot;      // 0 = disc images, 1/2 = memory card
 // Views
 @property(nonatomic) OPGradient* backdrop;
+@property(nonatomic) UIImageView* artView;
 @property(nonatomic) OPGradient* card;
 @property(nonatomic) NSArray<UIButton*>* tabs;
 @property(nonatomic) NSArray<OPDisc*>* rail;
@@ -228,6 +257,27 @@ typedef NS_ENUM(NSInteger, OPTab) { OPTabGames, OPTabSaves, OPTabLogs };
     self.backdrop.alpha = 0.55;
     self.backdrop.translatesAutoresizingMaskIntoConstraints = NO;
     [v addSubview:self.backdrop];
+    // The game's artwork behind the screen (Artwork/<tag>.jpg), dimmed so the card stays legible.
+    self.artView = [UIImageView new];
+    self.artView.contentMode = UIViewContentModeScaleAspectFill;
+    self.artView.clipsToBounds = YES;
+    self.artView.alpha = 0.40;
+    self.artView.translatesAutoresizingMaskIntoConstraints = NO;
+    [v addSubview:self.artView];
+    UIView* scrim = [UIView new];
+    scrim.backgroundColor = [rgb(0x151024) colorWithAlphaComponent:0.35];
+    scrim.translatesAutoresizingMaskIntoConstraints = NO;
+    [v addSubview:scrim];
+    [NSLayoutConstraint activateConstraints:@[
+        [self.artView.leadingAnchor constraintEqualToAnchor:v.leadingAnchor],
+        [self.artView.trailingAnchor constraintEqualToAnchor:v.trailingAnchor],
+        [self.artView.topAnchor constraintEqualToAnchor:v.topAnchor],
+        [self.artView.bottomAnchor constraintEqualToAnchor:v.bottomAnchor],
+        [scrim.leadingAnchor constraintEqualToAnchor:v.leadingAnchor],
+        [scrim.trailingAnchor constraintEqualToAnchor:v.trailingAnchor],
+        [scrim.topAnchor constraintEqualToAnchor:v.topAnchor],
+        [scrim.bottomAnchor constraintEqualToAnchor:v.bottomAnchor],
+    ]];
 
     // Top bar: wordmark, version, tabs.
     UILabel* mark = [UILabel new];
@@ -277,6 +327,8 @@ typedef NS_ENUM(NSInteger, OPTab) { OPTabGames, OPTabSaves, OPTabLogs };
         d.color = self.games[i].accent;
         d.owned = [self.owned containsObject:@(i)];
         d.tag = i;
+        d.mark = [NSString stringWithFormat:@"%ld", (long)(i + 1)];
+        d.opaque = NO;
         d.accessibilityLabel = self.games[i].title;
         [d addTarget:self action:@selector(discTapped:) forControlEvents:UIControlEventTouchUpInside];
         CGFloat side = compact() ? 64 : 76;
@@ -482,6 +534,7 @@ static NSArray<NSString*>* cueReferences(NSString* cuePath) {
 - (void)refresh {
     OPGame* g = self.games[self.shown];
     [self.backdrop setTop:g.top bottom:rgb(0x151024)];
+    self.artView.image = [self artworkFor:g];
     [self.card setTop:g.top bottom:g.bottom];
     self.versionChip.textColor = rgb(0xF28A1E);
     for (UIButton* b in self.tabs) {
@@ -567,6 +620,87 @@ static NSArray<NSString*>* cueReferences(NSString* cuePath) {
     [self.steps addArrangedSubview:[self step:@"Ready to play" done:ready color:g.accent]];
 }
 
+- (NSString*)artDir {
+    NSString* d = [self.gamesDir.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"Artwork"];
+    [NSFileManager.defaultManager createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
+    return d;
+}
+
+- (UIImage*)artworkFor:(OPGame*)g {
+    for (NSString* ext in @[ @"jpg", @"jpeg", @"png", @"webp" ]) {
+        NSString* p = [[self artDir] stringByAppendingPathComponent:[g.tag stringByAppendingPathExtension:ext]];
+        UIImage* i = [UIImage imageWithContentsOfFile:p];
+        if (i) return i;
+    }
+    return nil;
+}
+
+// Fetch a hero image for the game from SteamGridDB with the user's own API key
+// (steamgriddb.com -> Preferences -> API), and keep it in Artwork/.
+- (void)fetchArtwork:(OPGame*)g {
+    NSString* key = [NSUserDefaults.standardUserDefaults stringForKey:@"OpenPeteSGDBKey"];
+    if (!key.length) { [self askKey:^{ [self fetchArtwork:g]; }]; return; }
+    __weak OPLauncher* me = self;
+    NSURLSession* ses = NSURLSession.sharedSession;
+    NSURL* (^api)(NSString*) = ^NSURL*(NSString* path) {
+        return [NSURL URLWithString:[@"https://www.steamgriddb.com/api/v2/" stringByAppendingString:path]];
+    };
+    NSMutableURLRequest* q = [NSMutableURLRequest requestWithURL:
+        api([@"search/autocomplete/" stringByAppendingString:
+             [g.title stringByAddingPercentEncodingWithAllowedCharacters:NSCharacterSet.URLPathAllowedCharacterSet]])];
+    [q setValue:[@"Bearer " stringByAppendingString:key] forHTTPHeaderField:@"Authorization"];
+    [[ses dataTaskWithRequest:q completionHandler:^(NSData* d, NSURLResponse*, NSError* e) {
+        NSDictionary* j = d ? [NSJSONSerialization JSONObjectWithData:d options:0 error:nil] : nil;
+        NSArray* hits = [j[@"data"] isKindOfClass:NSArray.class] ? j[@"data"] : nil;
+        if (!hits.count) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [me alert:@"No artwork" message:e ? e.localizedDescription
+                    : @"SteamGridDB had no match (or the API key was refused)."]; });
+            return;
+        }
+        NSMutableURLRequest* q2 = [NSMutableURLRequest requestWithURL:
+            api([NSString stringWithFormat:@"heroes/game/%@", hits[0][@"id"]])];
+        [q2 setValue:[@"Bearer " stringByAppendingString:key] forHTTPHeaderField:@"Authorization"];
+        [[ses dataTaskWithRequest:q2 completionHandler:^(NSData* d2, NSURLResponse*, NSError*) {
+            NSDictionary* j2 = d2 ? [NSJSONSerialization JSONObjectWithData:d2 options:0 error:nil] : nil;
+            NSArray* heroes = [j2[@"data"] isKindOfClass:NSArray.class] ? j2[@"data"] : nil;
+            NSURL* u = heroes.count ? [NSURL URLWithString:heroes[0][@"url"]] : nil;
+            if (!u) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [me alert:@"No artwork" message:@"SteamGridDB has no background for this game."]; });
+                return;
+            }
+            [[ses dataTaskWithURL:u completionHandler:^(NSData* img, NSURLResponse*, NSError*) {
+                UIImage* ui = img ? [UIImage imageWithData:img] : nil;
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (!ui) { [me alert:@"No artwork" message:@"The image did not download."]; return; }
+                    NSString* dst = [[me artDir] stringByAppendingPathComponent:[g.tag stringByAppendingString:@".jpg"]];
+                    [UIImageJPEGRepresentation(ui, 0.9) writeToFile:dst atomically:YES];
+                    [me refresh];
+                });
+            }] resume];
+        }] resume];
+    }] resume];
+}
+
+- (void)askKey:(void (^)(void))then {
+    UIAlertController* a = [UIAlertController alertControllerWithTitle:@"SteamGridDB API key"
+        message:@"Free at steamgriddb.com → Preferences → API. It stays on this device."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [a addTextFieldWithConfigurationHandler:^(UITextField* t) {
+        t.placeholder = @"API key"; t.autocorrectionType = UITextAutocorrectionTypeNo;
+        t.autocapitalizationType = UITextAutocapitalizationTypeNone;
+        t.text = [NSUserDefaults.standardUserDefaults stringForKey:@"OpenPeteSGDBKey"];
+    }];
+    [a addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [a addAction:[UIAlertAction actionWithTitle:@"Save" style:UIAlertActionStyleDefault handler:^(UIAlertAction*) {
+        NSString* k = [a.textFields.firstObject.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        [NSUserDefaults.standardUserDefaults setObject:k forKey:@"OpenPeteSGDBKey"];
+        if (k.length && then) then();
+    }]];
+    [self presentViewController:a animated:YES completion:nil];
+}
+
 - (UIMenu*)moreMenu {
     __weak OPLauncher* me = self;
     NSMutableArray* items = [NSMutableArray array];
@@ -585,12 +719,17 @@ static NSArray<NSString*>* cueReferences(NSString* cuePath) {
         [items addObject:[UIMenu menuWithTitle:@"Play a different disc" image:[UIImage systemImageNamed:@"opticaldisc"]
                                     identifier:nil options:(UIMenuOptions)0 children:choices]];
     }
+    OPGame* art = self.games[self.shown];
+    [items addObject:[UIAction actionWithTitle:@"Get background from SteamGridDB" image:[UIImage systemImageNamed:@"photo"]
+                                    identifier:nil handler:^(UIAction*) { [me fetchArtwork:art]; }]];
+    [items addObject:[UIAction actionWithTitle:@"SteamGridDB API key…" image:[UIImage systemImageNamed:@"key"]
+                                    identifier:nil handler:^(UIAction*) { [me askKey:nil]; }]];
     [items addObject:[UIAction actionWithTitle:@"Where are my files?" image:[UIImage systemImageNamed:@"folder"]
                                     identifier:nil handler:^(UIAction*) {
         NSString* app = NSBundle.mainBundle.infoDictionary[@"CFBundleName"] ?: @"OpenPete";
         [me alert:@"Your files"
           message:[NSString stringWithFormat:@"Open the Files app → On My iPhone → %@.\n\n"
-                   "Spyro Game: your disc images\nSaves: memory cards\nLogs: one pair per launch", app]];
+                   "Artwork: backgrounds (spyro1.jpg …), or drop your own\nSpyro Game: your disc images\nSaves: memory cards\nLogs: one pair per launch", app]];
     }]];
     return [UIMenu menuWithChildren:items];
 }
