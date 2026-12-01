@@ -147,6 +147,33 @@ def write_png(path: Path, px, scale: int):
     path.write_bytes(png_bytes(scaled(px, size), size, size))
 
 
+IOS_ICONS = {  # file name -> pixels (the sizes CFBundleIcons resolves)
+    "AppIcon60x60@2x.png": 120, "AppIcon60x60@3x.png": 180,
+    "AppIcon76x76@2x.png": 152, "AppIcon83.5x83.5@2x.png": 167,
+    "AppIcon1024.png": 1024,
+}
+
+
+def write_ios(outdir: Path, px):
+    """The mark as iOS app icons: opaque (iOS rejects alpha and rounds the
+    corners itself), on the tile's dark edge colour, centred with a margin.
+    The mark is drawn nearest-neighbour at an integer scale so it stays
+    crisp, then the canvas is filled around it."""
+    bg = PALETTE["D"]
+    outdir.mkdir(parents=True, exist_ok=True)
+    for name, size in IOS_ICONS.items():
+        k = max(1, (size * 7 // 8) // W)        # mark fills ~7/8 of the icon
+        side = W * k
+        off = (size - side) // 2
+        canvas = [bg] * (size * size)
+        for y in range(side):
+            for x in range(side):
+                r, g, b, a = px[(y // k) * W + (x // k)]
+                if a:
+                    canvas[(y + off) * size + x + off] = (r, g, b, 255)
+        (outdir / name).write_bytes(png_bytes(canvas, size, size))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--c", type=Path)
@@ -154,6 +181,8 @@ def main() -> int:
                     help="the openpete_game_icon_t the --c file defines")
     ap.add_argument("--ico", type=Path)
     ap.add_argument("--png", type=Path)
+    ap.add_argument("--ios-dir", type=Path,
+                    help="write the iOS app icon PNGs (AppIcon*.png) here")
     ap.add_argument("--png-size", type=int, default=256,
                     help="PNG edge in pixels; rounded down to a whole "
                          "multiple of the 16px mark")
@@ -168,8 +197,10 @@ def main() -> int:
     if args.png:
         scale = max(1, args.png_size // W)
         write_png(args.png, px, scale)
-    if not args.c and not args.ico and not args.png:
-        print("nothing to do (--c/--ico/--png)", file=sys.stderr)
+    if args.ios_dir:
+        write_ios(args.ios_dir, px)
+    if not args.c and not args.ico and not args.png and not args.ios_dir:
+        print("nothing to do (--c/--ico/--png/--ios-dir)", file=sys.stderr)
         return 1
     return 0
 

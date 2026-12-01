@@ -491,6 +491,21 @@ function(_openpete_ios_app EXE ID_TAG NAME)
         MACOSX_BUNDLE_BUNDLE_VERSION "1"
         XCODE_ATTRIBUTE_LD_RUNPATH_SEARCH_PATHS "@executable_path/Frameworks"
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+    # The app icon (tools/gen_dist_icon.py --ios-dir, the OpenPete mark), copied into the bundle root.
+    set(_icon_dir ${CMAKE_BINARY_DIR}/gen/ios-icon)
+    if(NOT EXISTS ${_icon_dir}/AppIcon60x60@2x.png)
+        execute_process(COMMAND python3 ${CMAKE_SOURCE_DIR}/tools/gen_dist_icon.py --ios-dir ${_icon_dir}
+                        RESULT_VARIABLE _icon_rc)
+        if(NOT _icon_rc EQUAL 0)
+            message(WARNING "gen_dist_icon.py --ios-dir failed (${_icon_rc}); the app gets no icon")
+        endif()
+    endif()
+    foreach(_ic AppIcon60x60@2x AppIcon60x60@3x AppIcon76x76@2x AppIcon83.5x83.5@2x)
+        if(EXISTS ${_icon_dir}/${_ic}.png)
+            target_sources(${EXE} PRIVATE ${_icon_dir}/${_ic}.png)
+            set_source_files_properties(${_icon_dir}/${_ic}.png PROPERTIES MACOSX_PACKAGE_LOCATION "")
+        endif()
+    endforeach()
     # The game sources are C, but the static engine libraries are C++
     # (std::filesystem, OpenAL Soft); Xcode links with clang, not clang++.
     target_link_libraries(${EXE} PRIVATE c++)
