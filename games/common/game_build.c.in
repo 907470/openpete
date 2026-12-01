@@ -99,6 +99,18 @@ int @GB_EXTRACT@(const char* cue_path, const char* out_dir, const char* manifest
 #if !GB_SHARED && defined(OPENPETE_IOS_ALL_GAMES)
 #include "openpete_recomp_module.h"
 extern const openpete_recomp_module openpete_game_recomp_module; /* module_main.c */
+/* The module's overlay entry points (overlay_dispatch.c), local to this game's
+ * prelinked object; the shared code reaches them through overlay_api. */
+#include "spyro_overlay_table.h"
+extern void spyro_set_active_overlay_by_magic(uint32_t magic);
+extern uint32_t spyro_get_active_overlay_magic(void);
+extern void spyro_overlay_set_resync(void (*fn)(void));
+static const openpete_overlay_api_t @GB_TAG@_overlay_api = {
+    spyro_set_active_overlay_by_magic,
+    spyro_get_active_overlay_magic,
+    (const struct spyro_overlay_entry* (*)(uint32_t))spyro_overlay_find,
+    spyro_overlay_set_resync,
+};
 #endif
 
 const openpete_game_build_t @GB_TAG@_game_build = {
@@ -122,5 +134,6 @@ const openpete_game_build_t @GB_TAG@_game_build = {
     .save_icon_register       = @GB_TAG@_save_icon_register,
 #if !GB_SHARED && defined(OPENPETE_IOS_ALL_GAMES)
     .static_module            = &openpete_game_recomp_module,
+    .overlay_api              = &@GB_TAG@_overlay_api,
 #endif
 };

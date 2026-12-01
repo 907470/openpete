@@ -17,6 +17,7 @@
 #define OPENPETE_GAME_BUILD_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 
 #include "openpete_game_runtime.h"
@@ -65,7 +66,22 @@ typedef struct openpete_game_build {
      * registers; the descriptor's own name is local to the game's prelinked
      * object. NULL in every other build. */
     const void* static_module;
+    /* Likewise the game's overlay entry points (openpete_overlay_api_t,
+     * recomp_attach_static.c forwards the shared code's spyro_*overlay*
+     * calls to the running game's); NULL in every other build. */
+    const void* overlay_api;
 } openpete_game_build_t;
+
+/* The four overlay functions games/common/overlay_dispatch.c defines in each
+ * game's module, reached through the build record in the iOS all-games app,
+ * where every module's names are local to its prelinked object. */
+struct spyro_overlay_entry;
+typedef struct openpete_overlay_api {
+    void (*set_active_by_magic)(uint32_t magic);
+    uint32_t (*get_active_magic)(void);
+    const struct spyro_overlay_entry* (*find)(uint32_t magic);
+    void (*set_resync)(void (*fn)(void));
+} openpete_overlay_api_t;
 
 /* Every game this executable links, in OPENPETE_GAMES order (generated per
  * executable). */

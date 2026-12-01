@@ -41,3 +41,37 @@ int openpete_game_recomp_attach(const char* module_path_override,
     return openpete_recomp_register(&openpete_game_recomp_module);
 #endif
 }
+
+#ifdef OPENPETE_IOS_ALL_GAMES
+/* The shared code (psyq thunks, dispatch preamble, cut guard...) calls the
+ * overlay entry points by name. In one app holding several games each module's
+ * copy is local to its prelinked object, so these forward to the running
+ * game's through its build record, as recomp_attach_shared.c does through the
+ * names it resolves in a loaded module. */
+#include "spyro_overlay_table.h"
+
+static const openpete_overlay_api_t* overlay_api(void) {
+    const openpete_game_build_t* b = openpete_game_build();
+    return b ? (const openpete_overlay_api_t*)b->overlay_api : NULL;
+}
+
+void spyro_set_active_overlay_by_magic(uint32_t magic) {
+    const openpete_overlay_api_t* a = overlay_api();
+    if (a) a->set_active_by_magic(magic);
+}
+
+uint32_t spyro_get_active_overlay_magic(void) {
+    const openpete_overlay_api_t* a = overlay_api();
+    return a ? a->get_active_magic() : 0u;
+}
+
+const spyro_overlay_entry_t* spyro_overlay_find(uint32_t magic) {
+    const openpete_overlay_api_t* a = overlay_api();
+    return a ? (const spyro_overlay_entry_t*)a->find(magic) : NULL;
+}
+
+void spyro_overlay_set_resync(void (*fn)(void)) {
+    const openpete_overlay_api_t* a = overlay_api();
+    if (a) a->set_resync(fn);
+}
+#endif
