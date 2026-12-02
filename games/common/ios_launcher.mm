@@ -95,6 +95,7 @@ static NSArray<OPGame*>* allGames() {
 @property(nonatomic) BOOL chosen;
 @property(nonatomic) BOOL owned;   // the game this app plays
 @property(nonatomic) NSString* mark; // the number printed on the label
+@property(nonatomic) UIImage* art;   // the disc's label scan (bundled disc_<tag>.png), when present
 @end
 @implementation OPDisc
 - (void)drawRect:(CGRect)r {
@@ -103,6 +104,16 @@ static NSArray<OPGame*>* allGames() {
     if (self.chosen) {
         [[UIColor colorWithWhite:1 alpha:0.10] setFill];
         [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:12] fill];
+    }
+    if (self.art) {
+        CGFloat side = MIN(box.size.width, box.size.height) - 6;
+        CGRect at = CGRectMake(CGRectGetMidX(box) - side / 2, CGRectGetMidY(box) - side / 2, side, side);
+        // A soft shadow under the disc, as OpenRAC's rail has.
+        CGContextSaveGState(cg);
+        CGContextSetShadowWithColor(cg, CGSizeMake(0, 3), 5, [UIColor colorWithWhite:0 alpha:0.5].CGColor);
+        [self.art drawInRect:at blendMode:kCGBlendModeNormal alpha:self.owned ? 1.0 : 0.5];
+        CGContextRestoreGState(cg);
+        return;
     }
     CGFloat d = MIN(box.size.width, box.size.height) - 10;
     CGRect disc = CGRectMake(CGRectGetMidX(box) - d / 2, CGRectGetMidY(box) - d / 2, d, d);
@@ -328,6 +339,8 @@ typedef NS_ENUM(NSInteger, OPTab) { OPTabGames, OPTabSaves, OPTabLogs };
         d.owned = [self.owned containsObject:@(i)];
         d.tag = i;
         d.mark = [NSString stringWithFormat:@"%ld", (long)(i + 1)];
+        NSString* art = [NSBundle.mainBundle pathForResource:[@"disc_" stringByAppendingString:self.games[i].tag] ofType:@"png"];
+        d.art = art ? [UIImage imageWithContentsOfFile:art] : nil;
         d.opaque = NO;
         d.accessibilityLabel = self.games[i].title;
         [d addTarget:self action:@selector(discTapped:) forControlEvents:UIControlEventTouchUpInside];
@@ -523,6 +536,11 @@ static NSArray<NSString*>* cueReferences(NSString* cuePath) {
                                                                                           : @"circle.fill"]];
     dot.tintColor = done ? rgb(0x7CD992) : [UIColor colorWithWhite:1 alpha:0.18];
     dot.preferredSymbolConfiguration = [UIImageSymbolConfiguration configurationWithPointSize:20];
+    dot.contentMode = UIViewContentModeScaleAspectFit;
+    dot.translatesAutoresizingMaskIntoConstraints = NO;
+    [dot.widthAnchor constraintEqualToConstant:22].active = YES;
+    [dot.heightAnchor constraintEqualToConstant:22].active = YES;
+    [dot setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
     UILabel* l = makeLabel(17, UIFontWeightMedium, done ? rgb(0x7CD992) : color);
     l.text = text;
     UIStackView* s = [[UIStackView alloc] initWithArrangedSubviews:@[ dot, l ]];

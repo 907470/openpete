@@ -506,6 +506,12 @@ function(_openpete_ios_app EXE ID_TAG NAME)
             set_source_files_properties(${_icon_dir}/${_ic}.png PROPERTIES MACOSX_PACKAGE_LOCATION "")
         endif()
     endforeach()
+    # The launcher's disc rail pictures (games/common/ios_assets), at the bundle root.
+    file(GLOB _disc_art ${CMAKE_SOURCE_DIR}/games/common/ios_assets/disc_*.png)
+    foreach(_da ${_disc_art})
+        target_sources(${EXE} PRIVATE ${_da})
+        set_source_files_properties(${_da} PROPERTIES MACOSX_PACKAGE_LOCATION "")
+    endforeach()
     # The game sources are C, but the static engine libraries are C++
     # (std::filesystem, OpenAL Soft); Xcode links with clang, not clang++.
     target_link_libraries(${EXE} PRIVATE c++)
