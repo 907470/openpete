@@ -64,6 +64,29 @@ static inline char** ios_prepare_args(int& argc, char** argv) {
     mkdir(saves.c_str(), 0755);
     mkdir(logs.c_str(), 0755);
     setenv("OPENPETE_CARD_DIR", saves.c_str(), 1);
+    /* Settings in Files: Documents/openpete.toml is the config file (OPENPETE_CONFIG), so it can be
+     * read and edited there, and the in-game settings menu saves to it. A file an earlier build
+     * kept in Application Support is copied over once; otherwise a commented one is started. */
+    {
+        std::string cfg = docs + "/openpete.toml";
+        if (access(cfg.c_str(), F_OK) != 0) {
+            std::string old_cfg = support + "/openpete/openpete.toml";
+            FILE* out = fopen(cfg.c_str(), "wb");
+            if (out) {
+                if (FILE* in = fopen(old_cfg.c_str(), "rb")) {
+                    char buf[8192]; size_t k;
+                    while ((k = fread(buf, 1, sizeof buf, in)) > 0) fwrite(buf, 1, k, out);
+                    fclose(in);
+                } else {
+                    fputs("# OpenPete settings. Edit here or in the in-game settings menu (both change this file).\n"
+                          "# One `name = value` per line; remove a line to go back to its default.\n"
+                          "# Quit the app fully before editing it from Files.\n", out);
+                }
+                fclose(out);
+            }
+        }
+        if (access(cfg.c_str(), F_OK) == 0) setenv("OPENPETE_CONFIG", cfg.c_str(), 1);
+    }
     for (const char* n : {"card1.mcr", "card2.mcr"}) {
         std::string dst = saves + "/" + n;
         std::string src = support + "/openpete/cards/" + n;
