@@ -156,6 +156,11 @@ static inline char** ios_prepare_args(int& argc, char** argv) {
         fprintf(stderr, "openpete: using disc %s\n", disc.c_str());
         s_ios_args.push_back("--disc");
         s_ios_args.push_back(disc);
+        const std::string res = openpete_ios_launcher_resolution();
+        if (!res.empty()) {
+            s_ios_args.push_back("--resolution");
+            s_ios_args.push_back(res);
+        }
     }
     for (auto& a : s_ios_args) s_ios_argv.push_back(a.data());
     s_ios_argv.push_back(nullptr);

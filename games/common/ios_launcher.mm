@@ -220,6 +220,8 @@ typedef NS_ENUM(NSInteger, OPTab) { OPTabGames, OPTabSaves, OPTabLogs };
 @property(nonatomic) UILabel* titleLabel;
 @property(nonatomic) UIButton* mainButton;
 @property(nonatomic) UIButton* moreButton;
+@property(nonatomic) UIButton* resButton;
+- (void)updateResolution;
 @property(nonatomic) UILabel* note;
 @property(nonatomic) UIStackView* steps;
 @property(nonatomic) UIStackView* gamesPane;
@@ -375,7 +377,9 @@ typedef NS_ENUM(NSInteger, OPTab) { OPTabGames, OPTabSaves, OPTabLogs };
     [self.mainButton.widthAnchor constraintGreaterThanOrEqualToConstant:compact() ? 240 : 280].active = YES;
     self.moreButton = makeButton(nil, @"ellipsis", NO);
     self.moreButton.showsMenuAsPrimaryAction = YES;
-    UIStackView* buttons = [[UIStackView alloc] initWithArrangedSubviews:@[ self.mainButton, self.moreButton ]];
+    self.resButton = makeButton(nil, @"slider.horizontal.3", NO);
+    self.resButton.showsMenuAsPrimaryAction = YES;
+    UIStackView* buttons = [[UIStackView alloc] initWithArrangedSubviews:@[ self.mainButton, self.resButton, self.moreButton ]];
     buttons.spacing = 12;
     self.note = makeLabel(compact() ? 13 : 15, UIFontWeightMedium, UIColor.whiteColor);
     self.note.numberOfLines = 2;
@@ -614,6 +618,7 @@ static NSArray<NSString*>* cueReferences(NSString* cuePath) {
     self.moreButton.configuration = m;
     self.moreButton.hidden = !mine;
     self.moreButton.menu = [self moreMenu];
+    [self updateResolution];
 
     if (!mine) {
         self.note.text = [NSString stringWithFormat:@"This app plays %@. %@ is its own app: %@.",
@@ -1009,6 +1014,45 @@ static NSArray<NSString*>* cueReferences(NSString* cuePath) {
     [self pickFiles:0];   // menus can't be opened from a controller; X adds a disc image
 }
 @end
+
+
+// Resolution: how many pixels the 3D scene renders at. "" leaves it to openpete.toml (the screen's own
+// size by default); otherwise N times the game's original raster, passed as --resolution N at boot.
+static NSString* const kResKey = @"OpenPeteResolution";
+static NSArray<NSArray*>* resolutionChoices(void) {
+    return @[ @[ @"", @"Screen (default)" ], @[ @"1", @"1× original" ], @[ @"2", @"2×" ],
+              @[ @"3", @"3×" ], @[ @"4", @"4×" ] ];
+}
+static NSString* currentResolution(void) {
+    return [NSUserDefaults.standardUserDefaults stringForKey:kResKey] ?: @"";
+}
+
+@implementation OPLauncher (Resolution)
+- (void)updateResolution {
+    __weak OPLauncher* me = self;
+    NSMutableArray* actions = [NSMutableArray array];
+    NSString* now = currentResolution();
+    NSString* label = @"Screen";
+    for (NSArray* c in resolutionChoices()) {
+        UIAction* a = [UIAction actionWithTitle:c[1] image:nil identifier:nil handler:^(UIAction*) {
+            [NSUserDefaults.standardUserDefaults setObject:c[0] forKey:kResKey];
+            [me updateResolution];
+        }];
+        BOOL on = [c[0] isEqualToString:now];
+        a.state = on ? UIMenuElementStateOn : UIMenuElementStateOff;
+        if (on) label = [c[0] length] ? [c[0] stringByAppendingString:@"×"] : @"Screen";
+        [actions addObject:a];
+    }
+    self.resButton.menu = [UIMenu menuWithTitle:@"Resolution" children:actions];
+    UIButtonConfiguration* cfg = self.resButton.configuration;
+    cfg.title = label;
+    self.resButton.configuration = cfg;
+}
+@end
+
+std::string openpete_ios_launcher_resolution() {
+    return currentResolution().UTF8String;
+}
 
 std::string openpete_ios_launcher_run(const std::string& games, const std::string& saves,
                                       const std::string& logs) {
