@@ -1,0 +1,190 @@
+import type { EnhancedView } from "./generated/EnhancedView";
+
+/** Enhanced graphics, as core/src/enhanced.rs gives it: seven of nineteen levels baked. */
+export const mockEnhanced: EnhancedView = {
+  mod: {
+    id: "enhanced-graphics",
+    name: "Enhanced graphics",
+    version: "Experimental",
+    author: "OpenRAC",
+    description:
+      "Improved lighting and effects whilst preserving the charm of the original visuals we all love.",
+    homepage: "",
+    license: "GPL-3.0-or-later",
+    enabled: false,
+    state: "off",
+    reason: "",
+    blocked: "",
+    settings: [
+      {
+        key: "shadow_quality",
+        name: "Shadow quality",
+        type: "choice",
+        default: "high",
+        value: "high",
+        choices: [
+          { value: "off", name: "Off" },
+          { value: "low", name: "Low" },
+          { value: "medium", name: "Medium" },
+          { value: "high", name: "High" },
+        ],
+        description:
+          "Low uses the smallest shadow textures. Medium balances detail and cost. High keeps the sharpest shadows.",
+      },
+      {
+        key: "shadow_filter",
+        name: "Shadow filtering",
+        type: "choice",
+        default: "soft",
+        value: "soft",
+        choices: [
+          { value: "fast", name: "Fast" },
+          { value: "soft", name: "Soft" },
+        ],
+        description:
+          "Soft blurs shadow edges with a wide filter. Fast costs less and leaves them harder.",
+      },
+      {
+        key: "gtao",
+        name: "Ambient occlusion",
+        type: "bool",
+        default: true,
+        value: true,
+        description: "Soft shade in corners and under objects.",
+      },
+      {
+        key: "gtao_quality",
+        name: "Occlusion quality",
+        type: "choice",
+        default: "performance",
+        value: "performance",
+        choices: [
+          { value: "low", name: "Low" },
+          { value: "performance", name: "Performance" },
+          { value: "quality", name: "Quality" },
+        ],
+      },
+      {
+        key: "texture_filter",
+        name: "Texture upscaling",
+        type: "choice",
+        default: "edge-aware",
+        value: "edge-aware",
+        description: "Enlarges world textures while keeping edges sharp.",
+        choices: [
+          { value: "normal", name: "Normal" },
+          { value: "edge-aware", name: "Edge-aware (2x)" },
+        ],
+      },
+      {
+        key: "temporal_quality",
+        name: "Temporal upscaling",
+        type: "choice",
+        default: "quality",
+        value: "quality",
+        description:
+          "Reconstructs a lower-resolution world image. The HUD stays at full resolution.",
+        choices: [
+          { value: "off", name: "Off" },
+          { value: "native-aa", name: "Native AA" },
+          { value: "quality", name: "Quality" },
+          { value: "balanced", name: "Balanced" },
+          { value: "performance", name: "Performance" },
+        ],
+      },
+      {
+        key: "effects_detail",
+        name: "Effects detail",
+        type: "choice",
+        default: "high",
+        value: "high",
+        description:
+          "Controls water geometry, foliage and blended lighting, and far shadow updates.",
+        choices: [
+          { value: "low", name: "Low" },
+          { value: "medium", name: "Medium" },
+          { value: "high", name: "High" },
+        ],
+      },
+      {
+        key: "early_lighting_quality",
+        name: "Early Lit cache quality",
+        type: "choice",
+        default: "normal",
+        value: "normal",
+        description:
+          "Normal stores one lighting sample per 4x4 pixels. High stores one per 2x2 pixels.",
+        choices: [
+          { value: "normal", name: "Normal" },
+          { value: "high", name: "High" },
+        ],
+      },
+      {
+        key: "agx_preview",
+        name: "Color Correction",
+        type: "bool",
+        default: true,
+        value: true,
+        description:
+          "Balances colour and contrast for a softer, more natural image, and lets you adjust brightness.",
+      },
+      {
+        key: "agx_brightness",
+        name: "Brightness",
+        type: "float",
+        default: 0.5,
+        value: 0.5,
+        min: 0,
+        max: 1,
+        step: 0.01,
+        description: "Makes the image darker or brighter.",
+      },
+      {
+        key: "motion_blur",
+        name: "Motion blur",
+        type: "bool",
+        default: true,
+        value: true,
+        description: "Subtle motion blur to enhance animations.",
+      },
+      {
+        key: "motion_blur_quality",
+        name: "Motion blur quality",
+        type: "choice",
+        default: "performance",
+        value: "performance",
+        description:
+          "Quality finds blur trails at full resolution. Performance costs less with nearly the same trails.",
+        choices: [
+          { value: "performance", name: "Performance" },
+          { value: "quality", name: "Quality" },
+        ],
+      },
+      {
+        key: "temporal_sharpness",
+        group: "advanced",
+        name: "Upscaling sharpening",
+        type: "float",
+        default: 0.2,
+        value: 0.2,
+        min: 0,
+        max: 1,
+        step: 0.05,
+      },
+    ],
+    hooks: [],
+    sharedHooks: [],
+    native: false,
+    kind: "built-in",
+    path: "",
+  },
+  bake: {
+    available: true,
+    why: "",
+    noBakerHere: false,
+    levels: 19,
+    ready: 7,
+    failed: 0,
+    partial: 2,
+  },
+};
