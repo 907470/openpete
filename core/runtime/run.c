@@ -4,6 +4,9 @@
 // main pumps the window and a worker runs the loop; a build without PsyCross
 // opens a window that only clears and presents.
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #include "openpete_disc_build.h"
 #include "openpete_env_rows.h"
 #include "openpete_audio_feed_report.h"
@@ -553,6 +556,7 @@ static bool openpete_handle_event(SDL_Event* ev) {
      * unless the click landed on the dev overlay, the settings menu is open,
      * a camera or mod has requested capture, or some action binds
      * mouse:left (two quick presses of it are not a window gesture). */
+#if !(defined(__APPLE__) && TARGET_OS_IPHONE)   /* a double tap arrives as a double click; an iPhone's window is always full screen */
     if (ev->type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
         ev->button.button == SDL_BUTTON_LEFT && ev->button.clicks == 2 &&
         !openpete_devui_wants_mouse() &&
@@ -560,6 +564,7 @@ static bool openpete_handle_event(SDL_Event* ev) {
         openpete_host_mouse_double_click_engaged();
         SDL_SetAtomicInt(&g_native_fs_toggle_request, 1);
     }
+#endif
     if (ev->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
         g_shutdown_requested = 1;
         openpete_launcher_return_cancel();   /* closing the window ends the process */
